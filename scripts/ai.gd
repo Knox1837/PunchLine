@@ -11,7 +11,12 @@ const LEVELS := {
 	"hard": {"react": [2, 4], "block": 0.9, "aggression": 0.8, "think": [2, 5]},
 }
 
+const STALL_LIMIT := 150  # ticks (2.5 s) without any damage
+
 var level := "normal"
+var stall := 0
+var last_hp := -1
+var last_foe_hp := -1
 var plan: Dictionary = Sim.no_input()
 var wait := 0
 var history: Array[String] = []
@@ -25,6 +30,15 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 	var dist: float = absf(foe.x - me.x)
 	var toward := "right" if foe.x > me.x else "left"
 	var away := "left" if foe.x > me.x else "right"
+
+	# Anti-stall: if nobody has been hurt for a while, stop waiting and force the fight
+	if me.hp != last_hp or foe.hp != last_foe_hp:
+		last_hp = me.hp
+		last_foe_hp = foe.hp
+		stall = 0
+	else:
+		stall += 1
+	var desperate: bool = stall > STALL_LIMIT
 
 	# Can't act while stunned or mid-attack
 	if me.stun > 0 or me.attack != "":
@@ -64,9 +78,14 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 	var kick_reach: float = Sim.ATTACKS.kick.reach
 	var cornered: bool = me.x < 80.0 or me.x > Sim.WIDTH - 80.0
 
-	if dist > kick_reach + 15.0:
+	if desperate:
+		if dist > punch_reach:
+			plan[toward] = true
+		else:
+			plan = _attack(dist)
+	elif dist > kick_reach + 5.0:
 		# Sometimes wait just outside range for the player to commit
-		if dist < kick_reach + 60.0 and randf() < 0.25:
+		if dist < kick_reach + 50.0 and randf() < 0.25:
 			return plan
 		plan[toward] = true
 	elif foe.block and randf() < 0.6:
