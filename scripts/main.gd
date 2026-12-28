@@ -1,0 +1,88 @@
+extends Node2D
+
+const Sim := preload("res://scripts/sim.gd")
+const AI := preload("res://scripts/ai.gd")
+
+const KEYS := [
+	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G},
+	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L},
+]
+const COLORS := [Color("1d5fd1"), Color("d1321d")]
+
+var sim := Sim.new()
+var bot := AI.new()
+var use_ai := false
+
+func _ready() -> void:
+	Engine.physics_ticks_per_second = 60
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_R:
+		sim.reset()
+	elif key.physical_keycode == KEY_P:
+		use_ai = not use_ai
+
+func _physics_process(_delta: float) -> void:
+	sim.step([_input_for(0), _input_for(1)])
+	queue_redraw()
+
+func _input_for(i: int) -> Dictionary:
+	if i == 1 and use_ai:
+		return bot.read(sim.players[1], sim.players[0])
+	var out := Sim.no_input()
+	for action in out:
+		out[action] = Input.is_physical_key_pressed(KEYS[i][action])
+	return out
+
+func _draw() -> void:
+	draw_rect(Rect2(0, Sim.FLOOR + 3, Sim.WIDTH, 4), Color("333333"))
+	for i in 2:
+		var p: Dictionary = sim.players[i]
+		var x := 530.0 if i == 1 else 20.0
+		draw_rect(Rect2(x, 20, 350, 18), Color("cccccc"))
+		draw_rect(Rect2(x, 20, 3.5 * p.hp, 18), COLORS[i])
+		_stickman(p, COLORS[i])
+	var red := "computer" if use_ai else "keyboard"
+	_text("Blue: keyboard   Red: %s   |   P: computer opponent   R: restart" % red, 485, 14)
+	_text("Blue: A D W S, F punch, G kick     Red: arrows, K punch, L kick", 508, 14)
+	if sim.winner != "":
+		_text(sim.winner + "! Press R", 180, 40)
+
+func _text(text: String, y: float, size: int) -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, Sim.WIDTH, size, Color("111111"))
+
+func _stickman(p: Dictionary, color: Color) -> void:
+	# Mirror the drawing when facing left
+	draw_set_transform(Vector2(p.x, p.y), 0.0, Vector2(p.face, 1))
+	var c := Color("f0a000") if p.stun > 0 else color
+	var ext := 0.0
+	if p.attack != "":
+		ext = sin(PI * minf(1.0, p.t / (Sim.ATTACKS[p.attack].hit_at * 2.0)))
+	var swing := 14.0
+	if p.y < Sim.FLOOR:
+		swing = 12.0
+	elif p.vx != 0.0:
+		swing = sin(p.walk) * 18.0
+
+	draw_arc(Vector2(0, -105), 14, 0, TAU, 32, c, 6)
+	_limb(c, [Vector2(0, -91), Vector2(0, -45)])
+	_limb(c, [Vector2(0, -45), Vector2(-swing, 0)])
+	var foot := Vector2(20 + 55 * ext, -20 - 30 * ext) if p.attack == "kick" else Vector2(swing, 0)
+	_limb(c, [Vector2(0, -45), foot])
+
+	if p.block:
+		_limb(c, [Vector2(0, -80), Vector2(22, -65), Vector2(24, -100)])
+		_limb(c, [Vector2(0, -80), Vector2(16, -55), Vector2(30, -90)])
+	else:
+		_limb(c, [Vector2(0, -80), Vector2(-16, -60), Vector2(-4, -48)])
+		if p.attack == "punch":
+			_limb(c, [Vector2(0, -80), Vector2(18 + 37 * ext, -74 - 6 * ext)])
+		else:
+			_limb(c, [Vector2(0, -80), Vector2(18, -62), Vector2(30, -80)])
+	draw_set_transform(Vector2.ZERO)
+
+func _limb(color: Color, points: Array) -> void:
+	draw_polyline(PackedVector2Array(points), color, 6.0, true)
