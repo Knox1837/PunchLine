@@ -100,6 +100,12 @@ func _power_fx(p, color: Color) -> void:
 	match p.move:
 		"powerup":
 			draw_arc(at, 60 + 5 * sin(sim.tick * 0.4), 0, TAU, 32, Color("f0a000"), 4)
+		"kame_charge":
+			draw_circle(hands, 6 + 18 * p.charge, glow)
+		"kame_fire":
+			var end := hands + Vector2(p.face * minf(p.t * 25.0, Sim.WIDTH), 0)
+			draw_line(hands, end, glow, 24 + 30 * p.charge)
+			draw_line(hands, end, Color.WHITE, 8)
 
 func _world_fx() -> void:
 	for q in sim.projectiles:

@@ -39,6 +39,24 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t == 8:
 				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
 			if f.t >= 24:
+				if holding and f.ki >= COST.kame:
+					f.ki -= COST.kame
+					_begin(f, "kame_charge")
+					f.charge = 0.0
+				else:
+					_end(f)
+		"kame_charge":
+			f.charge = minf(1.0, f.charge + 1.0 / 78.0)
+			if not holding and f.t >= 24:
+				_begin(f, "kame_fire")
+		"kame_fire":
+			# The beam front travels, then holds; it hits once.
+			var front: float = f.t * 25.0
+			var dx: float = (foe.x - f.x) * f.face
+			if not f.hit_done and dx > 0.0 and dx <= front and foe.y < 90.0 + 20.0 * f.charge:
+				f.hit_done = true
+				sim.power_hit(f, foe, roundi(12.0 + 16.0 * f.charge), Vector2(7, 9), 0.25)
+			if f.t >= 60:
 				_end(f)
 
 static func step_world(sim) -> void:
