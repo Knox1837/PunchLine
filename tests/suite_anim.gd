@@ -1,0 +1,40 @@
+extends RefCounted
+## Animation layer: attack clips stay in step with the sim's move timings.
+
+const H := preload("res://tests/helpers.gd")
+const Anim := preload("res://scripts/anim.gd")
+const Moves := preload("res://scripts/sim/moves.gd")
+
+func test_every_strike_is_extended_on_contact(r) -> void:
+	for move in Moves.MOVES:
+		var mv: Dictionary = Moves.MOVES[move]
+		var j: int = Anim.LIMB[mv.limb]
+		var idle: Array = Anim.POSES.idle
+		var before: Array = Anim.attack_pose(move, mv.startup * 0.5, idle)
+		var contact: Array = Anim.attack_pose(move, mv.startup, idle)
+		var hip := Vector2(contact[2], contact[3])
+		var reach := hip.distance_to(Vector2(contact[j], contact[j + 1]))
+		var wound := Vector2(before[2], before[3]).distance_to(Vector2(before[j], before[j + 1]))
+		r.check("anim: %s extends from wind-up to contact" % move, contact[j] > 25.0 and reach > wound, true)
+
+func test_chain_blends_from_current_pose(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	var anim = Anim.new()
+	var p = sim.fighters[0]
+	p.start_move("jab")
+	p.t = 6
+	anim.update(p, sim)
+	var hand: float = anim.pose[4]
+	p.start_move("cross")
+	anim.update(p, sim)
+	r.check("anim: chained move starts from the previous pose", is_equal_approx(anim.pose[4], hand), true)
+
+func test_ko_leaves_loser_lying_down(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	var anim = Anim.new()
+	sim.fighters[1].hp = 1
+	H.tap(sim, 0, "punch")
+	for i in 120:
+		H.idle(sim, 1)
+		anim.update(sim.fighters[1], sim)
+	r.check("anim: KO'd fighter ends flat", absf(anim.rot - Anim.LYING) < 0.05, true)

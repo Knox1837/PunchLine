@@ -3,6 +3,7 @@ extends SceneTree
 const SUITES := [
 	preload("res://tests/suite_core.gd"),
 	preload("res://tests/suite_combos.gd"),
+	preload("res://tests/suite_anim.gd"),
 ]
 var failed := 0
 
