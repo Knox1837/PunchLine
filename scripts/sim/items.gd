@@ -1,9 +1,12 @@
 extends RefCounted
 ## Item drops: a pickup falls onto the stage on a fixed schedule and either
 ## fighter can grab it by touching it. No randomness, so a match replays exactly.
+## Some are used up on the spot; a weapon is kept in the hand (see weapons.gd).
 
 const SPOTS := [450.0, 300.0, 600.0, 375.0, 525.0]  # drop x positions, in turn
-const KINDS := ["senzu", "orb"]                    # alternate, starting with senzu
+const KINDS := ["kunai", "senzu", "kunai", "orb"]  # in turn: a weapon, then something to use up
+const WEAPONS := ["kunai"]
+const FLOORED := ["launched", "down", "getup"]     # a fighter in these states cannot pick anything up
 const TTL := 600          # ticks an item stays before it vanishes
 const DROP_HEIGHT := 300.0
 const REACH_X := 32.0
@@ -44,19 +47,32 @@ static func _spawn(sim) -> void:
 	sim.emit({"type": "item_spawn", "kind": sim.items[-1].kind})
 
 ## The fighter touching the item. If both are, the one closer to it wins.
+## Nobody carries two weapons, so an armed fighter leaves a second one lying,
+## and so does a Ninja whose pouch is full.
 static func _taker(sim, it: Dictionary):
 	var best = null
 	var best_dx := REACH_X
 	for f in sim.fighters:
 		var dx: float = absf(f.x - it.x)
+		if f.state in FLOORED or (it.kind in WEAPONS and not f.wants_weapon()):
+			continue
 		if f.hp > 0 and dx <= best_dx and absf(f.y - it.y) <= REACH_Y:
 			best = f
 			best_dx = dx
 	return best
 
 static func _apply(sim, f, it: Dictionary) -> void:
-	if it.kind == "senzu":
-		f.hp = mini(100, f.hp + SENZU_HP)
-	else:
+	if it.kind in WEAPONS and int(f.kit.pouch) > 0:
+		# A kunai goes into the pouch, which is full again at once.
+		f.pouch = int(f.kit.pouch)
+		f.refills.clear()
+	elif it.kind in WEAPONS:
+		f.weapon = it.kind
+	elif it.kind == "senzu":
+		f.hp = mini(f.max_hp, f.hp + SENZU_HP)
+	elif f.kit.ki:
 		f.ki = minf(100.0, f.ki + ORB_KI)
+	else:
+		# The orb fills whichever gauge the fighter has.
+		f.shadow = minf(100.0, f.shadow + ORB_KI)
 	sim.emit({"type": "item_pickup", "i": sim.idx_of(f), "kind": it.kind, "x": it.x})

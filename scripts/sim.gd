@@ -16,6 +16,9 @@ const Stage := preload("res://scripts/sim/stage.gd")
 const Items := preload("res://scripts/sim/items.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
+const Weapons := preload("res://scripts/sim/weapons.gd")
+const Roster := preload("res://scripts/sim/roster.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -24,6 +27,8 @@ const BLOCK_CHIP := 1
 const BLOCKSTUN := 10
 
 var fighters: Array = []
+var picks: Array = [Roster.DEFAULT, Roster.DEFAULT]   # each player's character
+var clones: Array = []   # shadow clones on the stage (see ninja.gd)
 var stage_id := Stage.DEFAULT
 var stage: Dictionary = {}
 var freeze := 0
@@ -37,6 +42,7 @@ var bomb: Dictionary = {}
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 var snowballs: Array = []
+var thrown: Array = []   # weapons in flight
 var items: Array = []
 var item_timer := 0   # ticks since the last drop (or since the match began)
 var item_count := 0   # drops so far, which picks the next spot and kind
@@ -44,8 +50,10 @@ var hazard: Dictionary = {}   # the geyser warning or erupting now, if any
 var hazard_timer := 0
 var hazard_count := 0
 
-func _init(id: String = Stage.DEFAULT) -> void:
+func _init(id: String = Stage.DEFAULT, chosen: Array = []) -> void:
 	stage_id = id
+	if chosen.size() == 2:
+		picks = chosen.duplicate()
 	reset()
 
 static func no_input() -> Dictionary:
@@ -53,7 +61,8 @@ static func no_input() -> Dictionary:
 
 func reset() -> void:
 	stage = Stage.get_stage(stage_id)
-	fighters = [Fighter.new(300.0, 1, "Blue"), Fighter.new(600.0, -1, "Red")]
+	fighters = [Fighter.new(300.0, 1, "Blue", picks[0]), Fighter.new(600.0, -1, "Red", picks[1])]
+	clones = []
 	for f in fighters:
 		f.gravity = stage.gravity
 		f.grip = stage.grip
@@ -67,6 +76,7 @@ func reset() -> void:
 	boom = {}
 	clash = {}
 	snowballs = []
+	thrown = []
 	items = []
 	item_timer = 0
 	item_count = 0
@@ -76,6 +86,24 @@ func reset() -> void:
 
 func idx_of(f) -> int:
 	return 0 if fighters[0] == f else 1
+
+## A body for a shadow clone: a fighter the sim moves, but not a player.
+func new_shade(i: int):
+	var body = Fighter.new(fighters[i].x, fighters[i].face, fighters[i].title, picks[i])
+	body.gravity = stage.gravity
+	return body
+
+## Player i's clone, if one is out.
+func clone_of(i: int):
+	for c in clones:
+		if c.owner == i:
+			return c
+	return null
+
+## The body of the clone that fighter f is up against, if one is out.
+func shade_against(f):
+	var c = clone_of(1 - idx_of(f))
+	return c.body if c != null and c.body != f else null
 
 func emit(ev: Dictionary) -> void:
 	events.append(ev)
@@ -110,10 +138,12 @@ func step(inputs: Array) -> void:
 		ins = [no_input(), no_input()]
 	for i in 2:
 		fighters[i].update(ins[i], fighters[1 - i], self)
+	Ninja.step(self)
 	if winner == "":
 		_resolve_melee()
 		Powers.step_world(self)
 		Snow.step(self)
+		Weapons.step(self)
 		Items.step(self)
 		Hazards.step(self)
 	_pushbox()
@@ -127,9 +157,13 @@ func step(inputs: Array) -> void:
 func _resolve_melee() -> void:
 	# Collect hits first so neither player gets priority when both connect.
 	var hits := []
-	for i in 2:
-		var p = fighters[i]
-		var foe = fighters[1 - i]
+	# Each striker: [the player it hits for, its body, true for a shadow clone]
+	var strikers := [[0, fighters[0], false], [1, fighters[1], false]]
+	for c in clones:
+		strikers.append([c.owner, c.body, true])
+	for s in strikers:
+		var i: int = s[0]
+		var p = s[1]
 		if p.state != "attack" or p.hit_done:
 			continue
 		var mv: Dictionary = Moves.MOVES[p.move]
@@ -137,42 +171,56 @@ func _resolve_melee() -> void:
 			continue
 		p.hit_done = true
 		p.vx += p.face * float(mv.lunge)
-		var dx: float = (foe.x - p.x) * p.face
-		var in_range: bool = dx > -10.0 and dx < float(mv.reach)
-		var can_be_hit: bool = not foe.invulnerable()
-		if mv.get("throw", false):
-			# Only someone free on the ground can be grabbed: no throwing out of stun.
-			can_be_hit = can_be_hit and foe.y <= 0.0 and foe.state in ["normal", "squat", "attack", "dash", "power"]
-		elif mv.get("air", false):
-			# Air attacks need the two fighters at roughly the same height.
-			var above: float = p.y - foe.y
-			can_be_hit = can_be_hit and above > -80.0 and above < 110.0
-		elif mv.low:
-			can_be_hit = can_be_hit and foe.y <= 0.0
-		else:
-			can_be_hit = can_be_hit and foe.y < float(mv.max_h)
-		if in_range and can_be_hit:
-			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y})
+		# A fighter's swing also hurts the other side's clone, if it reaches.
+		var theirs = clone_of(1 - i)
+		if not s[2] and theirs != null and _reaches(p, mv, theirs.body):
+			Ninja.hurt(self, theirs, int(mv.dmg), p.face * float(mv.kb))
+		if _reaches(p, mv, fighters[1 - i]):
+			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y, "shade": p if s[2] else null})
 	for hit in _settle_throws(hits):
 		_apply_hit(hit)
 
-## A strike beats a throw landing on the same tick; two throws cancel out.
+## True if p's move, at its contact tick, connects with foe.
+func _reaches(p, mv: Dictionary, foe) -> bool:
+	var dx: float = (foe.x - p.x) * p.face
+	var in_range: bool = dx > -10.0 and dx < float(mv.reach)
+	var can_be_hit: bool = not foe.invulnerable()
+	if mv.get("throw", false):
+		# Only someone free on the ground can be grabbed: no throwing out of stun.
+		can_be_hit = can_be_hit and foe.y <= 0.0 and foe.state in ["normal", "squat", "attack", "dash", "power"]
+	elif mv.get("air", false):
+		# Air attacks need the two fighters at roughly the same height.
+		var above: float = p.y - foe.y
+		can_be_hit = can_be_hit and above > -80.0 and above < 110.0
+	elif mv.low:
+		can_be_hit = can_be_hit and foe.y <= 0.0
+	else:
+		can_be_hit = can_be_hit and foe.y < float(mv.max_h)
+	return in_range and can_be_hit
+
+## A strike from the other side beats a throw landing on the same tick; two
+## throws cancel out.
 func _settle_throws(hits: Array) -> Array:
-	if hits.size() < 2:
-		return hits
-	var strikes := hits.filter(func(h): return not Moves.MOVES[h.move].get("throw", false))
-	if not strikes.is_empty():
-		return strikes
+	var is_throw := func(h): return Moves.MOVES[h.move].get("throw", false)
+	var out := hits.filter(func(h): return not is_throw.call(h) or not hits.any(
+		func(o): return o.att != h.att and not is_throw.call(o)))
+	if out.filter(is_throw).size() < 2:
+		return out
 	for i in 2:
 		fighters[i].shove(-fighters[i].face)
 	freeze = maxi(freeze, 6)
 	emit({"type": "tech"})
-	return []
+	return out.filter(func(h): return not is_throw.call(h))
 
 func _apply_hit(hit: Dictionary) -> void:
 	var i: int = hit.att
 	var p = fighters[i]
 	var foe = fighters[1 - i]
+	# A shadow clone strikes in its owner's place: half the damage, and the
+	# combo it adds to is the owner's.
+	var shade = hit.get("shade")
+	var striker = shade if shade != null else p
+	var power: float = Ninja.SCALE if shade != null else 1.0
 	var mv: Dictionary = Moves.MOVES[hit.move]
 	var dir: int = hit.face
 	var thrown: bool = mv.get("throw", false)
@@ -180,12 +228,19 @@ func _apply_hit(hit: Dictionary) -> void:
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
 	if blocked and foe.parry > 0 and foe.state == "normal":
-		p.get_parried(dir, self)
-		foe.ki = minf(100.0, foe.ki + 10.0)
+		if shade == null:
+			p.get_parried(dir, self)
+		else:
+			# A parry is all it takes to dispel a clone.
+			for c in clones.filter(func(c): return c.body == shade):
+				Ninja.dispel(self, c, true)
+			freeze = maxi(freeze, 8)
+		if foe.kit.ki:
+			foe.ki = minf(100.0, foe.ki + 10.0)
 		foe.parry = 0
 		emit({
 			"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-			"blocked": true, "parried": true, "heavy": false, "combo": p.combo,
+			"blocked": true, "parried": true, "heavy": false, "combo": p.combo, "clone": shade != null,
 		})
 		return
 	if blocked:
@@ -195,7 +250,8 @@ func _apply_hit(hit: Dictionary) -> void:
 		foe.stun = BLOCKSTUN
 		foe.t = 0
 		foe.blocking = false
-		p.combo = 1
+		if shade == null:
+			p.combo = 1
 	else:
 		# Hits on a launched foe are juggles; the foe stays launched.
 		if foe.state == "launched":
@@ -203,8 +259,8 @@ func _apply_hit(hit: Dictionary) -> void:
 				return  # juggle cap: they fall out invulnerable
 			foe.juggle += 1
 			p.combo += 1
-			p.connected = true
-			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
+			striker.connected = true
+			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
 			var l = mv.launch
@@ -226,9 +282,9 @@ func _apply_hit(hit: Dictionary) -> void:
 				p.combo += 1
 			else:
 				p.combo = 1
-			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
-			foe.take_hit(p, mv, dmg, self)
-			p.connected = true
+			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
+			foe.take_hit(striker, mv, dmg, self)
+			striker.connected = true
 			if mv.launch != null:
 				var l = mv.launch
 				foe.state = "launched"
@@ -244,15 +300,23 @@ func _apply_hit(hit: Dictionary) -> void:
 					foe.bounced = true
 	if not blocked:
 		foe.count_hit(dir, self)
-		_gain(p, foe)
+		_gain(p, foe, mv, shade != null)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo,
+		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,
 	})
 
-func _gain(att, foe) -> void:
-	att.ki = minf(100.0, att.ki + 6.0)
-	foe.ki = minf(100.0, foe.ki + 4.0)
+## What a landed hit builds: Ki, or for the Ninja shadow, and only its own sword
+## earns that. A clone's hit builds nothing for its owner.
+func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
+	if by_clone:
+		pass
+	elif att.kit.ki:
+		att.ki = minf(100.0, att.ki + 6.0)
+	else:
+		Ninja.gain(att, mv, self)
+	if foe.kit.ki:
+		foe.ki = minf(100.0, foe.ki + 4.0)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
 func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:

@@ -6,9 +6,14 @@ const Moves := preload("res://scripts/sim/moves.gd")
 
 const Powers := preload("res://scripts/sim/powers.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
+const Weapons := preload("res://scripts/sim/weapons.gd")
+const Roster := preload("res://scripts/sim/roster.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
+const AIR_JUMP_VY := 11.0   # a second jump, made in the air by a kit that has one
+const AIR_TOP := 280.0      # it carries no higher than this, however weak the gravity
 const GRAVITY := 0.7
 const SQUAT_TICKS := 4
 const WIDTH := 900.0
@@ -76,17 +81,32 @@ var tap_ttl := 0
 var dash_dir := 0
 var connected := false   # the current move landed unblocked
 var air_used := false    # one air string per jump
+var air_jumps := 0       # jumps left before landing (see roster.gd)
 var chasing := false     # jumped after a launched foe
 var charge := 0.0
 var ki_hold := 0         # ticks Ki was held past the point a blast would fire
 var held: Dictionary = {}
+var weapon := ""         # the weapon in hand, if any (see weapons.gd)
 var title := ""
 var walk := 0.0
+var kit_id := Roster.DEFAULT
+var kit: Dictionary = {}  # the character's numbers (see roster.gd)
+var max_hp := 100
+var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
+var pouch := 0            # kunai ready to throw
+var refills: Array = []   # ticks until each thrown one is replaced
+var sub_cd := 0           # ticks until the Substitution is ready again
 
-func _init(x0: float, face0: int, title0: String) -> void:
+func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0
 	face = face0
 	title = title0
+	kit_id = kit0
+	kit = Roster.get_kit(kit0)
+	max_hp = int(kit.hp)
+	hp = max_hp
+	ki = 25.0 if kit.ki else 0.0
+	pouch = int(kit.pouch)
 
 ## True on the tick a key goes from up to down.
 func pressed(inp: Dictionary, key: String) -> bool:
@@ -107,6 +127,7 @@ func total_ticks(mv: Dictionary) -> int:
 	return int(mv.startup) + int(mv.hold) + int(mv.recovery)
 
 func start_move(name: String) -> void:
+	name = kit.swap.get(name, name)
 	state = "attack"
 	move = name
 	t = 0
@@ -140,16 +161,25 @@ func update(inp: Dictionary, foe, sim) -> void:
 	tap_ttl = maxi(0, tap_ttl - 1)
 	if y <= 0.0:
 		air_used = false
+		air_jumps = int(kit.air_jumps)
 		if vy <= 0.0:
 			chasing = false
 	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
 	if calm >= STRING_RESET:
 		chain_hits = 0
+	sub_cd = maxi(0, sub_cd - 1)
+	Ninja.restock(self)
 
 	if p_ki and state in ["normal", "squat", "air"]:
-		Powers.press(self, inp, sim)
+		if kit.ki:
+			Powers.press(self, inp, sim)
+		else:
+			Ninja.press(self, inp, sim)
 	elif p_ki and can_burst():
-		_burst(foe, sim)
+		if kit.ki:
+			_burst(foe, sim)
+		else:
+			Ninja.substitute(self, foe, sim)
 
 	match state:
 		"normal":
@@ -166,6 +196,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
 			vx = _dir(inp) * WALK
+			if p_jump and air_jumps > 0:
+				# A jump off nothing: it turns to face the foe, and is a jump
+				# like any other, so it allows an air string of its own.
+				air_jumps -= 1
+				air_used = false
+				face = 1 if foe.x >= x else -1
+				vy = maxf(vy, minf(AIR_JUMP_VY, sqrt(2.0 * gravity * maxf(0.0, AIR_TOP - y))))
+				sim.emit({"type": "jump", "i": sim.idx_of(self), "air": true, "x": x, "y": y})
 			if (p_punch or p_kick) and move == "" and not air_used:
 				air_used = true
 				start_move("air_punch" if p_punch else "air_kick")
@@ -207,7 +245,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				held = inp.duplicate()
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 				return
-			var other: bool = (move == "jab" and p_kick) or (move == "kick" and p_punch)
+			var other: bool = (move == kit.swap.get("jab", "jab") and p_kick) or (move == "kick" and p_punch)
 			if other and t < THROW_SLOP and not hit_done:
 				start_move("throw")
 				held = inp.duplicate()
@@ -306,9 +344,15 @@ func _fall() -> void:
 		if y <= 0.0:
 			vy = 0.0
 
-## A combo breaker: Ki pressed while being hit.
+## A combo breaker: Ki pressed while being hit. It costs Ki, or for a
+## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
-	return state in ["hitstun", "launched"] and not knocked_away and ki >= BURST_COST and hp > 0
+	var paid: bool = ki >= BURST_COST if kit.ki else sub_cd == 0
+	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
+
+## Nobody carries two weapons; a pouch takes a kunai only when one is missing.
+func wants_weapon() -> bool:
+	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
 	ki -= BURST_COST
@@ -351,6 +395,10 @@ func _chainable(button: String) -> bool:
 
 func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick: bool, _p_ki: bool) -> void:
 	face = 1 if foe.x >= x else -1
+	# Holding the way to an enemy clone close behind turns to face it.
+	var shade = sim.shade_against(self) if _dir(inp) * face < 0.0 else null
+	if shade != null and (shade.x - x) * face < 0.0 and absf(shade.x - x) < Ninja.TURN:
+		face = -face
 	blocking = bool(inp.get("block", false))
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
@@ -370,6 +418,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		return
 	if p_punch and p_kick:
 		start_move("throw")
+		return
+	if p_punch and weapon != "":
+		Weapons.wind_up(self)
 		return
 	if p_punch:
 		start_move(_opening("punch", inp))

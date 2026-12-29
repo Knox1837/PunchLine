@@ -111,6 +111,57 @@ const MOVES := {
 		"launch": Vector2(2.0, 6.0), "next": {}, "limb": "f1", "low": true, "max_h": 0.0, "name": "SLIDE!",
 		"advance": 8.0,
 	},
+	# The Ninja's katana, swung in place of each punch (see roster.gd): longer and
+	# heavier than a fist, slower to come out and slower to recover. "next" names
+	# the shared moves; the roster turns those into cuts too.
+	"slash": {
+		"startup": 8, "hold": 4, "recovery": 12,
+		"reach": 86.0, "dmg": 5, "kb": 3.3, "lunge": 3.2, "stop": 5, "stun": 18,
+		"launch": null, "next": {"punch": "cross", "kick": "sweep"}, "limb": "h1", "low": false, "max_h": 80.0, "name": "",
+		"sword": true,
+	},
+	"cut": {
+		"startup": 8, "hold": 4, "recovery": 13,
+		"reach": 92.0, "dmg": 6, "kb": 4.0, "lunge": 3.9, "stop": 6, "stun": 18,
+		"launch": null, "next": {"punch": "uppercut", "kick": "roundhouse"}, "limb": "h1", "low": false, "max_h": 80.0, "name": "",
+		"sword": true,
+	},
+	"rising": {
+		"startup": 9, "hold": 5, "recovery": 12,
+		"reach": 118.0, "dmg": 10, "kb": 0.0, "lunge": 2.0, "stop": 9, "stun": 0,
+		"launch": Vector2(0.6, 12.0), "next": {}, "limb": "h1", "low": false, "max_h": 110.0, "name": "RISING CUT!",
+		"jump_cancel": true, "sword": true,
+	},
+	"draw_cut": {
+		"startup": 10, "hold": 4, "recovery": 14,
+		"reach": 92.0, "dmg": 8, "kb": 3.5, "lunge": 1.0, "stop": 7, "stun": 20,
+		"launch": null, "next": {"punch": "cross", "kick": "knee"}, "limb": "h1", "low": false, "max_h": 90.0,
+		"name": "", "advance": 4.0, "sword": true,
+	},
+	"cleave": {
+		"startup": 15, "hold": 5, "recovery": 17,
+		"reach": 106.0, "dmg": 14, "kb": 0.0, "lunge": 2.0, "stop": 11, "stun": 0,
+		"launch": Vector2(1.5, -9.0), "next": {}, "limb": "h1", "low": false, "max_h": 110.0, "name": "CLEAVE!",
+		"advance": 1.5, "sword": true,
+	},
+	"dash_cut": {
+		"startup": 8, "hold": 6, "recovery": 16,
+		"reach": 92.0, "dmg": 9, "kb": 4.0, "lunge": 1.0, "stop": 7, "stun": 20,
+		"launch": null, "next": {"punch": "uppercut", "kick": "knee"}, "limb": "h1", "low": false, "max_h": 80.0,
+		"name": "", "advance": 6.0, "sword": true,
+	},
+	"air_slash": {
+		"startup": 6, "hold": 5, "recovery": 8,
+		"reach": 88.0, "dmg": 5, "kb": 3.0, "lunge": 0.0, "stop": 5, "stun": 16,
+		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"max_h": 140.0, "name": "", "air": true, "sword": true,
+	},
+	"air_cleave": {
+		"startup": 9, "hold": 6, "recovery": 10,
+		"reach": 96.0, "dmg": 11, "kb": 0.0, "lunge": 0.0, "stop": 10, "stun": 0,
+		"launch": Vector2(3.0, -12.0), "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "DIVE CUT!",
+		"air": true, "sword": true,
+	},
 }
 
 static func is_air(move: String) -> bool:
