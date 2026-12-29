@@ -42,6 +42,11 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if not (holding and inp.get("block", false)):
 				_end(f)
 		"blast":
+			# Jump pressed just after Ki still means laser eyes.
+			if f.t <= 4 and inp.get("jump", false) and f.ki + COST.blast >= COST.laser:
+				f.ki += COST.blast - COST.laser
+				_begin(f, "laser")
+				return
 			if f.t == 8:
 				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
 			if f.t >= 24:
@@ -66,14 +71,13 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 		"laser":
 			if f.t == 5:
-				# A line from the eyes, 25 degrees upward.
-				var dx: float = (foe.x - f.x) * f.face
-				var beam_y: float = f.y + 108.0 + dx * 0.466
-				var hit: bool = dx > 0.0 and beam_y >= foe.y and beam_y <= foe.body_top() + 10.0
-				var len_x: float = dx if hit else 600.0
-				sim.laser = {"a": Vector2(f.x, f.y + 108.0), "b": Vector2(f.x + f.face * len_x, f.y + 108.0 + len_x * 0.466), "ttl": 10}
+				# Aimed from the eyes at the foe's chest; blockable.
+				var eyes := Vector2(f.x, f.y + 108.0)
+				var hit: bool = (foe.x - f.x) * f.face > 0.0 and not foe.invulnerable()
+				var end := Vector2(foe.x, foe.y + 75.0) if hit else eyes + Vector2(f.face * 600.0, 0)
+				sim.laser = {"a": eyes, "b": end, "ttl": 10}
 				if hit:
-					sim.power_hit(f, foe, 7, Vector2(1, 7), 0.0)
+					sim.power_hit(f, foe, 7, Vector2(1, 7), 0.25)
 			if f.t >= 20:
 				_end(f)
 		"bomb_charge":
