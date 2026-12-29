@@ -9,10 +9,10 @@ const SWISH_LEAD := 4     # ticks before contact that a swing is heard
 
 # cue: [volume in dB, files to pick from]
 const CUES := {
-	"swish": [-13.0, ["swish_1", "swish_2", "swish_3"]],
-	"punch": [-4.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
-	"kick": [-3.0, ["kick_1", "kick_2", "kick_3", "kick_4"]],
-	"heavy": [0.0, ["heavy_1", "heavy_2", "heavy_3"]],
+	"swish": [-7.0, ["swish_1", "swish_2", "swish_3"]],
+	"punch": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
+	"kick": [-4.0, ["kick_1", "kick_2", "kick_3", "kick_4"]],
+	"heavy": [-2.0, ["heavy_1", "heavy_2", "heavy_3"]],
 	"block": [-3.0, ["block"]],
 	"parry": [-3.0, ["parry"]],
 	"dash": [-9.0, ["dash"]],
@@ -64,6 +64,8 @@ func _init() -> void:
 		streams[file].loop = true
 
 func _ready() -> void:
+	# Loud sounds overlap; the limiter keeps the sum from distorting.
+	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new(), 0)
 	for n in VOICES:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
@@ -90,6 +92,9 @@ func _loop(i: int, move: String) -> void:
 		loops[i].stream = streams[LOOPS[move][1]]
 		loops[i].volume_db = LOOPS[move][0]
 		loops[i].play()
+
+func _exit_tree() -> void:
+	AudioServer.remove_bus_effect(0, 0)
 
 func _play(cue: String) -> void:
 	var player := players[next]
