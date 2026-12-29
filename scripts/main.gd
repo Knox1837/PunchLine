@@ -19,6 +19,12 @@ var anims: Array = [Anim.new(), Anim.new()]
 var sparks: Array = []
 var rings: Array = []
 var impacts: Array = []
+var ghosts: Array = []
+var callouts: Array = []
+var pop: Array = [0.0, 0.0]
+var zoom := 1.0
+var zoom_at := Vector2.ZERO
+var slowmo := 0
 var last_hp: Array = [100, 100]
 var shake := 0.0
 
@@ -37,10 +43,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		sim.reset()
 		anims = [Anim.new(), Anim.new()]
 		impacts = []
+		ghosts = []
+		callouts = []
+		slowmo = 0
+		zoom = 1.0
 	elif key.physical_keycode == KEY_P:
 		use_ai = not use_ai
 
 func _physics_process(_delta: float) -> void:
+	# The knockout plays out at a third of the speed.
+	if slowmo > 0:
+		slowmo -= 1
+		if slowmo % 3 != 0:
+			queue_redraw()
+			return
 	tick()
 	queue_redraw()
 
@@ -74,6 +90,7 @@ func _animate() -> void:
 				anims[1 - ev.i].on_hit(ev.move)
 	for i in 2:
 		anims[i].update(sim.fighters[i], sim)
+	_leave_ghosts()
 	for ev in sim.events:
 		if ev.type == "hit" and not ev.get("parried", false):
 			_impact(ev)
@@ -90,7 +107,18 @@ func _impact(ev: Dictionary) -> void:
 	# Keep the flash on the foe's body, between shins and chin.
 	at.x = clampf(at.x, foe.x - 16.0, foe.x + 16.0)
 	at.y = clampf(at.y, Sim.FLOOR - foe.y - 96.0, Sim.FLOOR - foe.y - 10.0)
-	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": 1.6 if ev.heavy else 1.0})
+	# Flashes grow with the length of the combo.
+	var size: float = (1.6 if ev.heavy else 1.0) + 0.12 * (mini(ev.combo, 7) - 1)
+	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": size})
+	if ev.blocked:
+		return
+	pop[ev.i] = 1.0
+	var title: String = Moves.MOVES[ev.move].name
+	if title != "":
+		_callout(title, Vector2(foe.x, Sim.FLOOR - foe.y - 150.0))
+		rings.append({"at": at, "life": 14})
+		zoom = 1.07
+		zoom_at = at
 
 func _effects() -> void:
 	shake *= 0.85
@@ -108,9 +136,11 @@ func _effects() -> void:
 			var mid := Vector2((sim.fighters[0].x + sim.fighters[1].x) * 0.5, Sim.FLOOR - 80.0)
 			rings.append({"at": mid, "life": 14})
 			shake = maxf(shake, 6.0)
+			_callout("THROW BROKEN!", mid + Vector2(0, -80), Color.WHITE)
 		if ev.type == "burst":
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
+			_callout("BREAK!", at + Vector2(0, -80), Color.WHITE)
 			rings.append({"at": at, "life": 14})
 			for n in 24:
 				var v := Vector2.from_angle(n * TAU / 24.0) * randf_range(9.0, 14.0)
@@ -118,6 +148,7 @@ func _effects() -> void:
 			shake = maxf(shake, 10.0)
 		if ev.type == "hit" and ev.get("parried", false):
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
+			_callout("PARRY!", at + Vector2(0, -60), Color(0.7, 1.0, 1.0))
 			rings.append({"at": at, "life": 14})
 			for n in 10:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
@@ -134,11 +165,28 @@ func _effects() -> void:
 	for m in impacts:
 		m.life -= 1
 	impacts = impacts.filter(func(m): return m.life > 0)
+	for g in ghosts:
+		g.life -= 1
+	ghosts = ghosts.filter(func(g): return g.life > 0)
+	for c in callouts:
+		c.life -= 1
+	callouts = callouts.filter(func(c): return c.life > 0)
+	zoom = lerpf(zoom, 1.0, 0.12)
+	for i in 2:
+		pop[i] *= 0.82
+	for ev in sim.events:
+		if ev.type == "ko":
+			slowmo = 90
+			zoom = 1.18
+			var loser = sim.fighters[maxi(ev.i, 0)]
+			zoom_at = Vector2(loser.x, Sim.FLOOR - loser.y - 60)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		sim.boom.ttl -= 1
 
 func _draw() -> void:
-	draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
+	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	# Zoom about the point of a finisher.
+	draw_set_transform(zoom_at * (1.0 - zoom) + jitter, 0.0, Vector2.ONE * zoom)
 	# Night sky in bands, moon, hills, ground.
 	for n in 14:
 		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), Color("0b0d26").lerp(Color("7a3b69"), n / 13.0))
@@ -149,6 +197,8 @@ func _draw() -> void:
 	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), Color("ff9e64"), 3)
 	for i in 2:
 		_trail(i)
+	for g in ghosts:
+		_draw_ghost(g)
 	for i in 2:
 		_fighter(i)
 	for m in impacts:
@@ -160,6 +210,9 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
+	for c in callouts:
+		var rise: float = (40 - c.life) * 0.6
+		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
 	draw_set_transform(Vector2.ZERO)
 	_hud()
 
@@ -199,35 +252,64 @@ func _draw_impact(m: Dictionary) -> void:
 func _fighter(i: int) -> void:
 	var p = sim.fighters[i]
 	var anim = anims[i]
-	# The struck fighter rattles during hit-stop.
-	var rattle := Vector2.ZERO
-	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
-		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
-	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
+	var body := _skeleton(i)
+	var limbs: Array = body.limbs
+	var neck: Vector2 = body.neck
+	var hip: Vector2 = body.hip
 	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
-	var neck: Vector2 = at.call(0)
-	var hip: Vector2 = at.call(2)
 	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3))
 	var lean := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
-	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
 	if p.move in ["powerup", "kame_charge", "bomb_charge"]:
 		_glow((neck + hip) * 0.5, 26, Color("ffd23f"))
-	for limb in limbs:
-		for n in limb.size():
-			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	# Dark outline first, then the colour.
 	for pass_no in 2:
 		for n in limbs.size():
 			var c := Color("0a0814") if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
-		var head: Vector2 = neck + lean.call(4, -16)
+		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, Color("0a0814") if pass_no == 0 else color)
 	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color.WHITE, 4)
 	if anim.striking(p):
-		_glow(at.call(anim.striking_joint(p)), 7, color)
+		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
+
+## Screen positions of a fighter's limbs and head for its current pose.
+func _skeleton(i: int) -> Dictionary:
+	var p = sim.fighters[i]
+	var anim = anims[i]
+	# The struck fighter rattles during hit-stop.
+	var rattle := Vector2.ZERO
+	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
+		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
+	var neck: Vector2 = at.call(0)
+	var hip: Vector2 = at.call(2)
+	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
+	for limb in limbs:
+		for n in limb.size():
+			limb[n].y = minf(limb[n].y, Sim.FLOOR)
+	var up := Vector2(4, -16).rotated(anim.rot)
+	return {"limbs": limbs, "neck": neck, "hip": hip, "head": neck + Vector2(up.x * p.face, up.y)}
+
+## Fading silhouettes behind dashes, air chases and finishers.
+func _leave_ghosts() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		var finisher: bool = anims[i].striking(p) and Moves.MOVES[p.move].name != ""
+		if (p.state == "dash" or p.chasing or finisher) and sim.tick % 3 == 0:
+			var body := _skeleton(i)
+			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
+
+func _draw_ghost(g: Dictionary) -> void:
+	var color := Color([Color("4cc9ff"), Color("ff5d73")][g.i], g.life / 30.0)
+	for limb in g.limbs:
+		draw_polyline(limb, color, 8.0)
+	draw_circle(g.head, 15, color)
+
+func _callout(text: String, at: Vector2, color := Color("ffd23f")) -> void:
+	callouts.append({"text": text, "at": at, "life": 40, "color": color})
 
 func _world_fx() -> void:
 	for p in sim.fighters:
@@ -264,7 +346,11 @@ func _hud() -> void:
 		if p.can_burst():
 			_text("PRESS KI TO BREAK FREE", x, 74, 15, Color.WHITE, 370)
 		if p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]:
-			_text("%d HIT COMBO" % p.combo, x, 95, 28, Color("ffd23f"), 370)
+			# The counter swells on each hit and earns a title as it grows.
+			var title: String = "UNSTOPPABLE!" if p.combo >= 6 else ("BRUTAL!" if p.combo >= 4 else "")
+			_text("%d HIT COMBO" % p.combo, x, 100, 28 + int(14 * pop[i]) + mini(p.combo, 7), Color("ffd23f"), 370)
+			if title != "":
+				_text(title, x, 126, 20, Color("ff9e64"), 370)
 	_text("A D W S, F G H          P: CPU   R: restart          Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
