@@ -62,7 +62,7 @@ func step(inputs: Array) -> void:
 		freeze -= 1
 		# Remember taps made during hit-stop.
 		for i in 2:
-			for key in ["punch", "kick", "ki"]:
+			for key in ["punch", "kick", "ki", "jump"]:
 				if inputs[i].get(key, false):
 					latched[i][key] = true
 		return
@@ -99,14 +99,34 @@ func _resolve_melee() -> void:
 		var dx: float = (foe.x - p.x) * p.face
 		var in_range: bool = dx > -10.0 and dx < float(mv.reach)
 		var can_be_hit: bool = not foe.invulnerable()
-		if mv.low:
+		if mv.get("throw", false):
+			# Only someone free on the ground can be grabbed: no throwing out of stun.
+			can_be_hit = can_be_hit and foe.y <= 0.0 and foe.state in ["normal", "squat", "attack", "dash", "power"]
+		elif mv.get("air", false):
+			# Air attacks need the two fighters at roughly the same height.
+			var above: float = p.y - foe.y
+			can_be_hit = can_be_hit and above > -80.0 and above < 110.0
+		elif mv.low:
 			can_be_hit = can_be_hit and foe.y <= 0.0
 		else:
 			can_be_hit = can_be_hit and foe.y < float(mv.max_h)
 		if in_range and can_be_hit:
 			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y})
-	for hit in hits:
+	for hit in _settle_throws(hits):
 		_apply_hit(hit)
+
+## A strike beats a throw landing on the same tick; two throws cancel out.
+func _settle_throws(hits: Array) -> Array:
+	if hits.size() < 2:
+		return hits
+	var strikes := hits.filter(func(h): return not Moves.MOVES[h.move].get("throw", false))
+	if not strikes.is_empty():
+		return strikes
+	for i in 2:
+		fighters[i].shove(-fighters[i].face)
+	freeze = maxi(freeze, 6)
+	emit({"type": "tech"})
+	return []
 
 func _apply_hit(hit: Dictionary) -> void:
 	var i: int = hit.att
@@ -114,7 +134,8 @@ func _apply_hit(hit: Dictionary) -> void:
 	var foe = fighters[1 - i]
 	var mv: Dictionary = Moves.MOVES[hit.move]
 	var dir: int = hit.face
-	var blocked: bool = foe.blocking and foe.face == -dir
+	var thrown: bool = mv.get("throw", false)
+	var blocked: bool = not thrown and foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
 	if blocked and foe.parry > 0 and foe.state == "normal":
@@ -141,6 +162,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				return  # juggle cap: they fall out invulnerable
 			foe.juggle += 1
 			p.combo += 1
+			p.connected = true
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
@@ -165,6 +187,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				p.combo = 1
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
 			foe.take_hit(p, mv, dmg, self)
+			p.connected = true
 			if mv.launch != null:
 				var l = mv.launch
 				foe.state = "launched"
@@ -174,7 +197,12 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.y = maxf(foe.y, 1.0)
 				foe.juggle = 0
 				foe.bounced = false
+				if thrown:
+					# A throw ends in a knockdown with no follow-up.
+					foe.juggle = 3
+					foe.bounced = true
 	if not blocked:
+		foe.count_hit(dir, self)
 		_gain(p, foe)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
@@ -203,6 +231,7 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.vy = launch.y
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
+	foe.count_hit(dir, self)
 	_gain(att, foe)
 
 func _pushbox() -> void:

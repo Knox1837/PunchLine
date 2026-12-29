@@ -4,12 +4,14 @@ const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const AI := preload("res://scripts/ai.gd")
 const Anim := preload("res://scripts/anim.gd")
+const FX := preload("res://scripts/fx.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L, "ki": KEY_SEMICOLON},
 ]
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
+const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "bomb_throw": "SPIRIT BOMB!"}
 
 var sim := Sim.new()
 var bot := AI.new()
@@ -18,6 +20,16 @@ var anims: Array = [Anim.new(), Anim.new()]
 var sparks: Array = []
 var rings: Array = []
 var impacts: Array = []
+var ghosts: Array = []
+var callouts: Array = []
+var pop: Array = [0.0, 0.0]
+var zoom := 1.0
+var zoom_at := Vector2.ZERO
+var slowmo := 0
+var dim := 0.0
+var last_move: Array = ["", ""]
+var glow := Node2D.new()
+var view_offset := Vector2.ZERO
 var last_hp: Array = [100, 100]
 var shake := 0.0
 
@@ -27,6 +39,13 @@ func _ready() -> void:
 	w.content_scale_size = Vector2i(900, 520)
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	w.size = Vector2i(1350, 780)
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = additive
+	glow.draw.connect(_draw_glow)
+	add_child(glow)
+	# Redraw the layer whenever the stage is redrawn.
+	draw.connect(glow.queue_redraw)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
@@ -36,10 +55,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		sim.reset()
 		anims = [Anim.new(), Anim.new()]
 		impacts = []
+		ghosts = []
+		callouts = []
+		slowmo = 0
+		zoom = 1.0
 	elif key.physical_keycode == KEY_P:
 		use_ai = not use_ai
 
 func _physics_process(_delta: float) -> void:
+	# The knockout plays out at a third of the speed.
+	if slowmo > 0:
+		slowmo -= 1
+		if slowmo % 3 != 0:
+			queue_redraw()
+			return
 	tick()
 	queue_redraw()
 
@@ -63,6 +92,8 @@ func _animate() -> void:
 	for ev in sim.events:
 		if ev.type == "land":
 			anims[ev.i].on_land(ev.hard)
+		elif ev.type == "burst":
+			anims[ev.i].on_burst()
 		elif ev.type == "hit":
 			if ev.get("parried", false):
 				anims[ev.i].on_parried()
@@ -71,6 +102,7 @@ func _animate() -> void:
 				anims[1 - ev.i].on_hit(ev.move)
 	for i in 2:
 		anims[i].update(sim.fighters[i], sim)
+	_leave_ghosts()
 	for ev in sim.events:
 		if ev.type == "hit" and not ev.get("parried", false):
 			_impact(ev)
@@ -87,10 +119,41 @@ func _impact(ev: Dictionary) -> void:
 	# Keep the flash on the foe's body, between shins and chin.
 	at.x = clampf(at.x, foe.x - 16.0, foe.x + 16.0)
 	at.y = clampf(at.y, Sim.FLOOR - foe.y - 96.0, Sim.FLOOR - foe.y - 10.0)
-	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": 1.6 if ev.heavy else 1.0})
+	# Flashes grow with the length of the combo.
+	var size: float = (1.6 if ev.heavy else 1.0) + 0.12 * (mini(ev.combo, 7) - 1)
+	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": size})
+	if ev.blocked:
+		return
+	pop[ev.i] = 1.0
+	var title: String = Moves.MOVES[ev.move].name
+	if title != "":
+		_callout(title, Vector2(foe.x, Sim.FLOOR - foe.y - 150.0))
+		rings.append({"at": at, "life": 14})
+		zoom = 1.07
+		zoom_at = at
+
+## Name, shake and dimming for the big Ki powers.
+func _power_drama() -> void:
+	var wanted := 0.0
+	for i in 2:
+		var p = sim.fighters[i]
+		if p.move != last_move[i]:
+			if POWER_NAMES.has(p.move):
+				var color: Color = [Color("8fe0ff"), Color("ff9aa8")][i]
+				_callout(POWER_NAMES[p.move], Vector2(clampf(p.x, 150.0, 750.0), Sim.FLOOR - 275.0), color)
+			last_move[i] = p.move
+		if p.move in ["kame_charge", "bomb_charge"]:
+			wanted = maxf(wanted, 0.2 + 0.3 * p.charge)
+		elif p.move == "kame_fire":
+			wanted = 0.5
+			shake = maxf(shake, 3.0 + 4.0 * p.charge)
+	if not sim.boom.is_empty() and sim.boom.ttl > 16:
+		shake = 18.0
+	dim = lerpf(dim, wanted, 0.15)
 
 func _effects() -> void:
 	shake *= 0.85
+	_power_drama()
 	for i in 2:
 		var p = sim.fighters[i]
 		var lost: int = last_hp[i] - p.hp
@@ -101,8 +164,23 @@ func _effects() -> void:
 				sparks.append({"at": Vector2(p.x, Sim.FLOOR - p.y - 75), "v": v, "life": 18})
 		last_hp[i] = p.hp
 	for ev in sim.events:
+		if ev.type == "tech":
+			var mid := Vector2((sim.fighters[0].x + sim.fighters[1].x) * 0.5, Sim.FLOOR - 80.0)
+			rings.append({"at": mid, "life": 14})
+			shake = maxf(shake, 6.0)
+			_callout("THROW BROKEN!", mid + Vector2(0, -80), Color.WHITE)
+		if ev.type == "burst":
+			var p = sim.fighters[ev.i]
+			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
+			_callout("BREAK!", at + Vector2(0, -80), Color.WHITE)
+			rings.append({"at": at, "life": 14})
+			for n in 24:
+				var v := Vector2.from_angle(n * TAU / 24.0) * randf_range(9.0, 14.0)
+				sparks.append({"at": at, "v": v, "life": 14, "cool": true})
+			shake = maxf(shake, 10.0)
 		if ev.type == "hit" and ev.get("parried", false):
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
+			_callout("PARRY!", at + Vector2(0, -60), Color(0.7, 1.0, 1.0))
 			rings.append({"at": at, "life": 14})
 			for n in 10:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
@@ -119,9 +197,29 @@ func _effects() -> void:
 	for m in impacts:
 		m.life -= 1
 	impacts = impacts.filter(func(m): return m.life > 0)
+	for g in ghosts:
+		g.life -= 1
+	ghosts = ghosts.filter(func(g): return g.life > 0)
+	for c in callouts:
+		c.life -= 1
+	callouts = callouts.filter(func(c): return c.life > 0)
+	zoom = lerpf(zoom, 1.0, 0.12)
+	for i in 2:
+		pop[i] *= 0.82
+	for ev in sim.events:
+		if ev.type == "ko":
+			slowmo = 90
+			zoom = 1.18
+			var loser = sim.fighters[maxi(ev.i, 0)]
+			zoom_at = Vector2(loser.x, Sim.FLOOR - loser.y - 60)
+	if not sim.boom.is_empty() and sim.boom.ttl > 0:
+		sim.boom.ttl -= 1
 
 func _draw() -> void:
-	draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
+	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	# Zoom about the point of a finisher.
+	view_offset = zoom_at * (1.0 - zoom) + jitter
+	draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
 	# Night sky in bands, moon, hills, ground.
 	for n in 14:
 		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), Color("0b0d26").lerp(Color("7a3b69"), n / 13.0))
@@ -130,8 +228,13 @@ func _draw() -> void:
 		draw_circle(Vector2(n * 190 - 30, 520), 170, Color("1c1638"))
 	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), Color("141024"))
 	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), Color("ff9e64"), 3)
+	# The stage darkens while a big power is in play.
+	if dim > 0.01:
+		draw_rect(Rect2(-20, -20, 940, 560), Color(0, 0, 0.05, dim))
 	for i in 2:
 		_trail(i)
+	for g in ghosts:
+		_draw_ghost(g)
 	for i in 2:
 		_fighter(i)
 	for m in impacts:
@@ -143,6 +246,9 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
+	for c in callouts:
+		var rise: float = (40 - c.life) * 0.6
+		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
 	draw_set_transform(Vector2.ZERO)
 	_hud()
 
@@ -182,68 +288,120 @@ func _draw_impact(m: Dictionary) -> void:
 func _fighter(i: int) -> void:
 	var p = sim.fighters[i]
 	var anim = anims[i]
-	# The struck fighter rattles during hit-stop.
-	var rattle := Vector2.ZERO
-	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
-		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
-	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
+	var body := _skeleton(i)
+	var limbs: Array = body.limbs
+	var neck: Vector2 = body.neck
 	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
-	var neck: Vector2 = at.call(0)
-	var hip: Vector2 = at.call(2)
 	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3))
 	var lean := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
-	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
-	if p.move in ["powerup", "kame_charge", "bomb_charge"]:
-		_glow((neck + hip) * 0.5, 26, Color("ffd23f"))
-	for limb in limbs:
-		for n in limb.size():
-			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	# Dark outline first, then the colour.
 	for pass_no in 2:
 		for n in limbs.size():
 			var c := Color("0a0814") if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
-		var head: Vector2 = neck + lean.call(4, -16)
+		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, Color("0a0814") if pass_no == 0 else color)
 	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color.WHITE, 4)
 	if anim.striking(p):
-		_glow(at.call(anim.striking_joint(p)), 7, color)
+		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
+
+## Screen positions of a fighter's limbs and head for its current pose.
+func _skeleton(i: int) -> Dictionary:
+	var p = sim.fighters[i]
+	var anim = anims[i]
+	# The struck fighter rattles during hit-stop.
+	var rattle := Vector2.ZERO
+	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
+		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
+	var neck: Vector2 = at.call(0)
+	var hip: Vector2 = at.call(2)
+	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
+	for limb in limbs:
+		for n in limb.size():
+			limb[n].y = minf(limb[n].y, Sim.FLOOR)
+	var up := Vector2(4, -16).rotated(anim.rot)
+	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y)}
+
+## Fading silhouettes behind dashes, air chases and finishers.
+func _leave_ghosts() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		var finisher: bool = anims[i].striking(p) and Moves.MOVES[p.move].name != ""
+		if (p.state == "dash" or p.chasing or finisher) and sim.tick % 3 == 0:
+			var body := _skeleton(i)
+			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
+
+func _draw_ghost(g: Dictionary) -> void:
+	var color := Color([Color("4cc9ff"), Color("ff5d73")][g.i], g.life / 30.0)
+	for limb in g.limbs:
+		draw_polyline(limb, color, 8.0)
+	draw_circle(g.head, 15, color)
+
+func _callout(text: String, at: Vector2, color := Color("ffd23f")) -> void:
+	callouts.append({"text": text, "at": at, "life": 40, "color": color})
 
 func _world_fx() -> void:
 	for p in sim.fighters:
-		var hands := Vector2(p.x + p.face * 52, Sim.FLOOR - p.y - 68)
+		var hands := _hands(p)
 		if p.move == "kame_charge":
-			_glow(hands - Vector2(p.face * 84, -18), 8 + 18 * p.charge, Color("38b6ff"))
+			FX.charge(self, hands - Vector2(p.face * 84, -18), 8 + 18 * p.charge, sim.tick)
 		elif p.move == "kame_fire":
-			var end := hands + Vector2(p.face * minf(p.t * 25.0, 900.0), 0)
-			var w: float = 30 + 30 * p.charge + 5 * sin(sim.tick)
-			draw_line(hands, end, Color(0.2, 0.6, 1.0, 0.35), w * 1.7)
-			draw_line(hands, end, Color("38b6ff"), w)
-			draw_line(hands, end, Color.WHITE, w * 0.45)
-			_glow(hands, w * 0.5, Color("38b6ff"))
-			_glow(end, w * 0.6, Color("38b6ff"))
+			FX.beam(self, hands, p.face, _beam_length(p), _beam_width(p), sim.tick)
 	for b in sim.projectiles:
-		var at := Vector2(b.x, Sim.FLOOR - b.y)
-		var tail := at - Vector2(b.vx * 6.0, 0)
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -12), tail, at + Vector2(0, 12)]), Color(c, 0.6))
-		_glow(at, 12, c)
+		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	if not sim.laser.is_empty():
 		var a := Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y)
 		var b := Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y)
-		draw_line(a, b, Color(1, 0.1, 0.1, 0.4), 14)
-		draw_line(a, b, Color("fff0f0"), 4)
+		FX.laser(self, a, b, sim.laser.ttl, sim.tick)
 	if not sim.bomb.is_empty():
-		_glow(Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, Color("5ad1ff"))
+		FX.bomb(self, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
 	for p in sim.fighters:
 		if p.move == "bomb_charge":
-			_glow(Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, Color("5ad1ff"))
+			FX.bomb(self, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
-		sim.boom.ttl -= 1
-		_glow(Vector2(sim.boom.x, Sim.FLOOR - 30), 6.0 * (20 - sim.boom.ttl), Color("5ad1ff"))
+		FX.explosion(self, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
+
+## Textured light for the powers, drawn on the additive layer.
+func _draw_glow() -> void:
+	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
+	for i in 2:
+		var p = sim.fighters[i]
+		var feet := Vector2(p.x, Sim.FLOOR - p.y)
+		if p.move == "powerup":
+			FX.aura_glow(glow, feet, Color("ffc52f"), 0.7, sim.tick)
+		elif p.move in ["kame_charge", "bomb_charge"]:
+			FX.aura_glow(glow, feet, Color("3f9dff"), p.charge, sim.tick)
+		if p.move == "kame_charge":
+			FX.charge_glow(glow, _hands(p) - Vector2(p.face * 84, -18), 8 + 18 * p.charge, sim.tick)
+		elif p.move == "kame_fire":
+			FX.beam_glow(glow, _hands(p), p.face, _beam_length(p), _beam_width(p), sim.tick)
+		elif p.move == "bomb_charge":
+			FX.bomb_glow(glow, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
+	for b in sim.projectiles:
+		var c: Color = [Color("2f8dff"), Color("ff2f55")][b.owner]
+		FX.blast_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
+	if not sim.laser.is_empty():
+		FX.laser_glow(glow, Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y),
+			Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y), sim.laser.ttl, sim.tick)
+	if not sim.bomb.is_empty():
+		FX.bomb_glow(glow, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
+	if not sim.boom.is_empty() and sim.boom.ttl > 0:
+		FX.explosion_glow(glow, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
+
+func _hands(p) -> Vector2:
+	return Vector2(p.x + p.face * 52, Sim.FLOOR - p.y - 68)
+
+func _beam_length(p) -> float:
+	return minf(p.t * 25.0, 900.0)
+
+## The beam thins out over its last ticks.
+func _beam_width(p) -> float:
+	return (30 + 30 * p.charge + 5 * sin(sim.tick)) * minf(1.0, (61 - p.t) / 9.0)
 
 func _hud() -> void:
 	for i in 2:
@@ -253,8 +411,14 @@ func _hud() -> void:
 		draw_rect(Rect2(x - 3, 17, 376, 40), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(x, 20, 3.7 * p.hp, 20), color)
 		draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("ffd23f"))
+		if p.can_burst():
+			_text("PRESS KI TO BREAK FREE", x, 74, 15, Color.WHITE, 370)
 		if p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]:
-			_text("%d HIT COMBO" % p.combo, x, 95, 28, Color("ffd23f"), 370)
+			# The counter swells on each hit and earns a title as it grows.
+			var title: String = "UNSTOPPABLE!" if p.combo >= 6 else ("BRUTAL!" if p.combo >= 4 else "")
+			_text("%d HIT COMBO" % p.combo, x, 100, 28 + int(14 * pop[i]) + mini(p.combo, 7), Color("ffd23f"), 370)
+			if title != "":
+				_text(title, x, 126, 20, Color("ff9e64"), 370)
 	_text("A D W S, F G H          P: CPU   R: restart          Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
