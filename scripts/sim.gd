@@ -62,7 +62,7 @@ func step(inputs: Array) -> void:
 		freeze -= 1
 		# Remember taps made during hit-stop.
 		for i in 2:
-			for key in ["punch", "kick", "ki"]:
+			for key in ["punch", "kick", "ki", "jump"]:
 				if inputs[i].get(key, false):
 					latched[i][key] = true
 		return
@@ -102,6 +102,10 @@ func _resolve_melee() -> void:
 		if mv.get("throw", false):
 			# Only someone free on the ground can be grabbed: no throwing out of stun.
 			can_be_hit = can_be_hit and foe.y <= 0.0 and foe.state in ["normal", "squat", "attack", "dash", "power"]
+		elif mv.get("air", false):
+			# Air attacks need the two fighters at roughly the same height.
+			var above: float = p.y - foe.y
+			can_be_hit = can_be_hit and above > -80.0 and above < 110.0
 		elif mv.low:
 			can_be_hit = can_be_hit and foe.y <= 0.0
 		else:
@@ -158,6 +162,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				return  # juggle cap: they fall out invulnerable
 			foe.juggle += 1
 			p.combo += 1
+			p.connected = true
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
@@ -182,6 +187,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				p.combo = 1
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
 			foe.take_hit(p, mv, dmg, self)
+			p.connected = true
 			if mv.launch != null:
 				var l = mv.launch
 				foe.state = "launched"

@@ -68,6 +68,9 @@ var knocked_away := false
 var tap_dir := 0
 var tap_ttl := 0
 var dash_dir := 0
+var connected := false   # the current move landed unblocked
+var air_used := false    # one air string per jump
+var chasing := false     # jumped after a launched foe
 var charge := 0.0
 var held: Dictionary = {}
 var title := ""
@@ -106,7 +109,10 @@ func start_move(name: String) -> void:
 	chain_next = ""
 	buffer = ""
 	buffer_ttl = 0
-	vx = 0.0
+	connected = false
+	# Air moves keep the jump's momentum.
+	if not Moves.is_air(name):
+		vx = 0.0
 
 ## Advance this fighter by one tick (1/60 s).
 func update(inp: Dictionary, foe, sim) -> void:
@@ -124,6 +130,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 	parry_cd = maxi(0, parry_cd - 1)
 	grace = maxi(0, grace - 1)
 	tap_ttl = maxi(0, tap_ttl - 1)
+	if y <= 0.0:
+		air_used = false
+		if vy <= 0.0:
+			chasing = false
 	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
 	if calm >= STRING_RESET:
 		chain_hits = 0
@@ -148,14 +158,15 @@ func update(inp: Dictionary, foe, sim) -> void:
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
 			vx = _dir(inp) * WALK
-			if p_kick and move == "":
-				start_move("air_kick")
+			if (p_punch or p_kick) and move == "" and not air_used:
+				air_used = true
+				start_move("air_punch" if p_punch else "air_kick")
 			vy -= GRAVITY
 			y += vy
 			if y <= 0.0:
 				y = 0.0
 				vy = 0.0
-				if state == "attack" and move == "air_kick":
+				if state == "attack" and Moves.is_air(move):
 					state = "normal"
 					move = ""
 					t = 0
@@ -166,7 +177,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vx = 0.0
 					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
 		"attack":
-			if move == "air_kick":
+			var mv: Dictionary = Moves.MOVES[move]
+			var air: bool = Moves.is_air(move)
+			if air:
 				vy -= GRAVITY
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
@@ -175,6 +188,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vy = 0.0
 					held = inp.duplicate()
 					return
+			if p_jump and connected and mv.get("jump_cancel", false):
+				# Follow a launched foe into the air.
+				state = "air"
+				move = ""
+				t = 0
+				vy = JUMP_VY
+				air_used = false
+				chasing = true
+				held = inp.duplicate()
+				sim.emit({"type": "jump", "i": sim.idx_of(self)})
+				return
 			var other: bool = (move == "jab" and p_kick) or (move == "kick" and p_punch)
 			if other and t < THROW_SLOP and not hit_done:
 				start_move("throw")
@@ -183,17 +207,23 @@ func update(inp: Dictionary, foe, sim) -> void:
 			# Queue up to two presses so fast strings are not swallowed.
 			if (p_punch or p_kick) and chain_next.length() < 2:
 				chain_next += "p" if p_punch else "k"
-			var mv: Dictionary = Moves.MOVES[move]
 			if chain_next != "" and hit_done and t <= int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE:
 				var button := "punch" if chain_next[0] == "p" else "kick"
 				if mv.next.has(button):
 					var rest := chain_next.substr(1)
 					start_move(mv.next[button])
 					chain_next = rest
+					# Or the same press would count again next tick.
+					held = inp.duplicate()
 					return
 			t += 1
-			vx *= 0.8
-			if t >= total_ticks(Moves.MOVES[move]):
+			if air:
+				vx *= 0.95
+			elif mv.has("advance") and t <= int(mv.startup):
+				vx = face * float(mv.advance)
+			else:
+				vx *= 0.8
+			if t >= total_ticks(mv):
 				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
@@ -234,6 +264,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"power":
 			Powers.tick(self, inp, foe, sim)
 
+	if chasing and (state == "air" or Moves.is_air(move)):
+		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
 	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0:
 		walk += 0.25
@@ -277,6 +309,13 @@ func shove(dir: int) -> void:
 	blocking = false
 	chain_next = ""
 
+## The move a button starts from neutral; holding toward or away changes it.
+func _opening(button: String, inp: Dictionary) -> String:
+	var way := _dir(inp) * face
+	if button == "punch":
+		return "elbow" if way > 0.0 else ("hammer" if way < 0.0 else "jab")
+	return "knee" if way > 0.0 else ("flip" if way < 0.0 else "kick")
+
 func _dir(inp: Dictionary) -> float:
 	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)
 
@@ -297,16 +336,16 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		var m := buffer
 		buffer = ""
 		buffer_ttl = 0
-		start_move("jab" if m == "punch" else "kick")
+		start_move(_opening(m, inp))
 		return
 	if p_punch and p_kick:
 		start_move("throw")
 		return
 	if p_punch:
-		start_move("jab")
+		start_move(_opening("punch", inp))
 		return
 	if p_kick:
-		start_move("kick")
+		start_move(_opening("kick", inp))
 		return
 	if p_jump:
 		state = "squat"
@@ -331,7 +370,7 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	var forward := dash_dir == face
 	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
 	if forward and (p_punch or p_kick):
-		start_move("throw" if p_punch and p_kick else ("jab" if p_punch else "kick"))
+		start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
 		vx = dash_dir * 7.0
 	elif p_jump:
 		state = "squat"
