@@ -2,6 +2,7 @@ extends RefCounted
 ## Fight flow: falling, escaping pressure and the two-player tools.
 
 const H := preload("res://tests/helpers.gd")
+const AI := preload("res://scripts/ai.gd")
 
 ## Blue mashes a button on a timer; returns how Red came out of it.
 func _mash(key: String, every: int, ticks: int) -> Dictionary:
@@ -170,6 +171,28 @@ func test_uppercut_into_air_combo(r) -> void:
 			if ev.type == "hit":
 				hits.append(ev.move)
 	r.check("air combo: launcher, jump cancel, air string", hits, ["jab", "cross", "uppercut", "air_punch", "air_slam"])
+
+## The CPU plays a dummy that only holds the given keys; returns the moves it used.
+func _cpu_moves(dummy: Array, ticks: int) -> Dictionary:
+	seed(7)
+	var sim = H.sim_at(300.0, 600.0)
+	var bot = AI.new()
+	bot.level = "hard"
+	var used := {}
+	for i in ticks:
+		sim.fighters[0].hp = 100
+		sim.step([H.inp(dummy), bot.read(sim.fighters[1], sim.fighters[0], sim)])
+		if sim.fighters[1].move != "":
+			used[sim.fighters[1].move] = true
+	return used
+
+func test_cpu_plays_combos(r) -> void:
+	var used := _cpu_moves([], 1800)
+	var follow_ups := ["cross", "sweep", "uppercut", "roundhouse", "spin", "axe"].filter(func(m): return used.has(m))
+	r.check("cpu: chains its attacks", follow_ups.size() >= 2, true)
+
+func test_cpu_throws_a_turtle(r) -> void:
+	r.check("cpu: grabs a blocking foe", _cpu_moves(["block"], 1800).has("throw"), true)
 
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
