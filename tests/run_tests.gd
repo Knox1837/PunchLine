@@ -1,6 +1,9 @@
 extends SceneTree
 
-const SUITES := [preload("res://tests/suite_core.gd")]
+const SUITES := [
+	preload("res://tests/suite_core.gd"),
+	preload("res://tests/suite_combos.gd"),
+]
 var failed := 0
 
 func _init() -> void:

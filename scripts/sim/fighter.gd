@@ -12,6 +12,9 @@ const WIDTH := 900.0
 const MARGIN := 25.0
 const BODY_H := 130.0
 
+const DOWN_TICKS := 40
+const GETUP_TICKS := 18
+
 var x := 0.0
 var y := 0.0
 var vx := 0.0
@@ -64,6 +67,8 @@ func start_move(name: String) -> void:
 	hit_done = false
 	blocking = false
 	chain_next = ""
+	buffer = ""
+	buffer_ttl = 0
 	vx = 0.0
 
 ## Advance this fighter by one tick (1/60 s).
@@ -92,23 +97,65 @@ func update(inp: Dictionary, foe, sim) -> void:
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
 			vx = _dir(inp) * WALK
+			if p_kick and move == "":
+				start_move("air_kick")
 			vy -= GRAVITY
 			y += vy
 			if y <= 0.0:
 				y = 0.0
 				vy = 0.0
-				state = "normal"
-				t = 0
-				vx = 0.0
-				sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
+				if state == "attack" and move == "air_kick":
+					state = "normal"
+					move = ""
+					t = 0
+					hit_done = false
+				else:
+					state = "normal"
+					t = 0
+					vx = 0.0
+					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
 		"attack":
+			# Chain a previously stored press once the hit window opens.
+			if chain_next != "" and hit_done:
+				var mv: Dictionary = Moves.MOVES[move]
+				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
+				if t <= window:
+					start_move(chain_next)
+					return
+			if p_punch and _chainable("punch"):
+				var mv: Dictionary = Moves.MOVES[move]
+				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
+				if hit_done and t <= window:
+					start_move(Moves.MOVES[move].next["punch"])
+					return
+				chain_next = Moves.MOVES[move].next["punch"]
+			elif p_kick and _chainable("kick"):
+				var mv: Dictionary = Moves.MOVES[move]
+				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
+				if hit_done and t <= window:
+					start_move(Moves.MOVES[move].next["kick"])
+					return
+				chain_next = Moves.MOVES[move].next["kick"]
+			elif p_punch or p_kick:
+				buffer = "punch" if p_punch else "kick"
+				buffer_ttl = Moves.BUFFER
 			t += 1
 			vx *= 0.8
 			if t >= total_ticks(Moves.MOVES[move]):
+				# air_kick ends early on landing
+				if move == "air_kick" and y <= 0.0:
+					state = "normal"
+					move = ""
+					t = 0
+					hit_done = false
+					vx = 0.0
+					return
 				state = "normal"
 				move = ""
 				t = 0
 				hit_done = false
+				chain_next = ""
+				vx = 0.0
 		"hitstun", "blockstun":
 			stun -= 1
 			vx *= 0.8
@@ -116,11 +163,25 @@ func update(inp: Dictionary, foe, sim) -> void:
 				stun = 0
 				state = "normal"
 				t = 0
+		"launched":
+			_launched_physics(inp, sim)
+		"down":
+			vx *= 0.9
+			t += 1
+			if t >= DOWN_TICKS:
+				state = "getup"
+				t = 0
+				vx = 0.0
+		"getup":
+			vx *= 0.9
+			t += 1
+			if t >= GETUP_TICKS:
+				state = "normal"
+				t = 0
+				vx = 0.0
 		"power":
 			t += 1
 			vx *= 0.8
-		_:
-			pass
 
 	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0:
@@ -130,11 +191,21 @@ func update(inp: Dictionary, foe, sim) -> void:
 func _dir(inp: Dictionary) -> float:
 	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)
 
+func _chainable(button: String) -> bool:
+	return move != "" and Moves.MOVES.has(move) and Moves.MOVES[move].next.has(button)
+
 func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick: bool, _p_ki: bool) -> void:
 	face = 1 if foe.x >= x else -1
 	blocking = bool(inp.get("block", false))
 	if blocking:
 		vx = 0.0
+		return
+	# Consume a buffered press on the first actionable tick.
+	if buffer != "":
+		var m := buffer
+		buffer = ""
+		buffer_ttl = 0
+		start_move(m)
 		return
 	if p_punch:
 		start_move("jab")
@@ -142,18 +213,31 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	if p_kick:
 		start_move("kick")
 		return
-	if buffer != "":
-		var m := buffer
-		buffer = ""
-		buffer_ttl = 0
-		start_move(m)
-		return
 	if p_jump:
 		state = "squat"
 		t = 0
 		vx = 0.0
 		return
 	vx = _dir(inp) * WALK
+
+func _launched_physics(inp: Dictionary, sim) -> void:
+	vx *= 0.95
+	vy -= GRAVITY
+	y += vy
+	if y <= 0.0:
+		y = 0.0
+		if not bounced:
+			# First landing: bounce back up.
+			vy = 5.0
+			vx *= 0.5
+			bounced = true
+			sim.emit({"type": "land", "i": sim.idx_of(self), "hard": true})
+		else:
+			# Second landing: knocked down.
+			vy = 0.0
+			state = "down"
+			t = 0
+			vx = 0.0
 
 ## Called by the sim when an unblocked hit lands on this fighter.
 func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:

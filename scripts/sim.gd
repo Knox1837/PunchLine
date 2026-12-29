@@ -77,7 +77,13 @@ func _resolve_melee() -> void:
 		p.hit_done = true
 		p.vx += p.face * float(mv.lunge)
 		var dx: float = (foe.x - p.x) * p.face
-		if dx > -10.0 and dx < float(mv.reach) and foe.y < float(mv.max_h) and not foe.invulnerable():
+		var in_range: bool = dx > -10.0 and dx < float(mv.reach)
+		var can_be_hit: bool = not foe.invulnerable()
+		if mv.low:
+			can_be_hit = can_be_hit and foe.y <= 0.0
+		else:
+			can_be_hit = can_be_hit and foe.y < float(mv.max_h)
+		if in_range and can_be_hit:
 			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y})
 	for hit in hits:
 		_apply_hit(hit)
@@ -98,8 +104,47 @@ func _apply_hit(hit: Dictionary) -> void:
 		foe.stun = BLOCKSTUN
 		foe.t = 0
 		foe.blocking = false
+		p.combo = 1
 	else:
-		foe.take_hit(p, mv, int(mv.dmg), self)
+		# Hits on a launched foe are juggles; the foe stays launched.
+		if foe.state == "launched":
+			if foe.juggle >= 3:
+				return  # juggle cap: they fall out invulnerable
+			foe.juggle += 1
+			p.combo += 1
+			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
+			foe.hp = maxi(0, foe.hp - dmg)
+			freeze = maxi(freeze, int(mv.stop))
+			var l = mv.launch
+			if l != null:
+				foe.vx = dir * float(l.x)
+				foe.vy = float(l.y)
+			else:
+				foe.vx = dir * 3.0
+				foe.vy = maxf(foe.vy, 6.5)
+			foe.face = -dir
+			foe.move = ""
+			foe.hit_done = false
+			foe.buffer = ""
+			foe.buffer_ttl = 0
+		else:
+			# Normal hit: build combo only while the foe is in hitstun or launched.
+			var pre_state: String = foe.state
+			if pre_state in ["hitstun", "launched"]:
+				p.combo += 1
+			else:
+				p.combo = 1
+			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo)))
+			foe.take_hit(p, mv, dmg, self)
+			if mv.launch != null:
+				var l = mv.launch
+				foe.state = "launched"
+				foe.t = 0
+				foe.vx = dir * float(l.x)
+				foe.vy = float(l.y)
+				foe.y = maxf(foe.y, 1.0)
+				foe.juggle = 0
+				foe.bounced = false
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo,
