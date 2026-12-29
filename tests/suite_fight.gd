@@ -194,6 +194,62 @@ func test_cpu_plays_combos(r) -> void:
 func test_cpu_throws_a_turtle(r) -> void:
 	r.check("cpu: grabs a blocking foe", _cpu_moves(["block"], 1800).has("throw"), true)
 
+## Blue holds Ki for some ticks; returns the moves used, blasts fired and Ki left.
+func _hold_ki(ki: float, ticks: int) -> Dictionary:
+	var sim = H.sim_at(100.0, 800.0)
+	sim.fighters[0].ki = ki
+	var out := {"moves": [], "blasts": 0}
+	for i in ticks + 40:
+		sim.step([H.inp(["ki"] if i < ticks else []), H.inp([])])
+		var m: String = sim.fighters[0].move
+		if m != "" and not out.moves.has(m):
+			out.moves.append(m)
+		out.blasts = maxi(out.blasts, sim.projectiles.size())
+		if m == "kame_fire":
+			break
+	out.ki = sim.fighters[0].ki
+	return out
+
+func test_holding_ki_skips_the_blast(r) -> void:
+	var out := _hold_ki(30.0, 60)
+	r.check("kame: holding fires no blast", out.blasts, 0)
+	r.check("kame: holding charges then fires", out.moves.slice(-2), ["kame_charge", "kame_fire"])
+	r.check("kame: costs 30 ki in all", out.ki, 0.0)
+
+func test_tapping_ki_fires_one_blast(r) -> void:
+	for ticks in [1, 7, 12]:
+		var out := _hold_ki(100.0, ticks)
+		r.check("blast: a %d tick tap is only a blast" % ticks, [out.moves, out.blasts, out.ki], [["blast"], 1, 85.0])
+
+func test_slow_taps_stay_blasts_after_a_kamehameha(r) -> void:
+	var sim = H.sim_at(100.0, 800.0)
+	var blue = sim.fighters[0]
+	blue.ki = 100.0
+	H.run(sim, ["ki"], [], 60)
+	H.idle(sim, 100)
+	for n in 3:
+		blue.ki = 100.0
+		var charged := false
+		for i in 60:
+			sim.step([H.inp(["ki"] if i < 12 else []), H.inp([])])
+			charged = charged or blue.move == "kame_charge"
+		r.check("blast: slow tap %d after a kamehameha is a blast" % (n + 1), [charged, blue.ki < 100.0], [false, true])
+
+func test_holding_ki_again_mid_blast_does_not_charge(r) -> void:
+	var sim = H.sim_at(100.0, 800.0)
+	sim.fighters[0].ki = 100.0
+	H.tap(sim, 0, "ki")
+	H.idle(sim, 10)
+	var charged := false
+	for i in 14:
+		sim.step([H.inp(["ki"]), H.inp([])])
+		charged = charged or sim.fighters[0].move == "kame_charge"
+	r.check("blast: holding ki during a blast does not charge", charged, false)
+
+func test_holding_without_enough_ki_still_blasts(r) -> void:
+	var out := _hold_ki(25.0, 60)
+	r.check("blast: too little ki for a kamehameha", [out.moves, out.blasts], [["blast"], 1])
+
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
 	H.tap(sim, 0, "jump")

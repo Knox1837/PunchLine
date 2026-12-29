@@ -72,6 +72,7 @@ var connected := false   # the current move landed unblocked
 var air_used := false    # one air string per jump
 var chasing := false     # jumped after a launched foe
 var charge := 0.0
+var ki_hold := 0         # ticks Ki was held past the point a blast would fire
 var held: Dictionary = {}
 var title := ""
 var walk := 0.0
