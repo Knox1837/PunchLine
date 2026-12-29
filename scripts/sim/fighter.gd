@@ -21,6 +21,24 @@ const PARRY_STUN := 30      # attacker's stun after being parried
 
 const DOWN_TICKS := 40
 const GETUP_TICKS := 18
+const WAKE_GRACE := 10    # still untouchable this long after getting up
+
+const MAX_STRING := 7     # this many hits in one string knocks the victim clear
+const STRING_RESET := 30  # ticks free of stun before the string is forgotten
+const STUN_DECAY := 2     # stun lost per hit after the third
+const MIN_STUN := 12      # still long enough for cancel chains to connect
+
+const BURST_COST := 35.0
+const BURST_RANGE := 170.0
+const BURST_GRACE := 24
+
+const DASH_TAP := 14        # second press must come within this many ticks
+const DASH_TICKS := 14
+const DASH_SPEED := 11.0
+const BACKDASH_SPEED := 9.0
+const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
+
+const THROW_SLOP := 2       # punch and kick this close together count as a throw
 
 var x := 0.0
 var y := 0.0
@@ -43,6 +61,16 @@ var buffer_ttl := 0
 var juggle := 0
 var bounced := false
 var combo := 0
+var chain_hits := 0     # hits taken in the current string
+var calm := 0           # ticks since last stunned or floored
+var grace := 0          # ticks of invulnerability left
+var knocked_away := false
+var tap_dir := 0
+var tap_ttl := 0
+var dash_dir := 0
+var connected := false   # the current move landed unblocked
+var air_used := false    # one air string per jump
+var chasing := false     # jumped after a launched foe
 var charge := 0.0
 var held: Dictionary = {}
 var title := ""
@@ -61,7 +89,9 @@ func can_act() -> bool:
 	return state == "normal"
 
 func invulnerable() -> bool:
-	return state in ["down", "getup"]
+	if state == "dash" and dash_dir != face and t < BACKDASH_SAFE:
+		return true
+	return state in ["down", "getup"] or grace > 0 or (knocked_away and state == "launched")
 
 func body_top() -> float:
 	return y + BODY_H
@@ -73,12 +103,16 @@ func start_move(name: String) -> void:
 	state = "attack"
 	move = name
 	t = 0
+	grace = 0
 	hit_done = false
 	blocking = false
 	chain_next = ""
 	buffer = ""
 	buffer_ttl = 0
-	vx = 0.0
+	connected = false
+	# Air moves keep the jump's momentum.
+	if not Moves.is_air(name):
+		vx = 0.0
 
 ## Advance this fighter by one tick (1/60 s).
 func update(inp: Dictionary, foe, sim) -> void:
@@ -94,13 +128,26 @@ func update(inp: Dictionary, foe, sim) -> void:
 	blocking = false
 	parry = maxi(0, parry - 1)
 	parry_cd = maxi(0, parry_cd - 1)
+	grace = maxi(0, grace - 1)
+	tap_ttl = maxi(0, tap_ttl - 1)
+	if y <= 0.0:
+		air_used = false
+		if vy <= 0.0:
+			chasing = false
+	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
+	if calm >= STRING_RESET:
+		chain_hits = 0
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		Powers.press(self, inp, sim)
+	elif p_ki and can_burst():
+		_burst(foe, sim)
 
 	match state:
 		"normal":
 			_tick_normal(inp, foe, sim, p_jump, p_punch, p_kick, p_ki)
+		"dash":
+			_tick_dash(p_jump, p_punch, p_kick)
 		"squat":
 			vx = 0.0
 			t += 1
@@ -111,14 +158,15 @@ func update(inp: Dictionary, foe, sim) -> void:
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
 			vx = _dir(inp) * WALK
-			if p_kick and move == "":
-				start_move("air_kick")
+			if (p_punch or p_kick) and move == "" and not air_used:
+				air_used = true
+				start_move("air_punch" if p_punch else "air_kick")
 			vy -= GRAVITY
 			y += vy
 			if y <= 0.0:
 				y = 0.0
 				vy = 0.0
-				if state == "attack" and move == "air_kick":
+				if state == "attack" and Moves.is_air(move):
 					state = "normal"
 					move = ""
 					t = 0
@@ -129,7 +177,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vx = 0.0
 					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
 		"attack":
-			if move == "air_kick":
+			var mv: Dictionary = Moves.MOVES[move]
+			var air: bool = Moves.is_air(move)
+			if air:
 				vy -= GRAVITY
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
@@ -138,29 +188,43 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vy = 0.0
 					held = inp.duplicate()
 					return
+			if p_jump and connected and mv.get("jump_cancel", false):
+				# Follow a launched foe into the air.
+				state = "air"
+				move = ""
+				t = 0
+				vy = JUMP_VY
+				air_used = false
+				chasing = true
+				held = inp.duplicate()
+				sim.emit({"type": "jump", "i": sim.idx_of(self)})
+				return
+			var other: bool = (move == "jab" and p_kick) or (move == "kick" and p_punch)
+			if other and t < THROW_SLOP and not hit_done:
+				start_move("throw")
+				held = inp.duplicate()
+				return
 			# Queue up to two presses so fast strings are not swallowed.
 			if (p_punch or p_kick) and chain_next.length() < 2:
 				chain_next += "p" if p_punch else "k"
-			var mv: Dictionary = Moves.MOVES[move]
 			if chain_next != "" and hit_done and t <= int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE:
 				var button := "punch" if chain_next[0] == "p" else "kick"
 				if mv.next.has(button):
 					var rest := chain_next.substr(1)
 					start_move(mv.next[button])
 					chain_next = rest
+					# Or the same press would count again next tick.
+					held = inp.duplicate()
 					return
 			t += 1
-			vx *= 0.8
-			if t >= total_ticks(Moves.MOVES[move]):
-				# air_kick ends early on landing
-				if move == "air_kick" and y <= 0.0:
-					state = "normal"
-					move = ""
-					t = 0
-					hit_done = false
-					vx = 0.0
-					return
-				state = "normal"
+			if air:
+				vx *= 0.95
+			elif mv.has("advance") and t <= int(mv.startup):
+				vx = face * float(mv.advance)
+			else:
+				vx *= 0.8
+			if t >= total_ticks(mv):
+				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
 				hit_done = false
@@ -169,10 +233,15 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"hitstun", "blockstun":
 			stun -= 1
 			vx *= 0.8
+			_fall()
+			# A held block stays up, so a string cannot slip past it.
+			var guard: bool = inp.get("block", false) and y <= 0.0
+			blocking = guard and state == "blockstun"
 			if stun <= 0:
 				stun = 0
-				state = "normal"
+				state = "air" if y > 0.0 else "normal"
 				t = 0
+				blocking = guard
 		"launched":
 			_launched_physics(inp, sim)
 		"down":
@@ -189,13 +258,63 @@ func update(inp: Dictionary, foe, sim) -> void:
 				state = "normal"
 				t = 0
 				vx = 0.0
+				chain_hits = 0
+				knocked_away = false
+				grace = WAKE_GRACE
 		"power":
 			Powers.tick(self, inp, foe, sim)
 
+	if chasing and (state == "air" or Moves.is_air(move)):
+		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
 	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0:
 		walk += 0.25
 	held = inp.duplicate()
+
+## Gravity for states that don't steer the jump themselves.
+func _fall() -> void:
+	if y > 0.0 or vy > 0.0:
+		vy -= GRAVITY
+		y = maxf(0.0, y + vy)
+		if y <= 0.0:
+			vy = 0.0
+
+## A combo breaker: Ki pressed while being hit.
+func can_burst() -> bool:
+	return state in ["hitstun", "launched"] and not knocked_away and ki >= BURST_COST and hp > 0
+
+func _burst(foe, sim) -> void:
+	ki -= BURST_COST
+	state = "air" if y > 0.0 else "normal"
+	t = 0
+	stun = 0
+	vx = 0.0
+	vy = 0.0
+	chain_hits = 0
+	juggle = 0
+	grace = BURST_GRACE
+	if absf(foe.x - x) < BURST_RANGE and not foe.invulnerable():
+		foe.shove(1 if foe.x >= x else -1)
+	sim.freeze = maxi(sim.freeze, 8)
+	sim.emit({"type": "burst", "i": sim.idx_of(self)})
+
+## Knocked away without damage, dropping whatever it was doing.
+func shove(dir: int) -> void:
+	state = "hitstun"
+	stun = 20
+	t = 0
+	vx = dir * 14.0
+	move = ""
+	hit_done = false
+	blocking = false
+	chain_next = ""
+
+## The move a button starts from neutral; holding toward or away changes it.
+func _opening(button: String, inp: Dictionary) -> String:
+	var way := _dir(inp) * face
+	if button == "punch":
+		return "elbow" if way > 0.0 else ("hammer" if way < 0.0 else "jab")
+	return "knee" if way > 0.0 else ("flip" if way < 0.0 else "kick")
 
 func _dir(inp: Dictionary) -> float:
 	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)
@@ -217,20 +336,50 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		var m := buffer
 		buffer = ""
 		buffer_ttl = 0
-		start_move("jab" if m == "punch" else "kick")
+		start_move(_opening(m, inp))
+		return
+	if p_punch and p_kick:
+		start_move("throw")
 		return
 	if p_punch:
-		start_move("jab")
+		start_move(_opening("punch", inp))
 		return
 	if p_kick:
-		start_move("kick")
+		start_move(_opening("kick", inp))
 		return
 	if p_jump:
 		state = "squat"
 		t = 0
 		vx = 0.0
 		return
+	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
+	if tapped != 0:
+		if tapped == tap_dir and tap_ttl > 0:
+			state = "dash"
+			t = 0
+			dash_dir = tapped
+			tap_ttl = 0
+			sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": tapped})
+			return
+		tap_dir = tapped
+		tap_ttl = DASH_TAP
 	vx = _dir(inp) * WALK
+
+func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
+	t += 1
+	var forward := dash_dir == face
+	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
+	if forward and (p_punch or p_kick):
+		start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
+		vx = dash_dir * 7.0
+	elif p_jump:
+		state = "squat"
+		t = 0
+		vx = 0.0
+	elif t >= DASH_TICKS:
+		state = "normal"
+		t = 0
+		vx = 0.0
 
 func _launched_physics(inp: Dictionary, sim) -> void:
 	vx *= 0.95
@@ -265,12 +414,29 @@ func get_parried(dir: int, sim) -> void:
 	buffer_ttl = 0
 	sim.freeze = maxi(sim.freeze, 8)
 
+## Called by the sim after an unblocked hit, so no string can go on forever.
+func count_hit(dir: int, sim) -> void:
+	chain_hits += 1
+	if chain_hits < MAX_STRING or hp <= 0:
+		return
+	state = "launched"
+	t = 0
+	stun = 0
+	vx = dir * 8.0
+	vy = 7.0
+	y = maxf(y, 1.0)
+	bounced = true
+	knocked_away = true
+	sim.emit({"type": "knockaway", "i": sim.idx_of(self)})
+
 ## Called by the sim when an unblocked hit lands on this fighter.
 func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:
 	var dir := 1 if att.x <= x else -1
 	hp = maxi(0, hp - dmg)
 	state = "hitstun"
 	stun = int(mv.stun)
+	if stun > 0:
+		stun = maxi(mini(stun, MIN_STUN), stun - STUN_DECAY * maxi(0, chain_hits - 2))
 	t = 0
 	vx = dir * float(mv.kb)
 	face = -dir

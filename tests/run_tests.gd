@@ -4,6 +4,7 @@ const SUITES := [
 	preload("res://tests/suite_core.gd"),
 	preload("res://tests/suite_combos.gd"),
 	preload("res://tests/suite_anim.gd"),
+	preload("res://tests/suite_fight.gd"),
 ]
 var failed := 0
 
