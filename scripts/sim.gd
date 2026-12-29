@@ -175,6 +175,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.juggle = 0
 				foe.bounced = false
 	if not blocked:
+		foe.count_hit(dir, self)
 		_gain(p, foe)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
@@ -203,6 +204,7 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.vy = launch.y
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
+	foe.count_hit(dir, self)
 	_gain(att, foe)
 
 func _pushbox() -> void:

@@ -21,6 +21,12 @@ const PARRY_STUN := 30      # attacker's stun after being parried
 
 const DOWN_TICKS := 40
 const GETUP_TICKS := 18
+const WAKE_GRACE := 10    # still untouchable this long after getting up
+
+const MAX_STRING := 7     # this many hits in one string knocks the victim clear
+const STRING_RESET := 30  # ticks free of stun before the string is forgotten
+const STUN_DECAY := 2     # stun lost per hit after the third
+const MIN_STUN := 12      # still long enough for cancel chains to connect
 
 var x := 0.0
 var y := 0.0
@@ -43,6 +49,10 @@ var buffer_ttl := 0
 var juggle := 0
 var bounced := false
 var combo := 0
+var chain_hits := 0     # hits taken in the current string
+var calm := 0           # ticks since last stunned or floored
+var grace := 0          # ticks of invulnerability left
+var knocked_away := false
 var charge := 0.0
 var held: Dictionary = {}
 var title := ""
@@ -61,7 +71,7 @@ func can_act() -> bool:
 	return state == "normal"
 
 func invulnerable() -> bool:
-	return state in ["down", "getup"]
+	return state in ["down", "getup"] or grace > 0 or (knocked_away and state == "launched")
 
 func body_top() -> float:
 	return y + BODY_H
@@ -73,6 +83,7 @@ func start_move(name: String) -> void:
 	state = "attack"
 	move = name
 	t = 0
+	grace = 0
 	hit_done = false
 	blocking = false
 	chain_next = ""
@@ -94,6 +105,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 	blocking = false
 	parry = maxi(0, parry - 1)
 	parry_cd = maxi(0, parry_cd - 1)
+	grace = maxi(0, grace - 1)
+	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
+	if calm >= STRING_RESET:
+		chain_hits = 0
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		Powers.press(self, inp, sim)
@@ -162,10 +177,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 			stun -= 1
 			vx *= 0.8
 			_fall()
+			# A held block stays up, so a string cannot slip past it.
+			var guard: bool = inp.get("block", false) and y <= 0.0
+			blocking = guard and state == "blockstun"
 			if stun <= 0:
 				stun = 0
 				state = "air" if y > 0.0 else "normal"
 				t = 0
+				blocking = guard
 		"launched":
 			_launched_physics(inp, sim)
 		"down":
@@ -182,6 +201,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 				state = "normal"
 				t = 0
 				vx = 0.0
+				chain_hits = 0
+				knocked_away = false
+				grace = WAKE_GRACE
 		"power":
 			Powers.tick(self, inp, foe, sim)
 
@@ -266,12 +288,29 @@ func get_parried(dir: int, sim) -> void:
 	buffer_ttl = 0
 	sim.freeze = maxi(sim.freeze, 8)
 
+## Called by the sim after an unblocked hit, so no string can go on forever.
+func count_hit(dir: int, sim) -> void:
+	chain_hits += 1
+	if chain_hits < MAX_STRING or hp <= 0:
+		return
+	state = "launched"
+	t = 0
+	stun = 0
+	vx = dir * 8.0
+	vy = 7.0
+	y = maxf(y, 1.0)
+	bounced = true
+	knocked_away = true
+	sim.emit({"type": "knockaway", "i": sim.idx_of(self)})
+
 ## Called by the sim when an unblocked hit lands on this fighter.
 func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:
 	var dir := 1 if att.x <= x else -1
 	hp = maxi(0, hp - dmg)
 	state = "hitstun"
 	stun = int(mv.stun)
+	if stun > 0:
+		stun = maxi(mini(stun, MIN_STUN), stun - STUN_DECAY * maxi(0, chain_hits - 2))
 	t = 0
 	vx = dir * float(mv.kb)
 	face = -dir
