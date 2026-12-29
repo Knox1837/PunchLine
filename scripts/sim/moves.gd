@@ -21,6 +21,7 @@ const MOVES := {
 		"startup": 7, "hold": 5, "recovery": 9,
 		"reach": 112.0, "dmg": 8, "kb": 0.0, "lunge": 2.0, "stop": 8, "stun": 0,
 		"launch": Vector2(0.6, 12.0), "next": {}, "limb": "h2", "low": false, "max_h": 110.0, "name": "UPPERCUT!",
+		"jump_cancel": true,
 	},
 	"roundhouse": {
 		"startup": 8, "hold": 6, "recovery": 13,
@@ -40,7 +41,7 @@ const MOVES := {
 	"spin": {
 		"startup": 8, "hold": 6, "recovery": 13,
 		"reach": 99.0, "dmg": 7, "kb": 5.2, "lunge": 2.6, "stop": 7, "stun": 20,
-		"launch": null, "next": {"kick": "axe"}, "limb": "f2", "low": false, "max_h": 80.0, "name": "",
+		"launch": null, "next": {"punch": "hammer", "kick": "axe"}, "limb": "f2", "low": false, "max_h": 80.0, "name": "",
 	},
 	"axe": {
 		"startup": 11, "hold": 7, "recovery": 13,
@@ -56,9 +57,64 @@ const MOVES := {
 	"air_kick": {
 		"startup": 5, "hold": 8, "recovery": 6,
 		"reach": 84.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,
-		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"launch": null, "next": {"punch": "air_slam"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"air": true,
+	},
+	"air_punch": {
+		"startup": 4, "hold": 5, "recovery": 6,
+		"reach": 82.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16,
+		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"max_h": 140.0, "name": "", "air": true,
+	},
+	"air_slam": {
+		"startup": 7, "hold": 6, "recovery": 8,
+		"reach": 90.0, "dmg": 9, "kb": 0.0, "lunge": 0.0, "stop": 9, "stun": 0,
+		"launch": Vector2(3.0, -12.0), "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "SLAM!",
+		"air": true,
+	},
+	# Toward the foe + punch / kick. "advance" is the step-in speed during the wind-up.
+	"elbow": {
+		"startup": 8, "hold": 4, "recovery": 11,
+		"reach": 86.0, "dmg": 6, "kb": 3.5, "lunge": 1.0, "stop": 6, "stun": 20,
+		"launch": null, "next": {"punch": "cross", "kick": "knee"}, "limb": "h1", "low": false, "max_h": 90.0,
+		"name": "", "advance": 4.0,
+	},
+	"knee": {
+		"startup": 8, "hold": 4, "recovery": 12,
+		"reach": 84.0, "dmg": 7, "kb": 3.5, "lunge": 1.0, "stop": 6, "stun": 20,
+		"launch": null, "next": {"punch": "hammer", "kick": "axe"}, "limb": "f1", "low": false, "max_h": 80.0,
+		"name": "", "advance": 4.5,
+	},
+	# Away from the foe + punch / kick.
+	"hammer": {
+		"startup": 13, "hold": 5, "recovery": 14,
+		"reach": 100.0, "dmg": 11, "kb": 0.0, "lunge": 2.0, "stop": 10, "stun": 0,
+		"launch": Vector2(1.5, -9.0), "next": {}, "limb": "h1", "low": false, "max_h": 110.0, "name": "HAMMER!",
+		"advance": 1.5,
+	},
+	"flip": {
+		"startup": 7, "hold": 6, "recovery": 16,
+		"reach": 92.0, "dmg": 8, "kb": 0.0, "lunge": 0.0, "stop": 8, "stun": 0,
+		"launch": Vector2(1.2, 11.5), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "FLIP KICK!",
+		"jump_cancel": true,
+	},
+	# Punch / kick out of a forward dash.
+	"rush": {
+		"startup": 6, "hold": 6, "recovery": 13,
+		"reach": 86.0, "dmg": 7, "kb": 4.0, "lunge": 1.0, "stop": 6, "stun": 20,
+		"launch": null, "next": {"punch": "uppercut", "kick": "knee"}, "limb": "h1", "low": false, "max_h": 80.0,
+		"name": "", "advance": 6.0,
+	},
+	"slide": {
+		"startup": 6, "hold": 10, "recovery": 14,
+		"reach": 100.0, "dmg": 7, "kb": 0.0, "lunge": 4.0, "stop": 7, "stun": 0,
+		"launch": Vector2(2.0, 6.0), "next": {}, "limb": "f1", "low": true, "max_h": 0.0, "name": "SLIDE!",
+		"advance": 8.0,
 	},
 }
+
+static func is_air(move: String) -> bool:
+	return MOVES.has(move) and MOVES[move].get("air", false)
 
 static func combo_scale(combo: int) -> float:
 	if combo <= 3:

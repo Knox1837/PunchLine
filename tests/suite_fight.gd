@@ -118,6 +118,59 @@ func test_two_throws_cancel(r) -> void:
 	H.idle(sim, 20)
 	r.check("throw: a mutual grab hurts nobody", [sim.fighters[0].hp, sim.fighters[1].hp], [100, 100])
 
+## Press keys at given ticks (tick -> Blue's keys) and list Blue's moves in order.
+func _play(sim, script: Dictionary, ticks: int) -> Array:
+	var moves := []
+	var prev := ""
+	for i in ticks:
+		sim.step([H.inp(script.get(i, [])), H.inp([])])
+		var m: String = sim.fighters[0].move
+		if m != "" and m != prev:
+			moves.append(m)
+		prev = m
+	return moves
+
+func test_direction_changes_the_opener(r) -> void:
+	for spec in [[["right", "punch"], "elbow"], [["right", "kick"], "knee"], [["left", "punch"], "hammer"], [["left", "kick"], "flip"]]:
+		var moves := _play(H.sim_at(400.0, 470.0), {0: spec[0]}, 3)
+		r.check("command: %s" % spec[1], moves, [spec[1]])
+
+func test_dash_attacks(r) -> void:
+	for spec in [["punch", "rush"], ["kick", "slide"]]:
+		var sim = H.sim_at(200.0, 370.0)
+		var moves := _play(sim, {0: ["right"], 2: ["right"], 8: [spec[0]]}, 60)
+		r.check("dash: %s becomes %s" % spec, moves, [spec[1]])
+		r.check("dash: %s reaches the foe" % spec[1], sim.fighters[1].hp < 100, true)
+
+func test_new_branches(r) -> void:
+	var moves := _play(H.sim_at(400.0, 470.0), {0: ["right", "punch"], 4: ["kick"], 6: [], 20: ["punch"]}, 90)
+	r.check("branch: elbow, knee, hammer", moves, ["elbow", "knee", "hammer"])
+
+func test_one_press_chains_once(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	# The second punch arrives just as the jab is ready to cancel, and is held.
+	var moves := _play(sim, {0: ["punch"], 7: ["punch"], 8: ["punch"]}, 60)
+	r.check("chain: one press, one step", moves, ["jab", "cross"])
+
+func test_uppercut_into_air_combo(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	var hits := []
+	var blue = sim.fighters[0]
+	var script := {0: ["punch"], 3: ["punch"], 8: ["punch"]}
+	var jumped := -1
+	for i in 140:
+		var keys: Array = script.get(i, [])
+		if jumped < 0 and blue.move == "uppercut" and blue.connected:
+			keys = ["jump"]
+			jumped = i
+		elif jumped >= 0 and (i - jumped) in [12, 20]:
+			keys = ["punch"]
+		sim.step([H.inp(keys), H.inp([])])
+		for ev in sim.events:
+			if ev.type == "hit":
+				hits.append(ev.move)
+	r.check("air combo: launcher, jump cancel, air string", hits, ["jab", "cross", "uppercut", "air_punch", "air_slam"])
+
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
 	H.tap(sim, 0, "jump")
