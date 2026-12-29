@@ -27,6 +27,9 @@ const CUES := {
 	"throw_bomb": [-3.0, ["throw_bomb"]],
 	"power_hit": [-4.0, ["power_hit"]],
 	"explosion": [0.0, ["explosion"]],
+	"snow_throw": [-9.0, ["swish_1", "swish_2", "swish_3"]],
+	"snow_hit": [-5.0, ["land"]],
+	"snow_splat": [-16.0, ["land"]],
 }
 
 # Ki move: [cue, tick it is heard on] (see powers.gd).
@@ -120,6 +123,13 @@ func cues(sim) -> Array[String]:
 				out.append("parry")
 			"jump", "dash", "burst", "ko":
 				out.append(ev.type)
+			"hazard_erupt":
+				out.append("explosion")
+			"snow_throw", "snow_splat":
+				out.append(ev.type)
+			"snow_hit":
+				out.append("block" if ev.blocked else "snow_hit")
+				struck[ev.i] = true
 	for i in 2:
 		var p = sim.fighters[i]
 		# Hit-stop repeats a tick, so only a change of move or time counts.
