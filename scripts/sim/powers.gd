@@ -1,6 +1,8 @@
 extends RefCounted
 ## Ki powers. Rules only; all timings in ticks.
 
+const Snow := preload("res://scripts/sim/snow.gd")
+
 const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
 
 ## Chooses the power for a fresh Ki press.
@@ -31,9 +33,9 @@ static func _end(f) -> void:
 
 static func tick(f, inp: Dictionary, foe, sim) -> void:
 	f.t += 1
-	f.vx = 0.0
+	f.brake()
 	if f.y > 0.0 or f.vy > 0.0:
-		f.vy -= f.GRAVITY * 0.5
+		f.vy -= f.gravity * 0.5
 		f.y = maxf(0.0, f.y + f.vy)
 	var holding: bool = inp.get("ki", false)
 	match f.move:
@@ -87,6 +89,11 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_begin(f, "bomb_throw")
 		"bomb_throw":
 			if f.t >= 26:
+				_end(f)
+		"snowball":
+			if f.t == Snow.SCOOP:
+				Snow.throw(f, sim)
+			if f.t >= Snow.TICKS:
 				_end(f)
 
 static func step_world(sim) -> void:
