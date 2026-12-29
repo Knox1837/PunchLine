@@ -28,6 +28,10 @@ const STRING_RESET := 30  # ticks free of stun before the string is forgotten
 const STUN_DECAY := 2     # stun lost per hit after the third
 const MIN_STUN := 12      # still long enough for cancel chains to connect
 
+const BURST_COST := 35.0
+const BURST_RANGE := 170.0
+const BURST_GRACE := 24
+
 var x := 0.0
 var y := 0.0
 var vx := 0.0
@@ -112,6 +116,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		Powers.press(self, inp, sim)
+	elif p_ki and can_burst():
+		_burst(foe, sim)
 
 	match state:
 		"normal":
@@ -219,6 +225,36 @@ func _fall() -> void:
 		y = maxf(0.0, y + vy)
 		if y <= 0.0:
 			vy = 0.0
+
+## A combo breaker: Ki pressed while being hit.
+func can_burst() -> bool:
+	return state in ["hitstun", "launched"] and not knocked_away and ki >= BURST_COST and hp > 0
+
+func _burst(foe, sim) -> void:
+	ki -= BURST_COST
+	state = "air" if y > 0.0 else "normal"
+	t = 0
+	stun = 0
+	vx = 0.0
+	vy = 0.0
+	chain_hits = 0
+	juggle = 0
+	grace = BURST_GRACE
+	if absf(foe.x - x) < BURST_RANGE and not foe.invulnerable():
+		foe.shove(1 if foe.x >= x else -1)
+	sim.freeze = maxi(sim.freeze, 8)
+	sim.emit({"type": "burst", "i": sim.idx_of(self)})
+
+## Knocked away without damage, dropping whatever it was doing.
+func shove(dir: int) -> void:
+	state = "hitstun"
+	stun = 20
+	t = 0
+	vx = dir * 14.0
+	move = ""
+	hit_done = false
+	blocking = false
+	chain_next = ""
 
 func _dir(inp: Dictionary) -> float:
 	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)

@@ -15,6 +15,7 @@ const POSES := {
 	"idle": [2, -92, 0, -48, 24, -82, 12, -74, 20, 0, -18, 0],
 	"block": [-4, -88, -4, -46, 18, -98, 20, -80, 22, 0, -20, 0],
 	"parry": [8, -90, 2, -47, 44, -104, 2, -72, 30, 0, -22, 0],
+	"burst": [0, -98, 0, -52, 48, -122, -46, -122, 30, 0, -30, 0],
 	"squat": [6, -72, -4, -32, -12, -52, -18, -48, 18, 0, -18, 0],
 	"rise": [4, -96, 0, -52, 18, -112, -14, -108, 12, -18, -12, -4],
 	"fall": [0, -92, 0, -50, 30, -98, -28, -100, 16, -10, -14, -20],
@@ -117,6 +118,7 @@ var clip_t := 0
 var swing := 0
 var hurt := "hurt_head"
 var parry_ttl := 0
+var burst_ttl := 0
 var dip := 0.0
 var last_hp := 100
 
@@ -189,6 +191,11 @@ func on_parried() -> void:
 	hurt = "stagger"
 	pose = blend(pose, POSES.stagger, 0.7)
 
+func on_burst() -> void:
+	burst_ttl = 18
+	pose = POSES.burst.duplicate()
+	rot = 0.0
+
 func on_land(hard: bool) -> void:
 	dip = 16.0 if hard else 12.0
 
@@ -200,6 +207,7 @@ func update(p, sim) -> void:
 	trail = trail.filter(func(q): return q.life > 0)
 	dip *= 0.8
 	parry_ttl = maxi(0, parry_ttl - 1)
+	burst_ttl = maxi(0, burst_ttl - 1)
 
 	var attacking: bool = p.state == "attack" and ATTACKS.has(p.move)
 	if attacking or (p.state == "power" and POWERS.has(p.move)):
@@ -250,6 +258,8 @@ func _goal(p, sim) -> Dictionary:
 		q[4] -= 6.0 * push
 		q[6] -= 6.0 * push
 		return {"pose": q, "rot": 0.0}
+	if burst_ttl > 0:
+		return {"pose": POSES.burst, "rot": 0.0}
 	if parry_ttl > 0:
 		return {"pose": POSES.parry, "rot": 0.0}
 	if p.blocking:
