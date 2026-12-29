@@ -3,6 +3,7 @@ extends Node2D
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const AI := preload("res://scripts/ai.gd")
+const Anim := preload("res://scripts/anim.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -13,9 +14,10 @@ const COLORS := [Color("1d5fd1"), Color("d1321d")]
 var sim := Sim.new()
 var bot := AI.new()
 var use_ai := false
-var shown: Array = [{}, {}]
+var anims: Array = [Anim.new(), Anim.new()]
 var sparks: Array = []
 var rings: Array = []
+var impacts: Array = []
 var last_hp: Array = [100, 100]
 var shake := 0.0
 
@@ -32,6 +34,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_R:
 		sim.reset()
+		anims = [Anim.new(), Anim.new()]
+		impacts = []
 	elif key.physical_keycode == KEY_P:
 		use_ai = not use_ai
 
@@ -41,7 +45,10 @@ func _physics_process(_delta: float) -> void:
 
 ## One tick of the game: read input, step the rules.
 func tick() -> void:
+	var frozen := sim.freeze > 0
 	sim.step([_input_for(0), _input_for(1)])
+	if not frozen:
+		_animate()
 	_effects()
 
 func _input_for(i: int) -> Dictionary:
@@ -52,52 +59,40 @@ func _input_for(i: int) -> Dictionary:
 		out[action] = Input.is_physical_key_pressed(KEYS[i][action])
 	return out
 
-# Poses, facing right, feet at (0, 0): [neck, hip, hand1, hand2, foot1, foot2]
-const POSES := {
-	"idle": [2, -92, 0, -48, 24, -82, 12, -74, 20, 0, -18, 0],
-	"block": [-4, -88, -4, -46, 18, -98, 20, -80, 22, 0, -20, 0],
-	"jab": [14, -90, 4, -48, 66, -90, 0, -72, 28, 0, -24, 0],
-	"cross": [20, -88, 8, -46, 6, -76, 72, -86, 30, 0, -28, 0],
-	"uppercut": [8, -102, 4, -56, -8, -60, 30, -142, 22, 0, -16, -6],
-	"kick": [-12, -90, 0, -50, 14, -74, -28, -70, 74, -58, -6, 0],
-	"roundhouse": [-24, -88, -2, -50, -40, -80, 6, -60, 82, -92, -8, 0],
-	"sweep": [-6, -58, -6, -26, -34, -20, 14, -50, 84, -6, -20, 0],
-	"spin": [-18, -92, 0, -52, -38, -96, 30, -70, -2, 0, 78, -80],
-	"axe": [-10, -94, 0, -52, -30, -80, 20, -76, 52, -140, -10, 0],
-	"air_kick": [-10, -90, 0, -48, -30, -96, 18, -72, 70, -24, -10, -26],
-	"cast": [10, -86, 0, -44, 52, -72, 50, -62, 30, 0, -28, 0],
-	"charge": [-6, -82, -6, -42, -34, -52, -28, -46, 26, 0, -30, 0],
-	"raise": [0, -94, 0, -50, 14, -152, -14, -152, 20, 0, -20, 0],
-	"hurt": [-24, -84, -4, -46, -40, -100, -6, -110, 16, 0, -28, 0],
-}
-const CLIP := {"blast": "cast", "laser": "block", "kame_fire": "cast", "kame_charge": "charge",
-	"powerup": "charge", "bomb_charge": "raise", "bomb_throw": "cast"}
+func _animate() -> void:
+	for ev in sim.events:
+		if ev.type == "land":
+			anims[ev.i].on_land(ev.hard)
+		elif ev.type == "hit":
+			if ev.get("parried", false):
+				anims[ev.i].on_parried()
+				anims[1 - ev.i].on_parry()
+			else:
+				anims[1 - ev.i].on_hit(ev.move)
+	for i in 2:
+		anims[i].update(sim.fighters[i], sim)
+	for ev in sim.events:
+		if ev.type == "hit" and not ev.get("parried", false):
+			_impact(ev)
 
-func _target(p) -> Array:
-	var name := "idle"
-	if p.state in ["hitstun", "launched", "down"]:
-		name = "hurt"
-	elif p.blocking or p.state == "blockstun":
-		name = "block"
-	elif p.move != "":
-		name = CLIP.get(p.move, p.move)
-	var pose: Array = POSES.get(name, POSES.idle).duplicate()
-	if name == "idle":
-		var step := sin(p.walk) * 20.0 if p.vx != 0.0 else 0.0
-		pose[1] += sin(sim.tick * 0.08) * 2.0
-		pose[8] += step
-		pose[10] -= step
-	return pose
+## Flash where the striking limb meets the foe.
+func _impact(ev: Dictionary) -> void:
+	var p = sim.fighters[ev.i]
+	var foe = sim.fighters[1 - ev.i]
+	var limb: String = Moves.MOVES[ev.move].limb
+	# A trade has already ended the attacker's move, so its limb is no longer out.
+	var at := Vector2(ev.x, Sim.FLOOR - ev.y)
+	if p.state == "attack":
+		at = anims[ev.i].joint(p, Anim.LIMB[limb])
+	# Keep the flash on the foe's body, between shins and chin.
+	at.x = clampf(at.x, foe.x - 16.0, foe.x + 16.0)
+	at.y = clampf(at.y, Sim.FLOOR - foe.y - 96.0, Sim.FLOOR - foe.y - 10.0)
+	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": 1.6 if ev.heavy else 1.0})
 
 func _effects() -> void:
 	shake *= 0.85
 	for i in 2:
 		var p = sim.fighters[i]
-		var goal := _target(p)
-		if shown[i].is_empty():
-			shown[i] = {"p": goal}
-		for j in 12:
-			shown[i].p[j] = lerpf(shown[i].p[j], goal[j], 0.45)
 		var lost: int = last_hp[i] - p.hp
 		if lost > 0:
 			shake = minf(18.0, 3.0 + lost * 0.8)
@@ -121,6 +116,9 @@ func _effects() -> void:
 	for r in rings:
 		r.life -= 1
 	rings = rings.filter(func(r): return r.life > 0)
+	for m in impacts:
+		m.life -= 1
+	impacts = impacts.filter(func(m): return m.life > 0)
 
 func _draw() -> void:
 	draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
@@ -133,7 +131,11 @@ func _draw() -> void:
 	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), Color("141024"))
 	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), Color("ff9e64"), 3)
 	for i in 2:
+		_trail(i)
+	for i in 2:
 		_fighter(i)
+	for m in impacts:
+		_draw_impact(m)
 	_world_fx()
 	for q in sparks:
 		var c := Color(0.6, 0.95, 1.0, q.life / 14.0) if q.get("cool", false) else Color(1.0, 0.85, 0.3, q.life / 18.0)
@@ -155,39 +157,60 @@ func _bend(a: Vector2, b: Vector2, side: float) -> PackedVector2Array:
 	var mid := a + d * 0.5 + d.orthogonal().normalized() * side * maxf(0.0, 26.0 - d.length() * 0.3)
 	return PackedVector2Array([a, mid, b])
 
+func _trail(i: int) -> void:
+	var pts: Array = anims[i].trail
+	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
+	for n in range(1, pts.size()):
+		if pts[n].id != pts[n - 1].id:
+			continue
+		var k: float = float(n) / pts.size() * pts[n].life / Anim.TRAIL_LIFE
+		draw_line(pts[n - 1].at, pts[n].at, Color(color, 0.45 * k), 20.0 * k + 2.0)
+		draw_line(pts[n - 1].at, pts[n].at, Color(1, 1, 1, 0.7 * k), 7.0 * k + 1.0)
+
+func _draw_impact(m: Dictionary) -> void:
+	var k: float = m.life / 9.0
+	if m.blocked:
+		var facing := PI if m.dir > 0 else 0.0
+		draw_arc(m.at, 30.0 - 12.0 * k, facing - 1.0, facing + 1.0, 16, Color(0.7, 0.9, 1.0, k), 5.0 * k + 1.0)
+		return
+	for n in 8:
+		var spoke: Vector2 = Vector2.from_angle(n * TAU / 8.0 + 0.2) * m.size
+		var length := 34.0 if n % 2 == 0 else 20.0
+		draw_line(m.at + spoke * length * (1.0 - k), m.at + spoke * length, Color(1.0, 0.85, 0.4, k), 6.0 * k + 1.0)
+	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
+
 func _fighter(i: int) -> void:
 	var p = sim.fighters[i]
-	if shown[i].is_empty():
-		return
-	var q: Array = shown[i].p
-	var base := Vector2(p.x, Sim.FLOOR - p.y)
-	var at := func(j: int) -> Vector2: return base + Vector2(q[j] * p.face, q[j + 1])
+	var anim = anims[i]
+	# The struck fighter rattles during hit-stop.
+	var rattle := Vector2.ZERO
+	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
+		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
 	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
 	var neck: Vector2 = at.call(0)
 	var hip: Vector2 = at.call(2)
 	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3))
-	if p.state in ["down", "getup"]:
-		neck = base + Vector2(-46 * p.face, -12)
-		hip = base + Vector2(0, -12)
+	var lean := func(x: float, y: float) -> Vector2:
+		var v := Vector2(x, y).rotated(anim.rot)
+		return Vector2(v.x * p.face, v.y)
 	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
 		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
 	if p.move in ["powerup", "kame_charge", "bomb_charge"]:
 		_glow((neck + hip) * 0.5, 26, Color("ffd23f"))
+	for limb in limbs:
+		for n in limb.size():
+			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	# Dark outline first, then the colour.
 	for pass_no in 2:
 		for n in limbs.size():
 			var c := Color("0a0814") if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
-		var head := neck + Vector2(4 * p.face, -16)
+		var head: Vector2 = neck + lean.call(4, -16)
 		draw_circle(head, 18 if pass_no == 0 else 15, Color("0a0814") if pass_no == 0 else color)
-	draw_line(neck + Vector2(8 * p.face, -20), neck + Vector2(17 * p.face, -18), Color.WHITE, 4)
-	if p.state == "attack":
-		var tip: Vector2 = at.call(8 if p.move in ["kick", "roundhouse", "sweep", "axe", "air_kick"] else 4)
-		if p.move == "spin":
-			tip = at.call(10)
-		elif p.move == "cross" or p.move == "uppercut":
-			tip = at.call(6)
-		_glow(tip, 7, color)
+	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color.WHITE, 4)
+	if anim.striking(p):
+		_glow(at.call(anim.striking_joint(p)), 7, color)
 
 func _world_fx() -> void:
 	for p in sim.fighters:
