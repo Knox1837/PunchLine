@@ -5,6 +5,100 @@ extends RefCounted
 const KI := Color("38b6ff")
 const SPIRIT := Color("5ad1ff")
 
+# CC0 textures from Kenney's Particle Pack (assets/fx/LICENSE.txt). They are
+# light on black, so the *_glow functions must be drawn with additive blending.
+const TEX := {
+	"orb": preload("res://assets/fx/circle_05.png"),
+	"ring": preload("res://assets/fx/circle_03.png"),
+	"swirl": preload("res://assets/fx/twirl_01.png"),
+	"vortex": preload("res://assets/fx/twirl_02.png"),
+	"flame": preload("res://assets/fx/flame_02.png"),
+	"flame_b": preload("res://assets/fx/flame_04.png"),
+	"jet": preload("res://assets/fx/muzzle_02.png"),
+	"spark": preload("res://assets/fx/spark_01.png"),
+	"spark_b": preload("res://assets/fx/spark_04.png"),
+	"arc": preload("res://assets/fx/spark_07.png"),
+	"star": preload("res://assets/fx/star_06.png"),
+	"streak": preload("res://assets/fx/trace_01.png"),
+	"burn": preload("res://assets/fx/scorch_01.png"),
+	"smoke": preload("res://assets/fx/smoke_09.png"),
+	"debris": preload("res://assets/fx/dirt_02.png"),
+	"light": preload("res://assets/fx/light_01.png"),
+}
+
+## Draws a texture centred on at, turned by the given angle.
+static func _sprite(ci: CanvasItem, name: String, at: Vector2, size: Vector2, color: Color, turn := 0.0) -> void:
+	if size.x < 1.0 or size.y < 1.0 or color.a <= 0.01:
+		return
+	var corners := PackedVector2Array()
+	for c in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		corners.append(at + (c * size).rotated(turn))
+	ci.draw_polygon(corners, PackedColorArray([color]),
+		PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), TEX[name])
+
+static func _square(side: float) -> Vector2:
+	return Vector2(side, side)
+
+static func blast_glow(ci: CanvasItem, at: Vector2, dir: float, color: Color, tick: int) -> void:
+	_sprite(ci, "orb", at, _square(78.0), Color(color, 0.9))
+	# The jet texture points up; its tip trails behind the ball.
+	var flick := 1.0 + 0.2 * _noise(tick)
+	_sprite(ci, "jet", at - Vector2(dir * 40.0, 0), Vector2(52.0, 112.0 * flick), color, -dir * PI / 2.0)
+	_sprite(ci, "swirl", at, _square(54.0), Color(color.lightened(0.4), 0.9), tick * 0.4 * dir)
+
+static func charge_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
+	_sprite(ci, "orb", at, _square(r * 6.0), Color(KI, 0.85))
+	_sprite(ci, "vortex", at, _square(r * 5.0), Color(KI, 0.9), -tick * 0.22)
+	_sprite(ci, "spark", at, _square(r * 4.5), Color(0.75, 0.93, 1.0, 0.8), floorf(tick / 3.0) * 2.1)
+	_sprite(ci, "star", at, _square(r * 3.5), Color(1, 1, 1, 0.8), tick * 0.05)
+
+static func beam_glow(ci: CanvasItem, from: Vector2, dir: float, length: float, width: float, tick: int) -> void:
+	var mid := from + Vector2(dir * length * 0.5, 0)
+	_sprite(ci, "streak", mid, Vector2(width * 5.0, length * 1.15), Color(KI, 0.7), PI / 2.0)
+	_sprite(ci, "arc", mid, Vector2(length, width * 2.6 * (1.0 if tick % 4 < 2 else -1.0) + 2.0 * width), Color(0.6, 0.85, 1.0, 0.65))
+	var end := from + Vector2(dir * length, 0)
+	_sprite(ci, "light", end, _square(width * 2.8), Color(KI, 0.9), tick * 0.2)
+	_sprite(ci, "flame", end, _square(width * 3.2), Color(KI, 0.8), tick * 0.35 * dir)
+	_sprite(ci, "orb", from, _square(width * 1.8), Color(KI, 0.55))
+	_sprite(ci, "star", from, _square(width * 2.6), Color(0.85, 0.96, 1.0, 0.6), tick * 0.09)
+
+static func laser_glow(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
+	var k := clampf(ttl / 10.0, 0.0, 1.0)
+	var eye := a + Vector2(signf(b.x - a.x) * 20.0, 0)
+	var line := b - eye
+	_sprite(ci, "streak", eye + line * 0.5, Vector2(90.0 * k, line.length() * 1.1), Color(1.0, 0.15, 0.15, k), line.angle() + PI / 2.0)
+	_sprite(ci, "star", eye, _square(60.0 * k), Color(1.0, 0.4, 0.4, k))
+	_sprite(ci, "burn", b, _square(100.0 - 30.0 * k), Color(1.0, 0.45, 0.15, k), tick * 0.3)
+	_sprite(ci, "orb", b, _square(70.0 * k), Color(1.0, 0.6, 0.3, k))
+
+static func bomb_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
+	_sprite(ci, "orb", at, _square(r * 4.0), Color(SPIRIT, 0.4))
+	_sprite(ci, "light", at, _square(r * 2.6), Color(0.6, 0.9, 1.0, 0.3), tick * 0.04)
+	_sprite(ci, "vortex", at, _square(r * 3.4), Color(SPIRIT, 0.65), tick * 0.12)
+	_sprite(ci, "spark_b", at, _square(r * 3.6), Color(0.8, 0.95, 1.0, 0.55), floorf(tick / 4.0) * 1.9)
+
+static func explosion_glow(ci: CanvasItem, ground: Vector2, k: float, tick: int) -> void:
+	var fade := 1.0 - k
+	var grow := 1.0 - fade * fade
+	var heart := ground + Vector2(0, -50)
+	_sprite(ci, "orb", heart, _square(160.0 + 420.0 * grow), Color(SPIRIT, fade))
+	_sprite(ci, "star", heart, _square(200.0 + 360.0 * grow), Color(1, 1, 1, fade * fade), k)
+	_sprite(ci, "ring", ground, Vector2(120.0 + 520.0 * grow, 30.0 + 110.0 * grow), Color(0.7, 0.92, 1.0, fade))
+	_sprite(ci, "smoke", heart, _square(90.0 + 270.0 * grow), Color(0.35, 0.5, 0.75, fade * 0.8), k * 1.5)
+	_sprite(ci, "flame_b", heart, _square(90.0 + 220.0 * grow), Color(SPIRIT, fade), -k * 2.0 + tick * 0.05)
+	_sprite(ci, "debris", ground + Vector2(0, -40.0 - 90.0 * grow), _square(120.0 + 260.0 * grow), Color(0.8, 0.75, 1.0, fade))
+
+## Flames of energy streaming up around a fighter who is gathering Ki.
+static func aura_glow(ci: CanvasItem, feet: Vector2, color: Color, strength: float, tick: int) -> void:
+	_sprite(ci, "orb", feet + Vector2(0, -70), Vector2(130.0, 210.0), Color(color, 0.1 + 0.15 * strength))
+	for n in 5:
+		var k := fposmod(tick * 0.045 + n * 0.2, 1.0)
+		var side := -1.0 if n % 2 == 0 else 1.0
+		var at := feet + Vector2(side * (24.0 + 10.0 * sin(n * 2.4 + tick * 0.11)), -15.0 - 130.0 * k)
+		_sprite(ci, "flame" if n % 2 == 0 else "flame_b", at, Vector2(40.0, 76.0) * (0.7 + strength) * (1.0 - k * 0.5),
+			Color(color, (1.0 - k) * (0.4 + 0.3 * strength)), sin(n + tick * 0.2) * 0.4)
+	_sprite(ci, "ring", feet, Vector2(100.0 + 40.0 * strength, 24.0), Color(color, 0.8))
+
 static func _noise(n: float) -> float:
 	return fposmod(sin(n * 12.9898) * 43758.5453, 1.0)
 
