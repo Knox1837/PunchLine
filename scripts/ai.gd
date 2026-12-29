@@ -2,6 +2,7 @@ extends RefCounted
 ## Opponent: keeps spacing, reacts to incoming attacks, punishes whiffs and varies attacks.
 
 const Sim := preload("res://scripts/sim.gd")
+const Moves := preload("res://scripts/sim/moves.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,
 # chance to attack when able, and the delay between ordinary decisions.
@@ -25,7 +26,7 @@ var seen_t := 99
 var react_at := 0
 var will_block := false
 
-func read(me: Dictionary, foe: Dictionary) -> Dictionary:
+func read(me, foe, sim = null) -> Dictionary:
 	var cfg: Dictionary = LEVELS[level]
 	var dist: float = absf(foe.x - me.x)
 	var toward := "right" if foe.x > me.x else "left"
@@ -40,23 +41,27 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 		stall += 1
 	var desperate: bool = stall > STALL_LIMIT
 
-	# Can't act while stunned or mid-attack
-	if me.stun > 0 or me.attack != "":
+	# Can't act while stunned, mid-attack, jumping, knocked down or using a power
+	if not me.can_act():
 		plan = Sim.no_input()
 		return plan
 
+	var jab: Dictionary = Moves.MOVES["jab"]
+	var kick: Dictionary = Moves.MOVES["kick"]
+
 	# New foe attack: roll reaction time and whether we notice it in time
-	var new_attack: bool = foe.attack != "" and (seen_attack == "" or foe.t < seen_t)
+	var foe_attacking: bool = foe.state == "attack"
+	var new_attack: bool = foe_attacking and (seen_attack == "" or foe.t < seen_t)
 	if new_attack:
 		react_at = randi_range(cfg.react[0], cfg.react[1])
 		will_block = randf() < cfg.block
-	seen_attack = foe.attack
-	seen_t = foe.t if foe.attack != "" else 99
+	seen_attack = foe.move if foe_attacking else ""
+	seen_t = foe.t if foe_attacking else 99
 
-	if foe.attack != "":
-		var a: Dictionary = Sim.ATTACKS[foe.attack]
-		var in_danger: bool = dist < a.reach + 20.0
-		if in_danger and foe.t <= a.hit_at + 1:
+	if foe_attacking:
+		var a: Dictionary = Moves.MOVES[foe.move]
+		var in_danger: bool = dist < float(a.reach) + 20.0
+		if in_danger and foe.t <= int(a.startup) + 1:
 			plan = Sim.no_input()
 			if foe.t >= react_at and will_block:
 				plan.block = true
@@ -65,7 +70,7 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 				plan[away] = true   # back off until we've reacted
 			return plan
 		# Foe is in recovery: punish if reachable
-		if foe.t > a.hit_at and dist < Sim.ATTACKS.kick.reach and randf() < cfg.aggression + 0.2:
+		if foe.t > int(a.startup) and dist < float(kick.reach) and randf() < cfg.aggression + 0.2:
 			return _attack(dist)
 
 	if wait > 0:
@@ -74,8 +79,8 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 	wait = randi_range(cfg.think[0], cfg.think[1])
 	plan = Sim.no_input()
 
-	var punch_reach: float = Sim.ATTACKS.punch.reach
-	var kick_reach: float = Sim.ATTACKS.kick.reach
+	var punch_reach: float = jab.reach
+	var kick_reach: float = kick.reach
 	var cornered: bool = me.x < 80.0 or me.x > Sim.WIDTH - 80.0
 
 	if desperate:
@@ -88,7 +93,7 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 		if dist < kick_reach + 50.0 and randf() < 0.25:
 			return plan
 		plan[toward] = true
-	elif foe.block and randf() < 0.6:
+	elif foe.blocking and randf() < 0.6:
 		# Guarded foe: back off or wait instead of hitting the block
 		if randf() < 0.5 and not cornered:
 			plan[away] = true
@@ -101,19 +106,20 @@ func read(me: Dictionary, foe: Dictionary) -> Dictionary:
 	return plan
 
 func _attack(dist: float) -> Dictionary:
-	var move := "punch"
-	if dist > Sim.ATTACKS.punch.reach + 10.0:
+	var jab: Dictionary = Moves.MOVES["jab"]
+	var move := "jab"
+	if dist > float(jab.reach) + 10.0:
 		move = "kick"  # only the kick reaches
 	elif randf() < 0.4:
 		move = "kick"
 	# Avoid repeating the same move three times in a row
 	if history.size() >= 2 and history[-1] == move and history[-2] == move:
-		move = "kick" if move == "punch" else "punch"
+		move = "kick" if move == "jab" else "jab"
 	history.append(move)
 	if history.size() > 4:
 		history.pop_front()
 	var p := Sim.no_input()
-	p[move] = true
+	p["punch" if move == "jab" else "kick"] = true
 	plan = p
 	wait = 0
 	return p

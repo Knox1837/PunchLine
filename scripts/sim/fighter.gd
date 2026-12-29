@@ -1,0 +1,257 @@
+extends RefCounted
+## One fighter's state machine. Rules only: no drawing, no input polling.
+## x is horizontal position; y is height above the floor (0 = standing on it), vy > 0 is up.
+
+const Moves := preload("res://scripts/sim/moves.gd")
+
+const Powers := preload("res://scripts/sim/powers.gd")
+
+const WALK := 4.5
+const JUMP_VY := 13.0
+const GRAVITY := 0.7
+const SQUAT_TICKS := 4
+const WIDTH := 900.0
+const MARGIN := 25.0
+const BODY_H := 130.0
+
+const DOWN_TICKS := 40
+const GETUP_TICKS := 18
+
+var x := 0.0
+var y := 0.0
+var vx := 0.0
+var vy := 0.0
+var face := 1
+var hp := 100
+var ki := 25.0
+var state := "normal"   # normal squat air attack power hitstun blockstun launched down getup
+var move := ""
+var t := 0              # ticks spent in the current state
+var hit_done := false
+var blocking := false
+var stun := 0
+var chain_next := ""
+var buffer := ""
+var buffer_ttl := 0
+var juggle := 0
+var bounced := false
+var combo := 0
+var charge := 0.0
+var held: Dictionary = {}
+var title := ""
+var walk := 0.0
+
+func _init(x0: float, face0: int, title0: String) -> void:
+	x = x0
+	face = face0
+	title = title0
+
+## True on the tick a key goes from up to down.
+func pressed(inp: Dictionary, key: String) -> bool:
+	return bool(inp.get(key, false)) and not bool(held.get(key, false))
+
+func can_act() -> bool:
+	return state == "normal"
+
+func invulnerable() -> bool:
+	return state in ["down", "getup"]
+
+func body_top() -> float:
+	return y + BODY_H
+
+func total_ticks(mv: Dictionary) -> int:
+	return int(mv.startup) + int(mv.hold) + int(mv.recovery)
+
+func start_move(name: String) -> void:
+	state = "attack"
+	move = name
+	t = 0
+	hit_done = false
+	blocking = false
+	chain_next = ""
+	buffer = ""
+	buffer_ttl = 0
+	vx = 0.0
+
+## Advance this fighter by one tick (1/60 s).
+func update(inp: Dictionary, foe, sim) -> void:
+	var p_jump := pressed(inp, "jump")
+	var p_punch := pressed(inp, "punch")
+	var p_kick := pressed(inp, "kick")
+	var p_ki := pressed(inp, "ki")
+
+	if buffer != "":
+		buffer_ttl -= 1
+		if buffer_ttl < 0:
+			buffer = ""
+	blocking = false
+
+	if p_ki and state in ["normal", "squat", "air"]:
+		Powers.press(self, inp, sim)
+
+	match state:
+		"normal":
+			_tick_normal(inp, foe, sim, p_jump, p_punch, p_kick, p_ki)
+		"squat":
+			vx = 0.0
+			t += 1
+			if t >= SQUAT_TICKS:
+				state = "air"
+				t = 0
+				vy = JUMP_VY
+				sim.emit({"type": "jump", "i": sim.idx_of(self)})
+		"air":
+			vx = _dir(inp) * WALK
+			if p_kick and move == "":
+				start_move("air_kick")
+			vy -= GRAVITY
+			y += vy
+			if y <= 0.0:
+				y = 0.0
+				vy = 0.0
+				if state == "attack" and move == "air_kick":
+					state = "normal"
+					move = ""
+					t = 0
+					hit_done = false
+				else:
+					state = "normal"
+					t = 0
+					vx = 0.0
+					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
+		"attack":
+			if move == "air_kick":
+				vy -= GRAVITY
+				y = maxf(0.0, y + vy)
+				if y <= 0.0:
+					state = "normal"
+					move = ""
+					vy = 0.0
+					held = inp.duplicate()
+					return
+			# Queue up to two presses so fast strings are not swallowed.
+			if (p_punch or p_kick) and chain_next.length() < 2:
+				chain_next += "p" if p_punch else "k"
+			var mv: Dictionary = Moves.MOVES[move]
+			if chain_next != "" and hit_done and t <= int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE:
+				var button := "punch" if chain_next[0] == "p" else "kick"
+				if mv.next.has(button):
+					var rest := chain_next.substr(1)
+					start_move(mv.next[button])
+					chain_next = rest
+					return
+			t += 1
+			vx *= 0.8
+			if t >= total_ticks(Moves.MOVES[move]):
+				# air_kick ends early on landing
+				if move == "air_kick" and y <= 0.0:
+					state = "normal"
+					move = ""
+					t = 0
+					hit_done = false
+					vx = 0.0
+					return
+				state = "normal"
+				move = ""
+				t = 0
+				hit_done = false
+				chain_next = ""
+				vx = 0.0
+		"hitstun", "blockstun":
+			stun -= 1
+			vx *= 0.8
+			if stun <= 0:
+				stun = 0
+				state = "normal"
+				t = 0
+		"launched":
+			_launched_physics(inp, sim)
+		"down":
+			vx *= 0.9
+			t += 1
+			if t >= DOWN_TICKS:
+				state = "getup"
+				t = 0
+				vx = 0.0
+		"getup":
+			vx *= 0.9
+			t += 1
+			if t >= GETUP_TICKS:
+				state = "normal"
+				t = 0
+				vx = 0.0
+		"power":
+			Powers.tick(self, inp, foe, sim)
+
+	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
+	if state == "normal" and vx != 0.0:
+		walk += 0.25
+	held = inp.duplicate()
+
+func _dir(inp: Dictionary) -> float:
+	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)
+
+func _chainable(button: String) -> bool:
+	return move != "" and Moves.MOVES.has(move) and Moves.MOVES[move].next.has(button)
+
+func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick: bool, _p_ki: bool) -> void:
+	face = 1 if foe.x >= x else -1
+	blocking = bool(inp.get("block", false))
+	if blocking:
+		vx = 0.0
+		return
+	# Consume a buffered press on the first actionable tick.
+	if buffer != "":
+		var m := buffer
+		buffer = ""
+		buffer_ttl = 0
+		start_move("jab" if m == "punch" else "kick")
+		return
+	if p_punch:
+		start_move("jab")
+		return
+	if p_kick:
+		start_move("kick")
+		return
+	if p_jump:
+		state = "squat"
+		t = 0
+		vx = 0.0
+		return
+	vx = _dir(inp) * WALK
+
+func _launched_physics(inp: Dictionary, sim) -> void:
+	vx *= 0.95
+	vy -= GRAVITY
+	y += vy
+	if y <= 0.0:
+		y = 0.0
+		if not bounced:
+			# First landing: bounce back up.
+			vy = 5.0
+			vx *= 0.5
+			bounced = true
+			sim.emit({"type": "land", "i": sim.idx_of(self), "hard": true})
+		else:
+			# Second landing: knocked down.
+			vy = 0.0
+			state = "down"
+			t = 0
+			vx = 0.0
+
+## Called by the sim when an unblocked hit lands on this fighter.
+func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:
+	var dir := 1 if att.x <= x else -1
+	hp = maxi(0, hp - dmg)
+	state = "hitstun"
+	stun = int(mv.stun)
+	t = 0
+	vx = dir * float(mv.kb)
+	face = -dir
+	move = ""
+	hit_done = false
+	blocking = false
+	chain_next = ""
+	buffer = ""
+	buffer_ttl = 0
+	sim.freeze = maxi(sim.freeze, int(mv.stop))
