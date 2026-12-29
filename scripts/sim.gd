@@ -11,6 +11,7 @@ const Moves := preload("res://scripts/sim/moves.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
 
 const Powers := preload("res://scripts/sim/powers.gd")
+const Clash := preload("res://scripts/sim/clash.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -28,6 +29,7 @@ var projectiles: Array = []
 var laser: Dictionary = {}
 var bomb: Dictionary = {}
 var boom: Dictionary = {}
+var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 
 func _init() -> void:
 	reset()
@@ -45,6 +47,7 @@ func reset() -> void:
 	laser = {}
 	bomb = {}
 	boom = {}
+	clash = {}
 
 func idx_of(f) -> int:
 	return 0 if fighters[0] == f else 1
@@ -56,6 +59,14 @@ func emit(ev: Dictionary) -> void:
 func step(inputs: Array) -> void:
 	events.clear()
 	tick += 1
+	# The rest of the fight waits while two beams collide.
+	if not clash.is_empty():
+		Clash.tick(self)
+		for i in 2:
+			fighters[i].held = inputs[i].duplicate()
+			latched[i] = {}
+		_check_ko()
+		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
 	# during the freeze is still an edge on the first unfrozen tick.
 	if freeze > 0:
@@ -82,6 +93,8 @@ func step(inputs: Array) -> void:
 		f.x = clampf(f.x, MARGIN, WIDTH - MARGIN)
 	if winner == "":
 		_check_ko()
+	if winner == "":
+		Clash.check(self)
 
 func _resolve_melee() -> void:
 	# Collect hits first so neither player gets priority when both connect.

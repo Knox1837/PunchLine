@@ -52,14 +52,14 @@ static func charge_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> voi
 	_sprite(ci, "spark", at, _square(r * 4.5), Color(0.75, 0.93, 1.0, 0.8), floorf(tick / 3.0) * 2.1)
 	_sprite(ci, "star", at, _square(r * 3.5), Color(1, 1, 1, 0.8), tick * 0.05)
 
-static func beam_glow(ci: CanvasItem, from: Vector2, dir: float, length: float, width: float, tick: int) -> void:
+static func beam_glow(ci: CanvasItem, from: Vector2, dir: float, length: float, width: float, tick: int, color := KI) -> void:
 	var mid := from + Vector2(dir * length * 0.5, 0)
-	_sprite(ci, "streak", mid, Vector2(width * 5.0, length * 1.15), Color(KI, 0.7), PI / 2.0)
+	_sprite(ci, "streak", mid, Vector2(width * 5.0, length * 1.15), Color(color, 0.7), PI / 2.0)
 	_sprite(ci, "arc", mid, Vector2(length, width * 2.6 * (1.0 if tick % 4 < 2 else -1.0) + 2.0 * width), Color(0.6, 0.85, 1.0, 0.65))
 	var end := from + Vector2(dir * length, 0)
-	_sprite(ci, "light", end, _square(width * 2.8), Color(KI, 0.9), tick * 0.2)
-	_sprite(ci, "flame", end, _square(width * 3.2), Color(KI, 0.8), tick * 0.35 * dir)
-	_sprite(ci, "orb", from, _square(width * 1.8), Color(KI, 0.55))
+	_sprite(ci, "light", end, _square(width * 2.8), Color(color, 0.9), tick * 0.2)
+	_sprite(ci, "flame", end, _square(width * 3.2), Color(color, 0.8), tick * 0.35 * dir)
+	_sprite(ci, "orb", from, _square(width * 1.8), Color(color, 0.55))
 	_sprite(ci, "star", from, _square(width * 2.6), Color(0.85, 0.96, 1.0, 0.6), tick * 0.09)
 
 static func laser_glow(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
@@ -177,10 +177,11 @@ static func charge(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
 	ci.draw_circle(at, r * 0.45, Color.WHITE)
 
 ## Kamehameha beam: rippling edges, twin spiral strands and a bow-shaped head.
-static func beam(ci: CanvasItem, from: Vector2, dir: float, length: float, width: float, tick: int) -> void:
+static func beam(ci: CanvasItem, from: Vector2, dir: float, length: float, width: float, tick: int, color := KI) -> void:
 	var end := from + Vector2(dir * length, 0)
 	var steps := maxi(2, int(length / 20.0))
-	for layer in [[0.85, Color(0.15, 0.45, 1.0, 0.35), 9.0], [0.55, KI, 6.0], [0.24, Color("e8fbff"), 3.0]]:
+	var haze := Color(0.15, 0.45, 1.0, 0.35) if color == KI else Color(color.darkened(0.25), 0.35)
+	for layer in [[0.85, haze, 9.0], [0.55, color, 6.0], [0.24, Color("e8fbff"), 3.0]]:
 		var half: float = maxf(1.5, width * layer[0])
 		var top := PackedVector2Array()
 		var bottom := PackedVector2Array()
@@ -218,8 +219,24 @@ static func beam(ci: CanvasItem, from: Vector2, dir: float, length: float, width
 		var reach := 0.6 + _noise(tick + n * 3.0)
 		var root := end + Vector2(0, side * width * 0.45)
 		ci.draw_line(root, root + Vector2(-dir * 60.0, side * 30.0 * (0.3 + n / 8.0)) * reach, Color(0.6, 0.88, 1.0, 0.8), 3.0)
-	_burst(ci, from, width * 0.35, width * 0.95, 8, tick * 0.3, tick, Color(KI, 0.7))
+	_burst(ci, from, width * 0.35, width * 0.95, 8, tick * 0.3, tick, Color(color, 0.7))
 	_burst(ci, from, width * 0.2, width * 0.55, 6, -tick * 0.4, tick + 9.0, Color.WHITE)
+
+## Where two beams press against each other.
+static func clash(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
+	_burst(ci, at, r * 0.7, r * 1.9, 13, tick * 0.13, floorf(tick / 2.0), Color(1.0, 0.8, 1.0, 0.45))
+	_burst(ci, at, r * 0.5, r * 1.3, 9, -tick * 0.19, floorf(tick / 2.0) + 20.0, Color.WHITE)
+	for n in 3:
+		var k := fposmod(tick * 0.05 + n / 3.0, 1.0)
+		_ellipse(ci, at, r * (0.4 + k), r * (1.2 + 3.0 * k), 0.0, Color(1, 1, 1, 0.8 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0)
+	for n in 6:
+		var a := _noise(floorf(tick / 2.0) + n * 11.0) * TAU
+		_bolt(ci, at, at + Vector2.from_angle(a) * r * 3.2, r * 0.9, tick + n * 5.0, Color(1.0, 0.95, 1.0), 2.0)
+
+static func clash_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
+	_sprite(ci, "orb", at, _square(r * 7.0), Color(0.75, 0.55, 1.0, 0.6))
+	_sprite(ci, "star", at, _square(r * 8.0), Color(1, 1, 1, 0.8), tick * 0.03)
+	_sprite(ci, "spark_b", at, _square(r * 6.0), Color(0.9, 0.8, 1.0, 0.8), floorf(tick / 3.0) * 1.7)
 
 ## Laser eyes: two searing threads, crackling arcs and a burn where they land.
 static func laser(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
