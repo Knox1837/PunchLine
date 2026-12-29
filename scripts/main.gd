@@ -15,6 +15,7 @@ var bot := AI.new()
 var use_ai := false
 var shown: Array = [{}, {}]
 var sparks: Array = []
+var rings: Array = []
 var last_hp: Array = [100, 100]
 var shake := 0.0
 
@@ -104,11 +105,22 @@ func _effects() -> void:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(3.0, 11.0)
 				sparks.append({"at": Vector2(p.x, Sim.FLOOR - p.y - 75), "v": v, "life": 18})
 		last_hp[i] = p.hp
+	for ev in sim.events:
+		if ev.type == "hit" and ev.get("parried", false):
+			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
+			rings.append({"at": at, "life": 14})
+			for n in 10:
+				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
+				sparks.append({"at": at, "v": v, "life": 14, "cool": true})
+			shake = maxf(shake, 4.0)
 	for q in sparks:
 		q.at += q.v
 		q.v *= 0.88
 		q.life -= 1
 	sparks = sparks.filter(func(q): return q.life > 0)
+	for r in rings:
+		r.life -= 1
+	rings = rings.filter(func(r): return r.life > 0)
 
 func _draw() -> void:
 	draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
@@ -124,7 +136,11 @@ func _draw() -> void:
 		_fighter(i)
 	_world_fx()
 	for q in sparks:
-		draw_line(q.at, q.at - q.v * 2.5, Color(1.0, 0.85, 0.3, q.life / 18.0), 3)
+		var c := Color(0.6, 0.95, 1.0, q.life / 14.0) if q.get("cool", false) else Color(1.0, 0.85, 0.3, q.life / 18.0)
+		draw_line(q.at, q.at - q.v * 2.5, c, 3)
+	for r in rings:
+		var k: float = 1.0 - r.life / 14.0
+		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
 	draw_set_transform(Vector2.ZERO)
 	_hud()
 
@@ -153,8 +169,8 @@ func _fighter(i: int) -> void:
 	if p.state in ["down", "getup"]:
 		neck = base + Vector2(-46 * p.face, -12)
 		hip = base + Vector2(0, -12)
-	var limbs := [_bend(neck, at.call(6), p.face), _bend(hip, at.call(10), -p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), p.face), _bend(hip, at.call(8), -p.face)]
+	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
 	if p.move in ["powerup", "kame_charge", "bomb_charge"]:
 		_glow((neck + hip) * 0.5, 26, Color("ffd23f"))
 	# Dark outline first, then the colour.
