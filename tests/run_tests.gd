@@ -6,6 +6,7 @@ const SUITES := [
 	preload("res://tests/suite_anim.gd"),
 	preload("res://tests/suite_fight.gd"),
 	preload("res://tests/suite_audio.gd"),
+	preload("res://tests/suite_clash.gd"),
 	preload("res://tests/suite_stage.gd"),
 	preload("res://tests/suite_items.gd"),
 	preload("res://tests/suite_hazard.gd"),

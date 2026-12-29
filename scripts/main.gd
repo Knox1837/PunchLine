@@ -2,6 +2,7 @@ extends Node2D
 
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
+const Clash := preload("res://scripts/sim/clash.gd")
 const AI := preload("res://scripts/ai.gd")
 const Anim := preload("res://scripts/anim.gd")
 const FX := preload("res://scripts/fx.gd")
@@ -39,6 +40,7 @@ var sfx := Sfx.new()
 var view_offset := Vector2.ZERO
 var last_hp: Array = [100, 100]
 var shake := 0.0
+var flash := 0.0
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
@@ -175,9 +177,28 @@ func _power_drama() -> void:
 		shake = 18.0
 	dim = lerpf(dim, wanted, 0.15)
 
+func _clash_drama() -> void:
+	flash *= 0.86
+	for ev in sim.events:
+		if ev.type == "clash_meet":
+			_callout("BEAM CLASH!", Vector2(450, 170), Color.WHITE)
+			flash = 0.7
+		elif ev.type == "clash_end":
+			flash = 0.9
+	if sim.clash.is_empty():
+		return
+	if sim.clash.t == Clash.CUT_OUT:
+		flash = 0.7
+	if sim.clash.t >= Clash.MEET:
+		# Push in on the struggle, harder as it breaks.
+		shake = maxf(shake, 9.0 if sim.clash.t > Clash.PUSH else 6.0)
+		zoom = lerpf(zoom, 1.12, 0.3)
+		zoom_at = Vector2(450, Sim.FLOOR - 68)
+
 func _effects() -> void:
 	shake *= 0.85
 	_power_drama()
+	_clash_drama()
 	for i in 2:
 		var p = sim.fighters[i]
 		var lost: int = last_hp[i] - p.hp
@@ -300,7 +321,12 @@ func _draw() -> void:
 		var rise: float = (40 - c.life) * 0.6
 		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
 	draw_set_transform(Vector2.ZERO)
-	_hud()
+	if Clash.in_cutscene(sim):
+		_close_ups()
+	else:
+		_hud()
+	if flash > 0.01:
+		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
 
 ## What hangs in the sky: a plain disc, or the stage's own scene.
 func _sky(st: Dictionary) -> void:
@@ -518,7 +544,9 @@ func _world_fx() -> void:
 		if p.move == "kame_charge":
 			FX.charge(self, hands - Vector2(p.face * 84, -18), 8 + 18 * p.charge, sim.tick)
 		elif p.move == "kame_fire":
-			FX.beam(self, hands, p.face, _beam_length(p), _beam_width(p), sim.tick)
+			FX.beam(self, hands, p.face, _beam_length(p), _beam_width(p), sim.tick, _beam_color(p))
+	if _beams_locked():
+		FX.clash(self, _clash_at(), _clash_size(), sim.tick)
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
@@ -543,7 +571,12 @@ func _world_fx() -> void:
 
 ## Textured light for the powers, drawn on the additive layer.
 func _draw_glow() -> void:
+	if Clash.in_cutscene(sim):
+		_close_up_glow()
+		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
+	if _beams_locked():
+		FX.clash_glow(glow, _clash_at(), _clash_size(), sim.tick)
 	for i in 2:
 		var p = sim.fighters[i]
 		var feet := Vector2(p.x, Sim.FLOOR - p.y)
@@ -554,7 +587,7 @@ func _draw_glow() -> void:
 		if p.move == "kame_charge":
 			FX.charge_glow(glow, _hands(p) - Vector2(p.face * 84, -18), 8 + 18 * p.charge, sim.tick)
 		elif p.move == "kame_fire":
-			FX.beam_glow(glow, _hands(p), p.face, _beam_length(p), _beam_width(p), sim.tick)
+			FX.beam_glow(glow, _hands(p), p.face, _beam_length(p), _beam_width(p), sim.tick, _beam_color(p))
 		elif p.move == "bomb_charge":
 			FX.bomb_glow(glow, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
 	for b in sim.projectiles:
@@ -572,11 +605,96 @@ func _hands(p) -> Vector2:
 	return Vector2(p.x + p.face * 52, Sim.FLOOR - p.y - 68)
 
 func _beam_length(p) -> float:
+	if not sim.clash.is_empty():
+		return Clash.reach(sim, sim.idx_of(p))
 	return minf(p.t * 25.0, 900.0)
 
 ## The beam thins out over its last ticks.
 func _beam_width(p) -> float:
 	return (30 + 30 * p.charge + 5 * sin(sim.tick)) * minf(1.0, (61 - p.t) / 9.0)
+
+## Red's beam turns red in a clash, so it is clear who is pushing whom.
+func _beam_color(p) -> Color:
+	return Color("ff3b5c") if not sim.clash.is_empty() and sim.idx_of(p) == 1 else FX.KI
+
+func _beams_locked() -> bool:
+	return not sim.clash.is_empty() and sim.clash.t >= Clash.MEET
+
+func _clash_at() -> Vector2:
+	return Vector2(Clash.point(sim), Sim.FLOOR - 68)
+
+func _clash_size() -> float:
+	return 26.0 + minf(16.0, (sim.clash.t - Clash.MEET) * 0.2) + 4.0 * sin(sim.tick * 0.9)
+
+## 0 = close-up panels off screen, 1 = in place.
+func _close_up_slide() -> float:
+	return smoothstep(0.0, 12.0, float(sim.clash.t - Clash.CUT_IN))
+
+## Maps the stage so fighter i's head and shoulders fill its side of the screen.
+func _close_up_view(i: int) -> Transform2D:
+	var p = sim.fighters[i]
+	var size := 3.4
+	var at := Vector2(130.0 if p.face > 0 else 770.0, 225.0)
+	at.x -= (1.0 - _close_up_slide()) * 600.0 * p.face
+	# A tremor of effort, the same for both layers.
+	at += Vector2(sin(sim.tick * 2.3 + i), cos(sim.tick * 1.9 + i)) * 3.0
+	return Transform2D(0.0, Vector2(size, size), 0.0, at - Vector2(p.x, Sim.FLOOR - 82.0) * size)
+
+## Where the beams press together in the close-up.
+func _close_up_point() -> Vector2:
+	return Vector2(450.0 + 0.6 * (Clash.point(sim) - (sim.fighters[0].x + sim.fighters[1].x) * 0.5), 272.0)
+
+func _close_up_beam(i: int) -> Dictionary:
+	var p = sim.fighters[i]
+	var hands: Vector2 = _close_up_view(i) * _hands(p)
+	return {"at": hands, "length": maxf(0.0, (_close_up_point().x - hands.x) * p.face), "width": 80.0 + 6.0 * sin(sim.tick + i)}
+
+func _close_up_glow() -> void:
+	glow.draw_set_transform(Vector2.ZERO)
+	for i in 2:
+		var p = sim.fighters[i]
+		var b := _close_up_beam(i)
+		FX.beam_glow(glow, b.at, p.face, b.length, b.width, sim.tick, _beam_color(p))
+	if _close_up_slide() >= 1.0:
+		FX.clash_glow(glow, _close_up_point(), 48.0, sim.tick)
+
+## The cutscene: both fighters straining, split across the screen.
+func _close_ups() -> void:
+	var k := _close_up_slide()
+	for i in 2:
+		var left: bool = sim.fighters[i].face > 0
+		var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
+		draw_set_transform(Vector2((1.0 - k) * (-600.0 if left else 600.0), 0))
+		var edge := -60.0 if left else 960.0
+		draw_colored_polygon(PackedVector2Array([Vector2(edge, 0), Vector2(500, 0), Vector2(400, 520), Vector2(edge, 520)]),
+			color.darkened(0.78))
+		for n in 16:
+			var y := 60.0 + n * 26.0
+			var run := fposmod(n * 137.0 + sim.tick * (14.0 + n % 5 * 5.0), 620.0) - 160.0
+			var ends := Vector2(run - 130.0, run) if left else Vector2(1030.0 - run, 900.0 - run)
+			# Stop the speed lines at the slanted divider.
+			var wall := 500.0 - y * 100.0 / 520.0
+			for axis in 2:
+				ends[axis] = minf(ends[axis], wall) if left else maxf(ends[axis], wall)
+			draw_line(Vector2(ends.x, y), Vector2(ends.y, y), Color(color, 0.35), 2.0 + n % 3 * 2.0)
+	draw_set_transform(Vector2.ZERO)
+	draw_line(Vector2(500, 0), Vector2(400, 520), Color(1, 1, 1, k), 7.0)
+	for i in 2:
+		draw_set_transform_matrix(_close_up_view(i))
+		_fighter(i)
+	draw_set_transform(Vector2.ZERO)
+	for i in 2:
+		var p = sim.fighters[i]
+		var b := _close_up_beam(i)
+		FX.beam(self, b.at, p.face, b.length, b.width, sim.tick, _beam_color(p))
+	if k >= 1.0:
+		FX.clash(self, _close_up_point(), 48.0, sim.tick)
+	draw_rect(Rect2(0, 0, 900, 52.0 * k), Color.BLACK)
+	draw_rect(Rect2(0, 520.0 - 62.0 * k, 900, 62.0 * k), Color.BLACK)
+	for i in 2:
+		var p = sim.fighters[i]
+		var color := Color([Color("4cc9ff"), Color("ff5d73")][i], k)
+		_text("%s   KI %d" % [p.title.to_upper(), roundi(p.ki)], 20.0 if p.face > 0 else 480.0, 500, 28, color, 400)
 
 func _hud() -> void:
 	for i in 2:

@@ -5,6 +5,9 @@ const Snow := preload("res://scripts/sim/snow.gd")
 
 const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
 
+const BLAST_TICK := 8  # the blast leaves the hands
+const HOLD_TICKS := 6  # Ki still held this long past then means Kamehameha
+
 ## Chooses the power for a fresh Ki press.
 static func press(f, inp: Dictionary, sim) -> void:
 	var grounded: bool = f.y <= 0.0 and f.state == "normal"
@@ -25,6 +28,7 @@ static func _begin(f, m: String) -> void:
 	f.start_move(m)
 	f.state = "power"
 	f.blocking = false
+	f.ki_hold = 0
 
 static func _end(f) -> void:
 	f.state = "normal" if f.y <= 0.0 else "air"
@@ -49,15 +53,20 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				f.ki += COST.blast - COST.laser
 				_begin(f, "laser")
 				return
-			if f.t == 8:
-				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
-			if f.t >= 24:
-				if holding and f.ki >= COST.kame:
-					f.ki -= COST.kame
+			if f.t == BLAST_TICK and holding and f.ki + COST.blast >= COST.kame:
+				# Wait in the wind-up until this is clearly a tap or a hold.
+				f.ki_hold += 1
+				if f.ki_hold >= HOLD_TICKS:
+					f.ki += COST.blast - COST.kame
 					_begin(f, "kame_charge")
 					f.charge = 0.0
 				else:
-					_end(f)
+					f.t = BLAST_TICK - 1
+				return
+			if f.t == BLAST_TICK:
+				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
+			if f.t >= 24:
+				_end(f)
 		"kame_charge":
 			f.charge = minf(1.0, f.charge + 1.0 / 78.0)
 			if not holding and f.t >= 24:

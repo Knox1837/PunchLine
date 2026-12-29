@@ -64,11 +64,16 @@ shrinks as a string grows, and a held block comes up the moment stun ends.
 
 | Power | Input | Ki |
 |---|---|---|
-| Ki blast | Ki | 15 |
-| Kamehameha | keep holding Ki after a blast, release to fire | 30 more |
+| Ki blast | tap Ki | 15 |
+| Kamehameha | hold Ki to charge, release to fire | 30 |
 | Laser eyes | jump + Ki, or Ki in the air | 25 |
 | Power up | hold block + Ki | refills |
 | Spirit Bomb | away + Ki with a full meter, release to throw | all |
+
+**Beam clash:** if both players fire a Kamehameha together, or one fires while the
+other is still charging, the beams collide. Both pay the usual 30 Ki, and whoever
+has more Ki left wins. If that is equal the fuller charge wins, and if that is
+equal too, both are thrown back unhurt.
 
 ## Stages
 
