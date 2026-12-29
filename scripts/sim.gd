@@ -12,6 +12,10 @@ const Fighter := preload("res://scripts/sim/fighter.gd")
 
 const Powers := preload("res://scripts/sim/powers.gd")
 const Clash := preload("res://scripts/sim/clash.gd")
+const Stage := preload("res://scripts/sim/stage.gd")
+const Items := preload("res://scripts/sim/items.gd")
+const Hazards := preload("res://scripts/sim/hazards.gd")
+const Snow := preload("res://scripts/sim/snow.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -20,6 +24,8 @@ const BLOCK_CHIP := 1
 const BLOCKSTUN := 10
 
 var fighters: Array = []
+var stage_id := Stage.DEFAULT
+var stage: Dictionary = {}
 var freeze := 0
 var winner := ""
 var events: Array[Dictionary] = []
@@ -30,15 +36,27 @@ var laser: Dictionary = {}
 var bomb: Dictionary = {}
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
+var snowballs: Array = []
+var items: Array = []
+var item_timer := 0   # ticks since the last drop (or since the match began)
+var item_count := 0   # drops so far, which picks the next spot and kind
+var hazard: Dictionary = {}   # the geyser warning or erupting now, if any
+var hazard_timer := 0
+var hazard_count := 0
 
-func _init() -> void:
+func _init(id: String = Stage.DEFAULT) -> void:
+	stage_id = id
 	reset()
 
 static func no_input() -> Dictionary:
 	return {"left": false, "right": false, "jump": false, "block": false, "punch": false, "kick": false, "ki": false}
 
 func reset() -> void:
+	stage = Stage.get_stage(stage_id)
 	fighters = [Fighter.new(300.0, 1, "Blue"), Fighter.new(600.0, -1, "Red")]
+	for f in fighters:
+		f.gravity = stage.gravity
+		f.grip = stage.grip
 	freeze = 0
 	winner = ""
 	events = []
@@ -48,6 +66,13 @@ func reset() -> void:
 	bomb = {}
 	boom = {}
 	clash = {}
+	snowballs = []
+	items = []
+	item_timer = 0
+	item_count = 0
+	hazard = {}
+	hazard_timer = 0
+	hazard_count = 0
 
 func idx_of(f) -> int:
 	return 0 if fighters[0] == f else 1
@@ -88,6 +113,9 @@ func step(inputs: Array) -> void:
 	if winner == "":
 		_resolve_melee()
 		Powers.step_world(self)
+		Snow.step(self)
+		Items.step(self)
+		Hazards.step(self)
 	_pushbox()
 	for f in fighters:
 		f.x = clampf(f.x, MARGIN, WIDTH - MARGIN)
