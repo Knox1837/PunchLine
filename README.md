@@ -17,7 +17,8 @@ Or from a terminal (use the path to your Godot program):
 | Move / jump / block | `A` `D` / `W` / `S` | arrows: left, right / up / down |
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
 
-`P` hands Red to the CPU, `R` restarts, `N` switches to the next stage.
+`P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and
+`1` / `2` switch Blue's / Red's fighter.
 
 ## Fighting
 
@@ -32,7 +33,9 @@ Or from a terminal (use the path to your Godot program):
 | Throw | punch + kick together, up close |
 | Block / parry | hold block / tap block just before the hit |
 | Snowball (Frozen Lake only) | block + punch |
-| Combo breaker | Ki while being hit (costs 35 Ki) |
+| Throw a kunai you are holding | punch, standing |
+| Double jump (Ninja) | jump again in the air |
+| Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
 Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
 
@@ -60,7 +63,7 @@ Press the next button after a hit lands.
 A string is capped at 7 hits: the seventh knocks the victim clear. Hitstun also
 shrinks as a string grows, and a held block comes up the moment stun ends.
 
-### Ki powers
+### Ki powers (Brawler)
 
 | Power | Input | Ki |
 |---|---|---|
@@ -75,6 +78,69 @@ other is still charging, the beams collide. Both pay the usual 30 Ki, and whoeve
 has more Ki left wins. If that is equal the fuller charge wins, and if that is
 equal too, both are thrown back unhurt.
 
+## Fighters
+
+`1` and `2` switch Blue's and Red's fighter and restart the match. Each fighter's
+numbers are data in `scripts/sim/roster.gd`.
+
+| | Brawler | Ninja |
+|---|---|---|
+| Health | 100 | 90 |
+| Punches | Fists | Katana cuts |
+| Jumps | One | Two |
+| Ki button | Ki powers | Throws a kunai from a pouch of two |
+| Meter | Ki | Shadow gauge |
+| Special | Spirit Bomb | Shadow Clone |
+| Combo breaker | 35 Ki | Substitution, once every 12 s |
+
+**The Ninja** uses the same inputs and strings as the Brawler, with a cut in
+place of every punch; kicks and the throw are the same. The katana is held in
+both hands and every cut is a swing: down across the body, level, rising, a draw
+cut stepping in, and an overhead cleave. A cut reaches a little
+further than the punch it replaces and does 1 to 3 more damage, but lands 2 ticks
+later and takes 2 to 3 ticks longer to recover. The Ninja has no Ki, so none of
+the Ki powers.
+
+**The pouch** holds two kunai, thrown with Ki while standing. Each comes back
+5 s after it is thrown. A pouch kunai does 7 damage, or 1 through a block. A
+kunai drop is taken only when the pouch is short, and fills it at once.
+
+**The shadow gauge** gains 17 for each cut that lands unblocked, so six fill it,
+and 40 from a Ki orb. Kicks, kunai and the clone's hits add nothing, and nothing
+builds while a clone is out.
+
+**Shadow Clone** is away + Ki with a full gauge. The cast takes 0.4 s and the
+clone steps out halfway through, on the far side of the opponent; a hit before
+then stops the cast and the gauge is kept. The clone stays opposite the Ninja and
+repeats each of its ground strikes 8 ticks later for half the damage. It strikes
+from behind, so blocking the Ninja does not block the clone: hold away to turn on
+a clone close behind you. Its hits count toward the 7-hit cap.
+
+The clone lasts 5 s and has 14 health of its own, shown in a bar over its head.
+A strike that reaches it does its usual damage to the clone, stops whatever it
+was doing and leaves it reeling for about a quarter of a second, in which it
+repeats nothing. A kunai does its 10 to it (7 from a pouch), a Ki blast or a
+snowball 5, and each is used up on it. So a three-hit string ends a clone, as do
+two kunai, and only the Ninja's own cleave does it in one. It still goes at once if
+it is parried, if a Kamehameha reaches it, or if the Ninja is launched or
+knocked down.
+
+**The double jump** is the Ninja's alone: press jump again while in the air,
+once per jump. It lifts a little less than the first jump, so the two together go
+about half as high again as one, and it turns the Ninja to face its opponent and
+allows a second air string. It needs the Ninja free to act, so not in the middle
+of an air attack, but it does work after being hit in the air. On the Moon, where
+one jump already nearly reaches the top of the screen, it stops short of the top
+and adds hang time instead of height.
+
+**Substitution** is the Ninja's combo breaker. While you are being hit, your Ki
+key (`H` for Blue, `;` for Red) shows over the Ninja's head: press it then to
+vanish, leaving a log behind, and land a step behind the attacker, or in front
+when there is no room behind. An arrow marks where you came out. The damage
+already taken stays. It is ready again after 12 s; a bar under the health bar
+fills as it comes back, and until then the key over the Ninja's head is greyed
+out with the seconds left. Ki at any other time throws a kunai as usual.
+
 ## Stages
 
 `N` cycles through the stages. Stage rules are data in `scripts/sim/stage.gd`.
@@ -82,12 +148,23 @@ equal too, both are thrown back unhurt.
 | Stage | What changes |
 |---|---|
 | Night Arena | Nothing: the original rules, no items or hazards |
-| Moon | Low gravity, so jumps and launches go much higher. Items drop |
-| Frozen Lake | Slippery floor, and snowballs to throw. Items drop |
+| Moon | Low gravity, so jumps and launches go much higher. Items and weapons drop |
+| Frozen Lake | Slippery floor, and snowballs to throw. Items and weapons drop |
 | Lava Field | A geyser glows on the floor for 1.5 s, then erupts. They come faster as the fight goes on |
 
-**Items** fall every 15 s at fixed spots and are taken by touching them: a senzu
-bean heals 25 HP, a Ki orb restores 40 Ki. An unclaimed item vanishes after 10 s.
+**Drops** fall every 15 s at fixed spots and are taken by touching them; a
+fighter who is launched or lying down cannot pick anything up. They take turns:
+a kunai, a senzu bean (heals 25 HP), a kunai, a Ki orb (restores 40 Ki, or 40
+of the Ninja's shadow gauge). An
+unclaimed drop vanishes after 10 s, and the next waits until the floor is clear.
+
+**The kunai** is a weapon: it stays in your hand until your next standing punch,
+which throws it instead of punching (dash, air and chained punches are
+unchanged). It flies flat and fast at chest height for 10 damage and gives
+neither fighter Ki. A block cuts that to 2, a jump clears it, and up close a jab
+beats the wind-up. It is used up when thrown. Being launched or thrown knocks it
+out of your hand, and it falls where you were hit for either fighter to take; an
+ordinary hit does not. Nobody carries two.
 
 **Ice** changes everything that touches the floor. Walking takes about half a
 second to get going or to stop, and a turn-around twice that. Dashes, jump
@@ -119,7 +196,8 @@ Tests (use the path to your Godot program):
     godot --headless --path . --import
     godot --headless --path . --script res://tests/run_tests.gd
 
-To see how the CPU copes with each stage (knockout rate, match length, geyser burns, snowballs):
+To see how the CPU copes with each stage (knockout rate, match length, geyser burns, snowballs, kunai)
+and how the fighters do against each other:
 
     godot --headless --path . --script res://tools/bot_eval.gd
 
