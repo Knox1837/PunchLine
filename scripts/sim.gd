@@ -1,99 +1,147 @@
 extends RefCounted
 ## Game rules only: no drawing, keyboard or network code.
+## Deterministic: fixed 60 ticks per second, no randomness.
+## Coordinates: x is stage position, y is height above the floor (0 = grounded);
+## the floor line sits at screen y = FLOOR.
 
 const WIDTH := 900.0
 const FLOOR := 420.0
-const ATTACKS := {
-	"punch": {"time": 18, "hit_at": 7, "reach": 55.0, "dmg": 6, "push": 7.0},
-	"kick": {"time": 30, "hit_at": 13, "reach": 75.0, "dmg": 11, "push": 12.0},
-}
+const GRAVITY := 0.7
+const Moves := preload("res://scripts/sim/moves.gd")
+const Fighter := preload("res://scripts/sim/fighter.gd")
 
-var players: Array[Dictionary] = []
+const PUSH_DIST := 32.0
+const PUSH_H := 40.0
+const MARGIN := 25.0
+const BLOCK_CHIP := 1
+const BLOCKSTUN := 10
+
+var fighters: Array = []
+var freeze := 0
 var winner := ""
+var events: Array[Dictionary] = []
+var tick := 0
 
 func _init() -> void:
 	reset()
 
 static func no_input() -> Dictionary:
-	return {"left": false, "right": false, "jump": false, "block": false, "punch": false, "kick": false}
+	return {"left": false, "right": false, "jump": false, "block": false, "punch": false, "kick": false, "ki": false}
 
 func reset() -> void:
-	players = [_make(220.0, "Blue"), _make(680.0, "Red")]
+	fighters = [Fighter.new(300.0, 1, "Blue"), Fighter.new(600.0, -1, "Red")]
+	freeze = 0
 	winner = ""
+	events = []
+	tick = 0
 
-func _make(x: float, title: String) -> Dictionary:
-	return {"name": title, "x": x, "y": FLOOR, "vx": 0.0, "vy": 0.0, "hp": 100, "face": 1,
-		"attack": "", "t": 0, "stun": 0, "block": false, "walk": 0.0, "held": no_input()}
+func idx_of(f) -> int:
+	return 0 if fighters[0] == f else 1
+
+func emit(ev: Dictionary) -> void:
+	events.append(ev)
 
 ## Advances the game by one tick (1/60 s).
 func step(inputs: Array) -> void:
-	if winner != "":
+	events.clear()
+	tick += 1
+	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
+	# during the freeze is still an edge on the first unfrozen tick.
+	if freeze > 0:
+		freeze -= 1
 		return
+	var ins: Array = inputs
+	if winner != "":
+		ins = [no_input(), no_input()]
 	for i in 2:
-		_move(players[i], players[1 - i], inputs[i])
+		fighters[i].update(ins[i], fighters[1 - i], self)
+	if winner == "":
+		_resolve_melee()
+	_pushbox()
+	for f in fighters:
+		f.x = clampf(f.x, MARGIN, WIDTH - MARGIN)
+	if winner == "":
+		_check_ko()
 
-	# Collect hits first so neither player gets priority
+func _resolve_melee() -> void:
+	# Collect hits first so neither player gets priority when both connect.
 	var hits := []
 	for i in 2:
-		var p := players[i]
-		var foe := players[1 - i]
-		if p.attack == "":
+		var p = fighters[i]
+		var foe = fighters[1 - i]
+		if p.state != "attack" or p.hit_done:
 			continue
-		var a: Dictionary = ATTACKS[p.attack]
-		p.t += 1
+		var mv: Dictionary = Moves.MOVES[p.move]
+		if p.t != int(mv.startup):
+			continue
+		p.hit_done = true
+		p.vx += p.face * float(mv.lunge)
 		var dx: float = (foe.x - p.x) * p.face
-		if p.t == a.hit_at and dx > -10.0 and dx < a.reach + 12.0 and absf(foe.y - p.y) < 70.0:
-			hits.append([foe, a, p.face])
-		if p.t >= a.time:
-			p.attack = ""
-
+		if dx > -10.0 and dx < float(mv.reach) and foe.y < float(mv.max_h) and not foe.invulnerable():
+			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y})
 	for hit in hits:
-		var foe: Dictionary = hit[0]
-		var a: Dictionary = hit[1]
-		var dir: int = hit[2]
-		var blocked: bool = foe.block and foe.face == -dir
-		foe.hp = maxi(0, foe.hp - (1 if blocked else a.dmg))
-		foe.vx = dir * (a.push / 2.0 if blocked else a.push)
-		if not blocked:
-			foe.stun = 18
-			foe.attack = ""
+		_apply_hit(hit)
 
-	var blue := players[0]
-	var red := players[1]
-	if blue.hp == 0 or red.hp == 0:
-		if blue.hp == red.hp:
-			winner = "Draw"
+func _apply_hit(hit: Dictionary) -> void:
+	var i: int = hit.att
+	var p = fighters[i]
+	var foe = fighters[1 - i]
+	var mv: Dictionary = Moves.MOVES[hit.move]
+	var dir: int = hit.face
+	var blocked: bool = foe.blocking and foe.face == -dir
+	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
+	var impact_y: float = foe.y + 70.0
+	if blocked:
+		foe.hp = maxi(0, foe.hp - BLOCK_CHIP)
+		foe.vx = dir * float(mv.kb) * 0.6
+		foe.state = "blockstun"
+		foe.stun = BLOCKSTUN
+		foe.t = 0
+		foe.blocking = false
+	else:
+		foe.take_hit(p, mv, int(mv.dmg), self)
+	emit({
+		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
+		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo,
+	})
+
+func _pushbox() -> void:
+	var a = fighters[0]
+	var b = fighters[1]
+	if a.y >= PUSH_H or b.y >= PUSH_H or a.invulnerable() or b.invulnerable():
+		return
+	var dx: float = b.x - a.x
+	if absf(dx) >= PUSH_DIST:
+		return
+	var s := 1.0 if dx > 0.0 else -1.0
+	if absf(dx) < 0.001:
+		s = 1.0 if a.face == 1 else -1.0
+	var need: float = PUSH_DIST * s - dx   # signed amount b.x - a.x must grow
+	var lo := MARGIN
+	var hi := WIDTH - MARGIN
+	a.x = clampf(a.x - need * 0.5, lo, hi)
+	b.x = clampf(b.x + need * 0.5, lo, hi)
+	var gap: float = (b.x - a.x) * s
+	if gap < PUSH_DIST:
+		var rem: float = PUSH_DIST - gap
+		if s > 0.0:
+			b.x = clampf(b.x + rem, lo, hi)
+			a.x = clampf(b.x - PUSH_DIST, lo, hi)
 		else:
-			winner = ("Blue" if blue.hp > 0 else "Red") + " wins"
+			b.x = clampf(b.x - rem, lo, hi)
+			a.x = clampf(b.x + PUSH_DIST, lo, hi)
 
-func _move(p: Dictionary, foe: Dictionary, inp: Dictionary) -> void:
-	var ground: bool = p.y >= FLOOR
-	if p.stun > 0:
-		p.stun -= 1
-	var free: bool = p.stun == 0 and p.attack == ""
-	p.block = free and ground and inp.block
-
-	if free:
-		p.face = 1 if foe.x >= p.x else -1
-		p.vx = 0.0 if p.block else (float(inp.right) - float(inp.left)) * 4.5
-		if inp.jump and ground and not p.block:
-			p.vy = -13.0
-		var type := ""
-		if inp.kick and not p.held.kick:
-			type = "kick"
-		elif inp.punch and not p.held.punch:
-			type = "punch"
-		if type != "" and not p.block:
-			p.attack = type
-			p.t = 0
-	elif ground:
-		p.vx *= 0.8
-	p.held = inp.duplicate()
-
-	p.vy += 0.7
-	p.x = clampf(p.x + p.vx, 25.0, WIDTH - 25.0)
-	p.y = minf(FLOOR, p.y + p.vy)
-	if p.y == FLOOR:
-		p.vy = 0.0
-	if ground and p.vx != 0.0:
-		p.walk += 0.25
+func _check_ko() -> void:
+	var blue = fighters[0]
+	var red = fighters[1]
+	if blue.hp > 0 and red.hp > 0:
+		return
+	if blue.hp <= 0 and red.hp <= 0:
+		winner = "Draw"
+		emit({"type": "ko", "i": -1})
+	elif red.hp <= 0:
+		winner = blue.title + " wins"
+		emit({"type": "ko", "i": 1})
+	else:
+		winner = red.title + " wins"
+		emit({"type": "ko", "i": 0})
