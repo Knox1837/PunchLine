@@ -1,0 +1,168 @@
+extends RefCounted
+## The Ninja's own rules. It has no Ki: the Ki button throws a kunai from the
+## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the
+## combo breaker is a Substitution on a cooldown.
+
+const Moves := preload("res://scripts/sim/moves.gd")
+const Weapons := preload("res://scripts/sim/weapons.gd")
+
+const FULL := 100.0
+const GAIN := 17.0         # shadow per sword hit that lands: six fill the gauge
+
+const SUB_COOLDOWN := 720  # ticks (12 s) before another Substitution
+const SUB_STEP := 90.0     # how far behind the attacker the Ninja reappears
+const SUB_AWAY := 170.0    # or this far in front, when there is no room behind
+const SUB_TICKS := 10      # ticks spent landing, unable to act
+const SUB_GRACE := 16      # untouchable through the landing and a moment after
+const SUB_STOP := 10       # ticks everything holds still on the swap, so the eye can follow it
+
+const CAST := 12           # tick of the cast on which the clone appears
+const CAST_TICKS := 24     # the whole cast; it can be hit out of
+const LIFE := 300          # ticks (5 s) a clone lasts
+const HP := 14             # damage a clone takes before it is gone
+const STAGGER := 16        # ticks a hit leaves it reeling, repeating nothing
+const PUSH := 3.0          # how hard something thrown shoves it; a strike shoves it as it would a fighter
+const SHOT := 5            # damage from a Ki blast or a snowball, which carry no number of their own
+const DELAY := 8           # ticks after the Ninja that the clone repeats an attack
+const SCALE := 0.5         # share of the damage a clone's hit does
+const SPEED := 7.0         # how fast the clone moves to stay opposite the Ninja
+const WIDTH := 20.0        # half-width of the clone for anything thrown at it
+const GONE := ["launched", "down", "getup"]   # the clone fades when its owner is floored
+const TURN := 150.0        # a fighter can turn on a clone that is this close behind it
+
+## The Ki button, pressed while free to act.
+static func press(f, inp: Dictionary, sim) -> void:
+	if f.state != "normal" or f.y > 0.0:
+		return
+	var back: bool = inp.get("left" if f.face == 1 else "right", false)
+	if back and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
+		f.start_move("clone_cast")
+		f.state = "power"
+	elif f.pouch > 0:
+		Weapons.wind_up(f)
+
+## Counts down the pouch's refills. Call once per tick.
+static func restock(f) -> void:
+	for n in f.refills.size():
+		f.refills[n] -= 1
+	while not f.refills.is_empty() and f.refills[0] <= 0:
+		f.refills.pop_front()
+		f.pouch = mini(int(f.kit.pouch), f.pouch + 1)
+
+## Shadow for a sword hit that landed. Nothing builds while a clone is out.
+static func gain(f, mv: Dictionary, sim) -> void:
+	if mv.get("sword", false) and sim.clone_of(sim.idx_of(f)) == null:
+		f.shadow = minf(FULL, f.shadow + GAIN)
+
+## The combo breaker: vanish from the attacker's hands and land behind it.
+static func substitute(f, foe, sim) -> void:
+	var side: int = 1 if foe.x > f.x else (-1 if foe.x < f.x else -foe.face)
+	var to: float = foe.x + side * SUB_STEP
+	if to < f.MARGIN or to > f.WIDTH - f.MARGIN:
+		to = foe.x - side * SUB_AWAY
+	var ev := {"type": "substitute", "i": sim.idx_of(f), "x": f.x, "y": f.y}
+	f.x = clampf(to, f.MARGIN, f.WIDTH - f.MARGIN)
+	f.y = 0.0
+	f.vx = 0.0
+	f.vy = 0.0
+	f.face = 1 if foe.x >= f.x else -1
+	f.state = "power"
+	f.move = "substitute"
+	f.t = 0
+	f.stun = 0
+	f.chain_hits = 0
+	f.juggle = 0
+	f.bounced = false
+	f.grace = SUB_GRACE
+	f.sub_cd = SUB_COOLDOWN
+	sim.freeze = maxi(sim.freeze, SUB_STOP)
+	ev["to"] = f.x
+	sim.emit(ev)
+
+## The clone steps out on the far side of the foe. Called by powers.gd on tick CAST.
+static func summon(f, foe, sim) -> void:
+	var i: int = sim.idx_of(f)
+	var body = sim.new_shade(i)
+	body.x = _post(f, foe)
+	body.face = 1 if foe.x >= body.x else -1
+	body.max_hp = HP
+	body.hp = HP
+	f.shadow = 0.0
+	sim.clones.append({"owner": i, "body": body, "life": LIFE, "queue": []})
+	sim.emit({"type": "clone_spawn", "i": i, "x": body.x})
+
+## Call once per tick, before hits are resolved: clones fade, move and repeat attacks.
+static func step(sim) -> void:
+	for c in sim.clones.duplicate():
+		var owner = sim.fighters[c.owner]
+		var foe = sim.fighters[1 - c.owner]
+		var body = c.body
+		c.life -= 1
+		if c.life <= 0 or sim.winner != "" or owner.state in GONE:
+			dispel(sim, c, false)
+			continue
+		var shot := _shot(sim, c, foe)
+		if shot > 0 and hurt(sim, c, shot, PUSH if body.x >= foe.x else -PUSH):
+			continue
+		for q in c.queue:
+			q.wait -= 1
+		if owner.state == "attack" and owner.t == 0:
+			# A reeling clone misses the strike.
+			if _copied(owner.move) and body.state != "hitstun":
+				c.queue.append({"move": owner.move, "wait": DELAY})
+			else:
+				c.queue.clear()
+		body.update({}, foe, sim)
+		body.x = clampf(body.x, body.MARGIN, body.WIDTH - body.MARGIN)
+		if not c.queue.is_empty() and c.queue[0].wait <= 0:
+			body.face = 1 if foe.x >= body.x else -1
+			body.start_move(c.queue.pop_front().move)
+		elif body.state == "normal" and foe.state != "attack":
+			# It keeps its post, but stands its ground against a swing: it can be cut down.
+			body.x = move_toward(body.x, _post(owner, foe), SPEED)
+
+## A hit on a clone, shoving it at speed `shove`. It reels and drops what it was
+## about to repeat; with its health gone, so is the clone. True if that ended it.
+static func hurt(sim, c: Dictionary, dmg: int, shove: float) -> bool:
+	var body = c.body
+	sim.freeze = maxi(sim.freeze, 4)
+	body.hp -= dmg
+	if body.hp <= 0:
+		dispel(sim, c, true)
+		return true
+	c.queue.clear()
+	body.state = "hitstun"
+	body.move = ""
+	body.t = 0
+	body.hit_done = false
+	body.stun = STAGGER
+	body.vx = shove
+	sim.emit({"type": "clone_hit", "i": c.owner, "x": body.x, "y": body.y, "hp": body.hp})
+	return false
+
+static func dispel(sim, c: Dictionary, struck: bool) -> void:
+	sim.clones.erase(c)
+	sim.emit({"type": "clone_end", "i": c.owner, "x": c.body.x, "y": c.body.y, "struck": struck})
+
+## Where the clone stands: as far beyond the foe as its owner is in front of it.
+static func _post(owner, foe) -> float:
+	return clampf(2.0 * foe.x - owner.x, owner.MARGIN, owner.WIDTH - owner.MARGIN)
+
+## Ground strikes are repeated; throws and air moves are not.
+static func _copied(move: String) -> bool:
+	var mv: Dictionary = Moves.MOVES[move]
+	return not mv.get("throw", false) and not mv.get("air", false)
+
+## The damage done by something the foe threw or fired that has reached the
+## clone, which uses it up. A Kamehameha is more than any clone can take.
+static func _shot(sim, c: Dictionary, foe) -> int:
+	var body = c.body
+	var ahead: float = (body.x - foe.x) * foe.face
+	if foe.move == "kame_fire" and ahead > 0.0 and ahead <= foe.t * 25.0:
+		return HP
+	for flying in [sim.projectiles, sim.snowballs, sim.thrown]:
+		for b in flying:
+			if b.owner != c.owner and absf(b.x - body.x) < WIDTH and b.y <= body.body_top():
+				flying.erase(b)
+				return int(b.get("dmg", SHOT))
+	return 0

@@ -1,0 +1,43 @@
+extends RefCounted
+## The characters: the numbers the sim reads for each one.
+## "brawler" reproduces the original fighter exactly.
+
+const DEFAULT := "brawler"
+const ORDER := ["brawler", "ninja"]
+
+const KITS := {
+	"brawler": {
+		"name": "Brawler",
+		"hp": 100,
+		"ki": true,       # builds Ki, spends it on powers and on the combo breaker
+		"sword": false,   # carries a katana: its punches are cuts
+		"swap": {},       # shared move: the move this character does instead
+		"pouch": 0,       # kunai carried; each comes back on its own timer
+		"refill": 0,      # ticks until a thrown pouch kunai is replaced
+		"pouch_dmg": 0,   # a pouch kunai is lighter than one picked up
+		"pouch_chip": 0,
+		"air_jumps": 0,   # jumps it can make before landing again
+	},
+	"ninja": {
+		"name": "Ninja",
+		"hp": 90,
+		"ki": false,
+		"sword": true,
+		"swap": {
+			"jab": "slash", "cross": "cut", "uppercut": "rising", "elbow": "draw_cut", "hammer": "cleave",
+			"rush": "dash_cut", "air_punch": "air_slash", "air_slam": "air_cleave",
+		},
+		"pouch": 2,
+		"refill": 300,
+		"pouch_dmg": 7,
+		"pouch_chip": 1,
+		"air_jumps": 1,
+	},
+}
+
+static func get_kit(id: String) -> Dictionary:
+	return KITS.get(id, KITS[DEFAULT])
+
+## The id after this one in ORDER, wrapping around.
+static func next_id(id: String) -> String:
+	return ORDER[(ORDER.find(id) + 1) % ORDER.size()]
