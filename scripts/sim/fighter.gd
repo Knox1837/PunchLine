@@ -129,30 +129,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vy = 0.0
 					held = inp.duplicate()
 					return
-			# Chain a previously stored press once the hit window opens.
-			if chain_next != "" and hit_done:
-				var mv: Dictionary = Moves.MOVES[move]
-				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
-				if t <= window:
-					start_move(chain_next)
+			# Queue up to two presses so fast strings are not swallowed.
+			if (p_punch or p_kick) and chain_next.length() < 2:
+				chain_next += "p" if p_punch else "k"
+			var mv: Dictionary = Moves.MOVES[move]
+			if chain_next != "" and hit_done and t <= int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE:
+				var button := "punch" if chain_next[0] == "p" else "kick"
+				if mv.next.has(button):
+					var rest := chain_next.substr(1)
+					start_move(mv.next[button])
+					chain_next = rest
 					return
-			if p_punch and _chainable("punch"):
-				var mv: Dictionary = Moves.MOVES[move]
-				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
-				if hit_done and t <= window:
-					start_move(Moves.MOVES[move].next["punch"])
-					return
-				chain_next = Moves.MOVES[move].next["punch"]
-			elif p_kick and _chainable("kick"):
-				var mv: Dictionary = Moves.MOVES[move]
-				var window: int = int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE
-				if hit_done and t <= window:
-					start_move(Moves.MOVES[move].next["kick"])
-					return
-				chain_next = Moves.MOVES[move].next["kick"]
-			elif p_punch or p_kick:
-				buffer = "punch" if p_punch else "kick"
-				buffer_ttl = Moves.BUFFER
 			t += 1
 			vx *= 0.8
 			if t >= total_ticks(Moves.MOVES[move]):

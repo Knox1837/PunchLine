@@ -23,6 +23,7 @@ var freeze := 0
 var winner := ""
 var events: Array[Dictionary] = []
 var tick := 0
+var latched: Array = [{}, {}]
 var projectiles: Array = []
 var laser: Dictionary = {}
 var bomb: Dictionary = {}
@@ -59,8 +60,16 @@ func step(inputs: Array) -> void:
 	# during the freeze is still an edge on the first unfrozen tick.
 	if freeze > 0:
 		freeze -= 1
+		# Remember taps made during hit-stop.
+		for i in 2:
+			for key in ["punch", "kick", "ki"]:
+				if inputs[i].get(key, false):
+					latched[i][key] = true
 		return
-	var ins: Array = inputs
+	var ins: Array = [inputs[0].duplicate(), inputs[1].duplicate()]
+	for i in 2:
+		ins[i].merge(latched[i], true)
+		latched[i] = {}
 	if winner != "":
 		ins = [no_input(), no_input()]
 	for i in 2:
