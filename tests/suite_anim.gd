@@ -15,6 +15,14 @@ func test_every_strike_is_extended_on_contact(r) -> void:
 		var hip := Vector2(contact[2], contact[3])
 		var reach := hip.distance_to(Vector2(contact[j], contact[j + 1]))
 		var wound := Vector2(before[2], before[3]).distance_to(Vector2(before[j], before[j + 1]))
+		if Anim.BLADES.has(move):
+			# A cut is wound up overhead or behind, the arms at full stretch: what
+			# has to come forward is the blade's point.
+			var rest := Vector2(Anim.GUARD, 0.0)
+			var b0: Vector2 = Anim.blade_at(move, mv.startup * 0.5, rest)
+			var b1: Vector2 = Anim.blade_at(move, mv.startup, rest)
+			reach = Anim.point(contact, b1.x, b1.y).x
+			wound = Anim.point(before, b0.x, b0.y).x
 		r.check("anim: %s extends from wind-up to contact" % move, contact[j] > 25.0 and reach > wound, true)
 
 func test_chain_blends_from_current_pose(r) -> void:
