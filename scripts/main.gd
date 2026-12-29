@@ -11,6 +11,7 @@ const KEYS := [
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L, "ki": KEY_SEMICOLON},
 ]
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
+const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "bomb_throw": "SPIRIT BOMB!"}
 
 var sim := Sim.new()
 var bot := AI.new()
@@ -25,6 +26,8 @@ var pop: Array = [0.0, 0.0]
 var zoom := 1.0
 var zoom_at := Vector2.ZERO
 var slowmo := 0
+var dim := 0.0
+var last_move: Array = ["", ""]
 var last_hp: Array = [100, 100]
 var shake := 0.0
 
@@ -120,8 +123,28 @@ func _impact(ev: Dictionary) -> void:
 		zoom = 1.07
 		zoom_at = at
 
+## Name, shake and dimming for the big Ki powers.
+func _power_drama() -> void:
+	var wanted := 0.0
+	for i in 2:
+		var p = sim.fighters[i]
+		if p.move != last_move[i]:
+			if POWER_NAMES.has(p.move):
+				var color: Color = [Color("8fe0ff"), Color("ff9aa8")][i]
+				_callout(POWER_NAMES[p.move], Vector2(clampf(p.x, 150.0, 750.0), Sim.FLOOR - p.y - 165.0), color)
+			last_move[i] = p.move
+		if p.move in ["kame_charge", "bomb_charge"]:
+			wanted = maxf(wanted, 0.2 + 0.3 * p.charge)
+		elif p.move == "kame_fire":
+			wanted = 0.5
+			shake = maxf(shake, 3.0 + 4.0 * p.charge)
+	if not sim.boom.is_empty() and sim.boom.ttl > 16:
+		shake = 18.0
+	dim = lerpf(dim, wanted, 0.15)
+
 func _effects() -> void:
 	shake *= 0.85
+	_power_drama()
 	for i in 2:
 		var p = sim.fighters[i]
 		var lost: int = last_hp[i] - p.hp
@@ -195,6 +218,9 @@ func _draw() -> void:
 		draw_circle(Vector2(n * 190 - 30, 520), 170, Color("1c1638"))
 	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), Color("141024"))
 	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), Color("ff9e64"), 3)
+	# The stage darkens while a big power is in play.
+	if dim > 0.01:
+		draw_rect(Rect2(-20, -20, 940, 560), Color(0, 0, 0.05, dim))
 	for i in 2:
 		_trail(i)
 	for g in ghosts:
