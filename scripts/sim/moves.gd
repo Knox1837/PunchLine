@@ -19,7 +19,7 @@ const MOVES := {
 	},
 	"uppercut": {
 		"startup": 7, "hold": 5, "recovery": 9,
-		"reach": 78.0, "dmg": 8, "kb": 0.0, "lunge": 2.0, "stop": 8, "stun": 0,
+		"reach": 112.0, "dmg": 8, "kb": 0.0, "lunge": 2.0, "stop": 8, "stun": 0,
 		"launch": Vector2(0.6, 12.0), "next": {}, "limb": "h2", "low": false, "max_h": 110.0, "name": "UPPERCUT!",
 	},
 	"roundhouse": {
@@ -44,7 +44,7 @@ const MOVES := {
 	},
 	"axe": {
 		"startup": 11, "hold": 7, "recovery": 13,
-		"reach": 94.0, "dmg": 11, "kb": 0.0, "lunge": 1.3, "stop": 10, "stun": 0,
+		"reach": 130.0, "dmg": 11, "kb": 0.0, "lunge": 1.3, "stop": 10, "stun": 0,
 		"launch": Vector2(1.5, -1.0), "next": {}, "limb": "f1", "low": false, "max_h": 80.0, "name": "AXE KICK!",
 	},
 	"air_kick": {
