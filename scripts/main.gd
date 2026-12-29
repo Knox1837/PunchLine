@@ -110,6 +110,10 @@ func _power_fx(p, color: Color) -> void:
 func _world_fx() -> void:
 	for q in sim.projectiles:
 		draw_circle(Vector2(q.x, Sim.FLOOR - q.y), 10, COLORS[q.owner].lightened(0.3))
+	if not sim.laser.is_empty():
+		var a: Vector2 = sim.laser.a
+		var b: Vector2 = sim.laser.b
+		draw_line(Vector2(a.x, Sim.FLOOR - a.y), Vector2(b.x, Sim.FLOOR - b.y), Color.RED, 5)
 
 func _limb(color: Color, points: Array) -> void:
 	draw_polyline(PackedVector2Array(points), color, 6.0, true)

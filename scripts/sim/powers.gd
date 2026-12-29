@@ -9,6 +9,9 @@ static func press(f, inp: Dictionary, sim) -> void:
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
 	if grounded and inp.get("block", false):
 		_begin(f, "powerup")
+	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= COST.laser:
+		f.ki -= COST.laser
+		_begin(f, "laser")
 	elif grounded and f.ki >= COST.blast:
 		f.ki -= COST.blast
 		_begin(f, "blast")
@@ -58,8 +61,24 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				sim.power_hit(f, foe, roundi(12.0 + 16.0 * f.charge), Vector2(7, 9), 0.25)
 			if f.t >= 60:
 				_end(f)
+		"laser":
+			if f.t == 5:
+				# A line from the eyes, 25 degrees upward.
+				var dx: float = (foe.x - f.x) * f.face
+				var beam_y: float = f.y + 108.0 + dx * 0.466
+				var hit: bool = dx > 0.0 and beam_y >= foe.y and beam_y <= foe.body_top() + 10.0
+				var len_x: float = dx if hit else 600.0
+				sim.laser = {"a": Vector2(f.x, f.y + 108.0), "b": Vector2(f.x + f.face * len_x, f.y + 108.0 + len_x * 0.466), "ttl": 10}
+				if hit:
+					sim.power_hit(f, foe, 7, Vector2(1, 7), 0.0)
+			if f.t >= 20:
+				_end(f)
 
 static func step_world(sim) -> void:
+	if not sim.laser.is_empty():
+		sim.laser.ttl -= 1
+		if sim.laser.ttl <= 0:
+			sim.laser = {}
 	for p in sim.projectiles.duplicate():
 		p.x += p.vx
 		var owner = sim.fighters[p.owner]
