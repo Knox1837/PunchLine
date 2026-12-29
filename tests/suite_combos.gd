@@ -93,6 +93,7 @@ func test_late_press_starts_new_string(r) -> void:
 	var sim = H.sim_at(400.0, 460.0)
 	var moves := []
 	var jab_done := false
+	var prev := ""
 	for i in 100:
 		var key := ""
 		if i == 0:
@@ -103,8 +104,10 @@ func test_late_press_starts_new_string(r) -> void:
 		var m: String = sim.fighters[0].move
 		if m == "jab":
 			jab_done = true
-		if m != "" and (moves.size() == 0 or moves[-1] != m):
+		# Compare with the last tick, so a second jab after a gap is counted.
+		if m != "" and m != prev:
 			moves.append(m)
+		prev = m
 	r.check("late press: a jab was thrown", jab_done, true)
 	# The second press (after blue is normal again) must start a fresh jab, not cross.
 	var second := ""
@@ -122,7 +125,7 @@ func test_early_press_is_buffered(r) -> void:
 	var moves := []
 	for i in 60:
 		var key := ""
-		if i == 0 or i == 1:
+		if i == 0 or i == 2:
 			key = "punch"
 		sim.step([H.inp([key]) if key != "" else H.inp([]), H.inp([])])
 		var m: String = sim.fighters[0].move
@@ -144,7 +147,8 @@ func test_damage_scaling(r) -> void:
 	sim.fighters[0].combo = 4
 	sim.fighters[1].state = "hitstun"
 	sim.fighters[1].stun = 18
-	sim.step([H.inp(["punch"]), H.inp([])])
+	H.tap(sim, 0, "punch")
+	H.idle(sim, 10)
 	r.check("combo 5 jab does 3 damage (scaled)", sim.fighters[1].hp, 97)
 	r.check("combo reached 5", sim.fighters[0].combo, 5)
 
