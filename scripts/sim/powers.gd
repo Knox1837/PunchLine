@@ -9,6 +9,9 @@ static func press(f, inp: Dictionary, sim) -> void:
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
 	if grounded and inp.get("block", false):
 		_begin(f, "powerup")
+	elif grounded and back and f.ki >= COST.bomb:
+		f.ki = 0.0
+		_begin(f, "bomb_charge")
 	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= COST.laser:
 		f.ki -= COST.laser
 		_begin(f, "laser")
@@ -73,6 +76,14 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 					sim.power_hit(f, foe, 7, Vector2(1, 7), 0.0)
 			if f.t >= 20:
 				_end(f)
+		"bomb_charge":
+			f.charge = minf(1.0, f.t / 60.0)
+			if not holding and f.t >= 60:
+				sim.bomb = {"x": f.x, "y": 200.0, "vx": (foe.x - f.x) / 50.0, "vy": 0.0, "owner": sim.idx_of(f)}
+				_begin(f, "bomb_throw")
+		"bomb_throw":
+			if f.t >= 26:
+				_end(f)
 
 static func step_world(sim) -> void:
 	if not sim.laser.is_empty():
@@ -88,3 +99,15 @@ static func step_world(sim) -> void:
 		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable():
 			sim.projectiles.erase(p)
 			sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)
+	if sim.bomb.is_empty():
+		return
+	var b: Dictionary = sim.bomb
+	b.vy -= 0.16
+	b.x += b.vx
+	b.y += b.vy
+	var target = sim.fighters[1 - b.owner]
+	if b.y <= 0.0 or (absf(b.x - target.x) < 40.0 and b.y <= target.body_top()):
+		if absf(b.x - target.x) < 90.0 and target.y < 90.0:
+			sim.power_hit(sim.fighters[b.owner], target, 35, Vector2(4, 13), 0.25)
+		sim.boom = {"x": b.x, "ttl": 20}
+		sim.bomb = {}

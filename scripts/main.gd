@@ -106,6 +106,8 @@ func _power_fx(p, color: Color) -> void:
 			var end := hands + Vector2(p.face * minf(p.t * 25.0, Sim.WIDTH), 0)
 			draw_line(hands, end, glow, 24 + 30 * p.charge)
 			draw_line(hands, end, Color.WHITE, 8)
+		"bomb_charge":
+			draw_circle(Vector2(p.x, Sim.FLOOR - 200), 10 + 50 * p.charge, glow)
 
 func _world_fx() -> void:
 	for q in sim.projectiles:
@@ -114,6 +116,11 @@ func _world_fx() -> void:
 		var a: Vector2 = sim.laser.a
 		var b: Vector2 = sim.laser.b
 		draw_line(Vector2(a.x, Sim.FLOOR - a.y), Vector2(b.x, Sim.FLOOR - b.y), Color.RED, 5)
+	if not sim.bomb.is_empty():
+		draw_circle(Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 60, Color(0.3, 0.6, 1.0, 0.8))
+	if not sim.boom.is_empty() and sim.boom.ttl > 0:
+		sim.boom.ttl -= 1
+		draw_circle(Vector2(sim.boom.x, Sim.FLOOR), 6.0 * (20 - sim.boom.ttl), Color(0.4, 0.7, 1.0, 0.5))
 
 func _limb(color: Color, points: Array) -> void:
 	draw_polyline(PackedVector2Array(points), color, 6.0, true)
