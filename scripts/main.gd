@@ -11,18 +11,32 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
+const Weapons := preload("res://scripts/sim/weapons.gd")
+const Roster := preload("res://scripts/sim/roster.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L, "ki": KEY_SEMICOLON},
 ]
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
+const TINTS := [Color("4cc9ff"), Color("ff5d73")]
+const SHADOW := Color("b06cff")   # the Ninja's gauge, and its clone
 const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "bomb_throw": "SPIRIT BOMB!"}
+# item kind: [callout when it is picked up, its color]
+const PICKUPS := {"senzu": ["+25 HP", Color("7dff7d")], "orb": ["+40 KI", Color("ffd23f")], "kunai": ["KUNAI!", Color("dfe8f5")]}
+const STEEL := Color("c9d3e0")
+const KI_KEYS := ["H", ";"]   # what each side's Ki key (see KEYS) is called on screen
 
 var sim := Sim.new()
 var bot := AI.new()
 var use_ai := false
 var anims: Array = [Anim.new(), Anim.new()]
+var shades := {}         # owner: the Anim of that player's shadow clone
+var puffs: Array = []    # smoke
+var logs: Array = []     # what a Substitution leaves behind
+var streaks: Array = []  # and the path it took
+var found: Array = [0, 0]   # ticks left on the arrow over a Ninja that has just reappeared
 var sparks: Array = []
 var rings: Array = []
 var impacts: Array = []
@@ -69,10 +83,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_restart()
 	elif key.physical_keycode == KEY_P:
 		use_ai = not use_ai
+	elif key.physical_keycode in [KEY_1, KEY_2]:
+		var i := 0 if key.physical_keycode == KEY_1 else 1
+		sim.picks[i] = Roster.next_id(sim.picks[i])
+		_restart()
 
 func _restart() -> void:
 	sim.reset()
 	anims = [Anim.new(), Anim.new()]
+	shades = {}
+	puffs = []
+	logs = []
+	streaks = []
+	found = [0, 0]
+	last_hp = sim.fighters.map(func(f): return f.hp)
 	impacts = []
 	ghosts = []
 	callouts = []
@@ -113,41 +137,74 @@ func _animate() -> void:
 			anims[ev.i].on_land(ev.hard)
 		elif ev.type == "burst":
 			anims[ev.i].on_burst()
+		elif ev.type == "jump" and ev.get("air", false):
+			anims[ev.i].on_air_jump()
 		elif ev.type == "hit":
 			if ev.get("parried", false):
-				anims[ev.i].on_parried()
+				# A parried clone is gone; its owner never swung.
+				if not ev.get("clone", false):
+					anims[ev.i].on_parried()
 				anims[1 - ev.i].on_parry()
 			else:
 				anims[1 - ev.i].on_hit(ev.move)
 	for ev in sim.events:
 		if ev.type == "item_pickup":
-			var senzu: bool = ev.kind == "senzu"
-			_callout("+25 HP" if senzu else "+40 KI", Vector2(ev.x, Sim.FLOOR - 120.0), Color("7dff7d") if senzu else Color("ffd23f"))
+			var words: String = PICKUPS[ev.kind][0]
+			if ev.kind == "orb" and not sim.fighters[ev.i].kit.ki:
+				words = "+40 SHADOW"
+			_callout(words, Vector2(ev.x, Sim.FLOOR - 120.0), PICKUPS[ev.kind][1])
 			for n in 10:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(2.0, 5.0)
-				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - 20.0), "v": v, "life": 18, "cool": not senzu})
+				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - 20.0), "v": v, "life": 18, "cool": ev.kind != "senzu"})
 	for i in 2:
 		anims[i].update(sim.fighters[i], sim)
+	# Each shadow clone has a pose of its own.
+	for i in shades.keys():
+		if sim.clone_of(i) == null:
+			shades.erase(i)
+	for c in sim.clones:
+		if not shades.has(c.owner):
+			shades[c.owner] = Anim.new()
+		shades[c.owner].update(c.body, sim)
 	_leave_ghosts()
 	for ev in sim.events:
 		if ev.type == "hit" and not ev.get("parried", false):
 			_impact(ev)
 
-## Flash where the striking limb meets the foe.
+## Flash where the striking limb, or blade, meets the foe.
 func _impact(ev: Dictionary) -> void:
 	var p = sim.fighters[ev.i]
 	var foe = sim.fighters[1 - ev.i]
-	var limb: String = Moves.MOVES[ev.move].limb
+	var anim = anims[ev.i]
+	if ev.get("clone", false):
+		# The clone struck, not its owner.
+		var c = sim.clone_of(ev.i)
+		p = c.body if c != null and shades.has(ev.i) else null
+		anim = shades.get(ev.i)
 	# A trade has already ended the attacker's move, so its limb is no longer out.
 	var at := Vector2(ev.x, Sim.FLOOR - ev.y)
-	if p.state == "attack":
-		at = anims[ev.i].joint(p, Anim.LIMB[limb])
+	if p != null and p.state == "attack":
+		at = anim.strike_point(p)
 	# Keep the flash on the foe's body, between shins and chin.
 	at.x = clampf(at.x, foe.x - 16.0, foe.x + 16.0)
 	at.y = clampf(at.y, Sim.FLOOR - foe.y - 96.0, Sim.FLOOR - foe.y - 10.0)
 	# Flashes grow with the length of the combo.
 	var size: float = (1.6 if ev.heavy else 1.0) + 0.12 * (mini(ev.combo, 7) - 1)
-	impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": size})
+	var m := {"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": size}
+	if Anim.BLADES.has(ev.move):
+		# A cut leaves a streak, not a burst: the way the blade was travelling,
+		# leaning on through the foe.
+		var cut := Vector2(ev.dir, 0.5).normalized()
+		if p != null and p.state == "attack" and p.move == ev.move:
+			cut = (anim.cut_dir(p) + Vector2(ev.dir * 0.6, 0.0)).normalized()
+		m["cut"] = cut
+		for n in 6:
+			# Sparks fly on along the cut, or back off a guard.
+			var v := cut.rotated(randf_range(-0.3, 0.3)) * randf_range(5.0, 13.0)
+			if ev.blocked:
+				v = Vector2(-ev.dir * randf_range(2.0, 7.0), randf_range(-6.0, 2.0))
+			sparks.append({"at": at, "v": v, "life": 12, "cool": ev.blocked})
+	impacts.append(m)
 	if ev.blocked:
 		return
 	pop[ev.i] = 1.0
@@ -242,6 +299,41 @@ func _effects() -> void:
 				if ev.type == "snow_splat":
 					v.y = -absf(v.y)
 				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - ev.get("y", 0.0)), "v": v, "life": 14, "cool": true})
+		if ev.type == "weapon_hit":
+			# The blade strikes home, or glances off a guard.
+			var at := Vector2(ev.x - ev.dir * 12.0, Sim.FLOOR - ev.y)
+			impacts.append({"at": at, "dir": ev.dir, "life": 9, "blocked": ev.blocked, "size": 1.0})
+			if ev.blocked:
+				for n in 8:
+					var v := Vector2(-ev.dir * randf_range(2.0, 7.0), randf_range(-6.0, 2.0))
+					sparks.append({"at": at, "v": v, "life": 12, "cool": true})
+		if ev.type == "weapon_drop":
+			_callout("DISARMED!", Vector2(ev.x, Sim.FLOOR - ev.y - 70.0), Color.WHITE)
+		if ev.type == "substitute":
+			# Smoke at both ends, a log left where the Ninja was, and a streak
+			# and an arrow to where it went: the eye has to find it again.
+			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 60.0)
+			var to := Vector2(ev.to, Sim.FLOOR - 60.0)
+			_smoke(at)
+			_smoke(to)
+			logs.append({"at": at, "vy": -4.0, "turn": randf() * TAU, "life": 50})
+			streaks.append({"from": at, "to": to, "life": 16, "i": ev.i})
+			found[ev.i] = 50
+			_callout("SUBSTITUTION!", Vector2(clampf(ev.to, 150.0, 750.0), Sim.FLOOR - 190.0), Color.WHITE)
+		if ev.type == "clone_spawn":
+			_smoke(Vector2(ev.x, Sim.FLOOR - 60.0))
+			_callout("SHADOW CLONE!", Vector2(clampf(ev.x, 150.0, 750.0), Sim.FLOOR - 190.0), SHADOW.lightened(0.4))
+		if ev.type == "clone_end":
+			_smoke(Vector2(ev.x, Sim.FLOOR - ev.y - 60.0))
+		if ev.type == "clone_hit":
+			for n in 6:
+				var v := Vector2.from_angle(randf() * TAU) * randf_range(3.0, 7.0)
+				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - ev.y - 60.0), "v": v, "life": 12, "cool": true})
+		if ev.type == "jump" and ev.get("air", false):
+			# A puff where the feet pushed off the air.
+			for n in 5:
+				var v := Vector2((n - 2) * 1.2, 1.5)
+				puffs.append({"at": Vector2(ev.x, Sim.FLOOR - ev.y) + v * 4.0, "v": v, "life": 16, "r": 8.0})
 		if ev.type == "hazard_hit":
 			_callout("BURNED!", Vector2(ev.x, Sim.FLOOR - ev.y - 150.0), Color("ff6a00"))
 		if ev.type == "hit" and ev.get("parried", false):
@@ -257,6 +349,23 @@ func _effects() -> void:
 		q.v *= 0.88
 		q.life -= 1
 	sparks = sparks.filter(func(q): return q.life > 0)
+	for q in puffs:
+		q.at += q.v
+		q.v *= 0.9
+		q.life -= 1
+	puffs = puffs.filter(func(q): return q.life > 0)
+	for g in logs:
+		# The log tumbles to the floor and lies there a moment.
+		g.vy += 0.7
+		g.at.y = minf(Sim.FLOOR - 7.0, g.at.y + g.vy)
+		g.turn = g.turn + 0.25 if g.at.y < Sim.FLOOR - 7.0 else lerp_angle(g.turn, 0.0, 0.3)
+		g.life -= 1
+	logs = logs.filter(func(g): return g.life > 0)
+	for q in streaks:
+		q.life -= 1
+	streaks = streaks.filter(func(q): return q.life > 0)
+	for i in 2:
+		found[i] = maxi(0, found[i] - 1)
 	for r in rings:
 		r.life -= 1
 	rings = rings.filter(func(r): return r.life > 0)
@@ -303,11 +412,30 @@ func _draw() -> void:
 	if dim > 0.01:
 		draw_rect(Rect2(-20, -20, 940, 560), Color(0, 0, 0.05, dim))
 	for i in 2:
-		_trail(i)
+		_trail(anims[i].trail, TINTS[i])
+	for c in sim.clones:
+		if shades.has(c.owner):
+			_trail(shades[c.owner].trail, SHADOW)
 	for g in ghosts:
 		_draw_ghost(g)
+	for g in logs:
+		var d := Vector2.from_angle(g.turn) * 17.0
+		var fade: float = minf(1.0, g.life / 12.0)
+		draw_line(g.at - d, g.at + d, Color(Color("6b4423"), fade), 13.0)
+		draw_circle(g.at + d, 6.0, Color(Color("c79a63"), fade))
+	for q in streaks:
+		# Thin where the Ninja left, wide where it landed.
+		var k: float = q.life / 16.0
+		var c := Color(TINTS[q.i], 0.6 * k)
+		var up := Vector2(0, 30.0 * k)
+		draw_primitive(PackedVector2Array([q.from, q.to - up, q.to + up]), PackedColorArray([Color(c, 0.0), c, c]), PackedVector2Array())
+	for c in sim.clones:
+		_shade(c)
 	for i in 2:
 		_fighter(i)
+	for q in puffs:
+		var k: float = q.life / 26.0
+		draw_circle(q.at, q.r * (1.7 - k), Color(0.8, 0.78, 0.9, 0.5 * k))
 	for m in impacts:
 		_draw_impact(m)
 	_world_fx()
@@ -317,6 +445,7 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
+	_prompts()
 	for c in callouts:
 		var rise: float = (40 - c.life) * 0.6
 		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
@@ -397,6 +526,45 @@ func _snowball(at: Vector2, v := Vector2.ZERO) -> void:
 	draw_circle(at, 9.0, Color("9fc6e6"))
 	draw_circle(at + Vector2(-1.5, -1.5), 7.0, Color.WHITE)
 
+## A kunai with its point along d: ring, wrapped grip, leaf blade.
+func _kunai(at: Vector2, d: Vector2, s := 1.0) -> void:
+	var n := d.orthogonal() * s
+	d *= s
+	draw_line(at - d * 12.0, at, Color("3a3340"), 4.0 * s)
+	draw_arc(at - d * 15.0, 3.5 * s, 0.0, TAU, 12, STEEL, 1.5 * s)
+	draw_colored_polygon(PackedVector2Array([at + n * 4.5, at + d * 16.0, at - n * 4.5, at - d * 2.0]), STEEL)
+	draw_line(at - d, at + d * 15.0, Color.WHITE, 1.0)
+
+## A katana from the hand that holds it to its point: wrapped grip, guard, blade.
+func _katana(hand: Vector2, point: Vector2, alpha := 1.0) -> void:
+	var d := (point - hand).normalized()
+	var n := d.orthogonal()
+	draw_line(hand - d * 12.0, hand + d * 5.0, Color(Color("3a3340"), alpha), 5.0)
+	draw_line(hand + d * 5.0 - n * 5.0, hand + d * 5.0 + n * 5.0, Color(Color("d9b24a"), alpha), 3.0)
+	draw_line(hand + d * 6.0, point, Color(Color("0a0814"), alpha), 6.0)
+	draw_line(hand + d * 6.0, point, Color(STEEL, alpha), 3.5)
+	draw_line(hand + d * 8.0, point - d * 3.0, Color(1, 1, 1, alpha), 1.0)
+
+## The Ninja's mask and headband, its tails streaming behind.
+func _headband(head: Vector2, lean: Callable, alpha: float) -> void:
+	var cloth := Color(Color("1b1430"), alpha)
+	var mask := PackedVector2Array()
+	for n in 7:
+		var v := Vector2.from_angle(0.1 + n * 0.3) * 11.0
+		mask.append(head + lean.call(v.x, v.y))
+	draw_polyline(mask, cloth, 8.0)
+	var knot: Vector2 = head + lean.call(-13, -8)
+	draw_line(knot, head + lean.call(13, -9), cloth, 5.0)
+	for n in 2:
+		var sway: float = sin(sim.tick * 0.2 + n * 1.3) * 4.0
+		draw_line(knot, knot + lean.call(-17 - n * 3, -3 + n * 8 + sway), cloth, 3.0)
+
+## Smoke where a Ninja or its clone appears or vanishes.
+func _smoke(at: Vector2) -> void:
+	for n in 10:
+		var v := Vector2.from_angle(randf() * TAU) * randf_range(0.5, 3.0) + Vector2(0, -0.8)
+		puffs.append({"at": at + v * 5.0, "v": v, "life": 26, "r": randf_range(10.0, 20.0)})
+
 func _glow(at: Vector2, r: float, color: Color) -> void:
 	r *= 1.0 + 0.12 * sin(sim.tick * 0.7)
 	for n in 4:
@@ -408,13 +576,18 @@ func _bend(a: Vector2, b: Vector2, side: float) -> PackedVector2Array:
 	var mid := a + d * 0.5 + d.orthogonal().normalized() * side * maxf(0.0, 26.0 - d.length() * 0.3)
 	return PackedVector2Array([a, mid, b])
 
-func _trail(i: int) -> void:
-	var pts: Array = anims[i].trail
-	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
+func _trail(pts: Array, color: Color) -> void:
 	for n in range(1, pts.size()):
 		if pts[n].id != pts[n - 1].id:
 			continue
 		var k: float = float(n) / pts.size() * pts[n].life / Anim.TRAIL_LIFE
+		if pts[n].has("inner"):
+			# A blade sweeps a crescent: bright where its point passed, fading toward the hilt.
+			var edge := Color(color.lerp(Color.WHITE, 0.5), 0.8 * k)
+			var none := Color(color, 0.0)
+			draw_primitive(PackedVector2Array([pts[n - 1].inner, pts[n - 1].at, pts[n].at, pts[n].inner]), PackedColorArray([none, edge, edge, none]), PackedVector2Array())
+			draw_line(pts[n - 1].at, pts[n].at, Color(1, 1, 1, 0.9 * k), 3.0 * k + 1.0)
+			continue
 		draw_line(pts[n - 1].at, pts[n].at, Color(color, 0.45 * k), 20.0 * k + 2.0)
 		draw_line(pts[n - 1].at, pts[n].at, Color(1, 1, 1, 0.7 * k), 7.0 * k + 1.0)
 
@@ -424,6 +597,17 @@ func _draw_impact(m: Dictionary) -> void:
 		var facing := PI if m.dir > 0 else 0.0
 		draw_arc(m.at, 30.0 - 12.0 * k, facing - 1.0, facing + 1.0, 16, Color(0.7, 0.9, 1.0, k), 5.0 * k + 1.0)
 		return
+	if m.has("cut"):
+		# A blade's hit: a streak along the cut that carries on through and thins out.
+		var d: Vector2 = m.cut * 52.0 * m.size
+		var n: Vector2 = m.cut.orthogonal()
+		var mid: Vector2 = m.at + d * (1.0 - k) * 0.5
+		mid.y = minf(mid.y, Sim.FLOOR - absf(d.y))   # it stops at the floor
+		for pass_no in 2:
+			var w: float = (12.0 if pass_no == 0 else 5.0) * k * m.size
+			var c := Color(1.0, 0.85, 0.4, 0.7 * k) if pass_no == 0 else Color(1, 1, 1, k)
+			draw_primitive(PackedVector2Array([mid - d, mid + n * w, mid + d, mid - n * w]), PackedColorArray([c, c, c, c]), PackedVector2Array())
+		return
 	for n in 8:
 		var spoke: Vector2 = Vector2.from_angle(n * TAU / 8.0 + 0.2) * m.size
 		var length := 34.0 if n % 2 == 0 else 20.0
@@ -432,30 +616,80 @@ func _draw_impact(m: Dictionary) -> void:
 
 func _fighter(i: int) -> void:
 	var p = sim.fighters[i]
-	var anim = anims[i]
-	var body := _skeleton(i)
+	# A Ninja lands out of a Substitution still half smoke.
+	var landing: bool = p.state == "power" and p.move == "substitute"
+	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(Ninja.SUB_TICKS), 0.0, 1.0) if landing else 1.0)
+
+## Over a Ninja's head: the key that gets it out of a combo while that is on
+## offer, how long until it is when it is not, and an arrow once it has moved.
+func _prompts() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		if p.kit.ki or p.hp <= 0:
+			continue
+		var at := Vector2(clampf(p.x, 60.0, 840.0), Sim.FLOOR - p.y - 142.0)
+		if found[i] > 0:
+			var k: float = minf(1.0, found[i] / 15.0)
+			var point := at + Vector2(0, 16.0 + 3.0 * sin(found[i] * 0.4))
+			draw_colored_polygon(PackedVector2Array([point + Vector2(-10, -15), point + Vector2(10, -15), point]), Color(TINTS[i], k))
+		elif i == 1 and use_ai:
+			continue
+		elif p.can_burst():
+			_keycap(at, KI_KEYS[i], "SUBSTITUTE!", 1.0, 1.0 + 0.12 * sin(sim.tick * 0.6))
+		elif p.state in ["hitstun", "launched"] and p.sub_cd > 0:
+			_keycap(at, KI_KEYS[i], "%d s" % ceili(p.sub_cd / 60.0), 0.4, 0.8)
+
+## A key to press, with what it does written over it.
+func _keycap(at: Vector2, key: String, label: String, lit: float, grow: float) -> void:
+	var box := Rect2(at - Vector2(12, 12) * grow, Vector2(24, 24) * grow)
+	draw_rect(box.grow(2.5), Color(Color("0a0814"), lit))
+	draw_rect(box, Color(1, 1, 1, lit))
+	_text(key, at.x - 20.0, at.y + 7.0 * grow, int(19 * grow), Color(Color("0a0814"), lit), 40)
+	_text(label, at.x - 100.0, at.y - 20.0, 14, Color(1, 1, 1, lit), 200)
+
+## A shadow clone: its owner's figure in violet, flickering as its time runs out,
+## under a bar of the health it has left.
+func _shade(c: Dictionary) -> void:
+	if shades.has(c.owner) and (c.life > 60 or (c.life / 4) % 2 == 0):
+		_body(c.body, shades[c.owner], SHADOW.darkened(0.5), 0.8)
+		# Its health, over its head.
+		var bar := Rect2(c.body.x - 20.0, Sim.FLOOR - c.body.y - 136.0, 40.0, 4.0)
+		draw_rect(bar.grow(1.5), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * c.body.hp / c.body.max_hp, bar.size.y)), SHADOW.lightened(0.4))
+
+func _body(p, anim, color: Color, alpha: float) -> void:
+	var body := _skeleton(p, anim)
 	var limbs: Array = body.limbs
 	var neck: Vector2 = body.neck
-	var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
-	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3))
+	var ink := Color(Color("0a0814"), alpha)
+	color.a = alpha
+	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3 * alpha))
 	var lean := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
+	# The katana rides on the back while the hands are busy with a power.
+	var sheathed: bool = p.kit.sword and p.state == "power"
+	if sheathed:
+		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
 	# Dark outline first, then the colour.
 	for pass_no in 2:
 		for n in limbs.size():
-			var c := Color("0a0814") if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
+			var c := ink if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
-		draw_circle(head, 18 if pass_no == 0 else 15, Color("0a0814") if pass_no == 0 else color)
-	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color.WHITE, 4)
-	if anim.striking(p):
+		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
+	if p.kit.sword:
+		_headband(body.head, lean, alpha)
+	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color(1, 1, 1, alpha), 4)
+	if p.kit.sword and not sheathed:
+		var point: Vector2 = anim.tip(p) + body.rattle
+		point.y = minf(point.y, Sim.FLOOR)
+		_katana(limbs[3][2], point, alpha)
+	if anim.striking(p) and not Anim.BLADES.has(p.move):
 		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
 
 ## Screen positions of a fighter's limbs and head for its current pose.
-func _skeleton(i: int) -> Dictionary:
-	var p = sim.fighters[i]
-	var anim = anims[i]
+func _skeleton(p, anim) -> Dictionary:
 	# The struck fighter rattles during hit-stop.
 	var rattle := Vector2.ZERO
 	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
@@ -469,7 +703,7 @@ func _skeleton(i: int) -> Dictionary:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	var up := Vector2(4, -16).rotated(anim.rot)
-	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y)}
+	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y), "rattle": rattle}
 
 ## Fading silhouettes behind dashes, air chases and finishers.
 func _leave_ghosts() -> void:
@@ -477,21 +711,25 @@ func _leave_ghosts() -> void:
 		var p = sim.fighters[i]
 		var finisher: bool = anims[i].striking(p) and Moves.MOVES[p.move].name != ""
 		if (p.state == "dash" or p.chasing or finisher) and sim.tick % 3 == 0:
-			var body := _skeleton(i)
+			var body := _skeleton(p, anims[i])
 			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
 
 func _draw_ghost(g: Dictionary) -> void:
-	var color := Color([Color("4cc9ff"), Color("ff5d73")][g.i], g.life / 30.0)
+	var color := Color(TINTS[g.i], g.life / 30.0)
 	for limb in g.limbs:
 		draw_polyline(limb, color, 8.0)
 	draw_circle(g.head, 15, color)
 
-## A pickup: a green bean or a golden orb, bobbing, blinking when about to vanish.
+## A pickup: a green bean, a golden orb or a kunai, bobbing, blinking when about to vanish.
 func _item(it: Dictionary) -> void:
 	if it.ttl < 120 and (it.ttl / 6) % 2 == 0:
 		return
 	var at := Vector2(it.x, Sim.FLOOR - it.y - 14.0 - 3.0 * sin(sim.tick * 0.12))
-	if it.kind == "senzu":
+	if it.kind == "kunai":
+		# Point down, as if stuck in the ground.
+		_glow(at, 14.0, Color("9db4ff"))
+		_kunai(at + Vector2(-3.0, -6.0), Vector2(0.3, 0.954), 1.3)
+	elif it.kind == "senzu":
 		_glow(at, 16.0, Color("7dff7d"))
 		draw_circle(at, 7.0, Color("4fbf3a"))
 		draw_arc(at, 7.0, 0.0, TAU, 16, Color("d6ffb0"), 2.0)
@@ -557,6 +795,16 @@ func _world_fx() -> void:
 			_snowball(anims[i].joint(p, 4))
 	for b in sim.snowballs:
 		_snowball(Vector2(b.x, Sim.FLOOR - b.y), Vector2(b.vx, -b.vy))
+	for i in 2:
+		var p = sim.fighters[i]
+		# The weapon in hand, point up until it is thrown.
+		if p.weapon != "" or (p.state == "power" and p.move == "kunai_throw" and p.t < Weapons.RELEASE):
+			_kunai(anims[i].joint(p, 4), Vector2(p.face * 0.5, -0.866))
+	for b in sim.thrown:
+		var at := Vector2(b.x, Sim.FLOOR - b.y)
+		var d := Vector2(signf(b.vx), 0.0)
+		draw_line(at - d * 46.0, at - d * 16.0, Color(1, 1, 1, 0.35), 2.0)
+		_kunai(at, d, 1.2)
 	if not sim.laser.is_empty():
 		var a := Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y)
 		var b := Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y)
@@ -700,13 +948,40 @@ func _hud() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
 		var x := 510.0 if i == 1 else 20.0
-		var color: Color = [Color("4cc9ff"), Color("ff5d73")][i]
+		var color: Color = TINTS[i]
 		draw_rect(Rect2(x - 3, 17, 376, 40), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(x, 20, 3.7 * p.max_hp, 20), Color(color, 0.16))
 		draw_rect(Rect2(x, 20, 3.7 * p.hp, 20), color)
-		draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("ffd23f"))
+		_text("%s  %s" % [p.title, p.kit.name], x, 13, 12, Color(1, 1, 1, 0.85), 370)
+		var clone = sim.clone_of(i)
+		var can_cast: bool = not p.kit.ki and p.shadow >= Ninja.FULL and clone == null
+		if p.kit.ki:
+			draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("ffd23f"))
+		else:
+			# The shadow gauge: it flashes once it can buy a clone, and drains
+			# with the clone's time while one is out. Under it, the pouch.
+			var fill: float = p.shadow if clone == null else Ninja.FULL * clone.life / Ninja.LIFE
+			var lit: float = 0.35 + 0.35 * sin(sim.tick * 0.3) if can_cast else 0.0
+			draw_rect(Rect2(x, 44, 3.7 * fill, 9), SHADOW.lightened(lit))
+			for n in p.pouch:
+				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
+		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]
+		# The key by name, unless the CPU is the one holding it.
+		var key: String = "KI" if i == 1 and use_ai else KI_KEYS[i]
 		if p.can_burst():
-			_text("PRESS KI TO BREAK FREE", x, 74, 15, Color.WHITE, 370)
-		if p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]:
+			_text("PRESS KI TO BREAK FREE" if p.kit.ki else "PRESS %s NOW TO SUBSTITUTE" % key, x, 74, 15, Color.WHITE, 370)
+		elif p.weapon != "":
+			_text("KUNAI:  PUNCH TO THROW", x, 74, 13, STEEL, 370)
+		elif can_cast:
+			_text("SHADOW CLONE:  AWAY + KI", x, 74, 13, SHADOW.lightened(0.4), 370)
+		elif not p.kit.ki and not comboing:
+			# Substitution: when it can be used, or a bar filling until it can.
+			var lit: float = 0.9 if p.sub_cd == 0 else 0.5
+			var wait: String = "READY:  %s WHILE BEING HIT" % key if p.sub_cd == 0 else "%d s" % ceili(p.sub_cd / 60.0)
+			_text("SUBSTITUTION  " + wait, x + 85, 74, 12, Color(1, 1, 1, lit), 285)
+			draw_rect(Rect2(x + 167, 79, 120, 3), Color(1, 1, 1, 0.16))
+			draw_rect(Rect2(x + 167, 79, 120.0 * (1.0 - p.sub_cd / float(Ninja.SUB_COOLDOWN)), 3), Color(1, 1, 1, lit))
+		if comboing:
 			# The counter swells on each hit and earns a title as it grows.
 			var title: String = "UNSTOPPABLE!" if p.combo >= 6 else ("BRUTAL!" if p.combo >= 4 else "")
 			_text("%d HIT COMBO" % p.combo, x, 100, 28 + int(14 * pop[i]) + mini(p.combo, 7), Color("ffd23f"), 370)
@@ -715,7 +990,7 @@ func _hud() -> void:
 	_text(sim.stage.name, 0, 90, 16, Color.WHITE, 900)
 	if sim.stage.tip != "":
 		_text(sim.stage.tip, 0, 108, 13, Color(1, 1, 1, 0.8), 900)
-	_text("A D W S, F G H     P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
+	_text("A D W S, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
 
