@@ -205,7 +205,7 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		var m := buffer
 		buffer = ""
 		buffer_ttl = 0
-		start_move(m)
+		start_move("jab" if m == "punch" else "kick")
 		return
 	if p_punch:
 		start_move("jab")
