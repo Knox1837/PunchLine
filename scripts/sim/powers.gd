@@ -7,7 +7,9 @@ const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
 static func press(f, inp: Dictionary, sim) -> void:
 	var grounded: bool = f.y <= 0.0 and f.state == "normal"
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
-	if grounded and f.ki >= COST.blast:
+	if grounded and inp.get("block", false):
+		_begin(f, "powerup")
+	elif grounded and f.ki >= COST.blast:
 		f.ki -= COST.blast
 		_begin(f, "blast")
 
@@ -29,6 +31,10 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		f.y = maxf(0.0, f.y + f.vy)
 	var holding: bool = inp.get("ki", false)
 	match f.move:
+		"powerup":
+			f.ki = minf(100.0, f.ki + 0.6)
+			if not (holding and inp.get("block", false)):
+				_end(f)
 		"blast":
 			if f.t == 8:
 				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})

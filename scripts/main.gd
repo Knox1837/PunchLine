@@ -94,7 +94,12 @@ func _stickman(p, color: Color) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func _power_fx(p, color: Color) -> void:
-	pass
+	var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
+	var hands := at + Vector2(p.face * 30, 0)
+	var glow := Color(color.lightened(0.4), 0.7)
+	match p.move:
+		"powerup":
+			draw_arc(at, 60 + 5 * sin(sim.tick * 0.4), 0, TAU, 32, Color("f0a000"), 4)
 
 func _world_fx() -> void:
 	for q in sim.projectiles:
