@@ -84,3 +84,5 @@ Tests (use the path to your Godot program):
 
 DevOps: .github/workflows/godot-ci.yml tests each pull request, and a tag such as
 v0.1.0 publishes a release containing the project source.
+
+The Kamehameha voice lines in `assets/audio` are an original recording made for this game.
