@@ -85,4 +85,9 @@ Tests (use the path to your Godot program):
 DevOps: .github/workflows/godot-ci.yml tests each pull request, and a tag such as
 v0.1.0 publishes a release containing the project source.
 
+Sound effects in `assets/audio/sfx` are edited from these CC0 packs:
+[37 hits/punches](https://opengameart.org/content/37-hitspunches) by Independent.nu,
+[Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack), and
+[Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) by Kenney.
+
 The Kamehameha voice lines in `assets/audio` are an original recording made for this game.
