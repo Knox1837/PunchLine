@@ -8,6 +8,9 @@ const Anim := preload("res://scripts/anim.gd")
 const FX := preload("res://scripts/fx.gd")
 const Voice := preload("res://scripts/voice.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const Stage := preload("res://scripts/sim/stage.gd")
+const Hazards := preload("res://scripts/sim/hazards.gd")
+const Snow := preload("res://scripts/sim/snow.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -60,15 +63,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key.pressed or key.echo:
 		return
 	if key.physical_keycode == KEY_R:
-		sim.reset()
-		anims = [Anim.new(), Anim.new()]
-		impacts = []
-		ghosts = []
-		callouts = []
-		slowmo = 0
-		zoom = 1.0
+		_restart()
+	elif key.physical_keycode == KEY_N:
+		sim.stage_id = Stage.next_id(sim.stage_id)
+		_restart()
 	elif key.physical_keycode == KEY_P:
 		use_ai = not use_ai
+
+func _restart() -> void:
+	sim.reset()
+	anims = [Anim.new(), Anim.new()]
+	impacts = []
+	ghosts = []
+	callouts = []
+	slowmo = 0
+	zoom = 1.0
 
 func _physics_process(_delta: float) -> void:
 	# The knockout plays out at a third of the speed.
@@ -110,6 +119,13 @@ func _animate() -> void:
 				anims[1 - ev.i].on_parry()
 			else:
 				anims[1 - ev.i].on_hit(ev.move)
+	for ev in sim.events:
+		if ev.type == "item_pickup":
+			var senzu: bool = ev.kind == "senzu"
+			_callout("+25 HP" if senzu else "+40 KI", Vector2(ev.x, Sim.FLOOR - 120.0), Color("7dff7d") if senzu else Color("ffd23f"))
+			for n in 10:
+				var v := Vector2.from_angle(randf() * TAU) * randf_range(2.0, 5.0)
+				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - 20.0), "v": v, "life": 18, "cool": not senzu})
 	for i in 2:
 		anims[i].update(sim.fighters[i], sim)
 	_leave_ghosts()
@@ -192,6 +208,11 @@ func _effects() -> void:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(3.0, 11.0)
 				sparks.append({"at": Vector2(p.x, Sim.FLOOR - p.y - 75), "v": v, "life": 18})
 		last_hp[i] = p.hp
+		# Ice sprays from the feet of anyone sliding rather than walking.
+		if p.grip < 1.0 and p.y <= 0.0 and absf(p.vx) > 2.0 and (p.skid or p.state != "normal") and sim.tick % 2 == 0:
+			var way := signf(p.vx)
+			var v := Vector2(way * randf_range(1.0, 4.0), randf_range(-3.0, -0.5))
+			sparks.append({"at": Vector2(p.x + way * 14.0, Sim.FLOOR - 2.0), "v": v, "life": 10, "cool": true})
 	for ev in sim.events:
 		if ev.type == "tech":
 			var mid := Vector2((sim.fighters[0].x + sim.fighters[1].x) * 0.5, Sim.FLOOR - 80.0)
@@ -207,6 +228,22 @@ func _effects() -> void:
 				var v := Vector2.from_angle(n * TAU / 24.0) * randf_range(9.0, 14.0)
 				sparks.append({"at": at, "v": v, "life": 14, "cool": true})
 			shake = maxf(shake, 10.0)
+		if ev.type == "hazard_warn":
+			_callout("LAVA!", Vector2(ev.x, Sim.FLOOR - 50.0), Color("ff6a00"))
+		if ev.type == "hazard_erupt":
+			shake = maxf(shake, 8.0)
+			for n in 28:
+				var v := Vector2(randf_range(-5.0, 5.0), randf_range(-18.0, -6.0))
+				sparks.append({"at": Vector2(ev.x + randf_range(-40.0, 40.0), Sim.FLOOR), "v": v, "life": 18})
+		if ev.type in ["snow_hit", "snow_splat"]:
+			# The ball bursts into powder.
+			for n in 12:
+				var v := Vector2.from_angle(randf() * TAU) * randf_range(2.0, 6.0)
+				if ev.type == "snow_splat":
+					v.y = -absf(v.y)
+				sparks.append({"at": Vector2(ev.x, Sim.FLOOR - ev.get("y", 0.0)), "v": v, "life": 14, "cool": true})
+		if ev.type == "hazard_hit":
+			_callout("BURNED!", Vector2(ev.x, Sim.FLOOR - ev.y - 150.0), Color("ff6a00"))
 		if ev.type == "hit" and ev.get("parried", false):
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
 			_callout("PARRY!", at + Vector2(0, -60), Color(0.7, 1.0, 1.0))
@@ -249,14 +286,19 @@ func _draw() -> void:
 	# Zoom about the point of a finisher.
 	view_offset = zoom_at * (1.0 - zoom) + jitter
 	draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
-	# Night sky in bands, moon, hills, ground.
+	# Sky in bands, whatever hangs in it, hills, ground, all in the stage's colors.
+	var st: Dictionary = sim.stage
 	for n in 14:
-		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), Color("0b0d26").lerp(Color("7a3b69"), n / 13.0))
-	draw_circle(Vector2(720, 110), 46, Color("ffe9b0"))
+		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), st.sky_top.lerp(st.sky_bottom, n / 13.0))
+	_sky(st)
 	for n in 6:
-		draw_circle(Vector2(n * 190 - 30, 520), 170, Color("1c1638"))
-	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), Color("141024"))
-	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), Color("ff9e64"), 3)
+		draw_circle(Vector2(n * 190 - 30, 520), 170, st.hills)
+		if st.scene == "snow":
+			draw_arc(Vector2(n * 190 - 30, 520), 165, -PI / 2 - 0.42, -PI / 2 + 0.42, 16, Color(1, 1, 1, 0.85), 10.0)
+	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), st.ground)
+	_ground(st)
+	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), st.line, 3)
+	_geyser_warning()
 	# The stage darkens while a big power is in play.
 	if dim > 0.01:
 		draw_rect(Rect2(-20, -20, 940, 560), Color(0, 0, 0.05, dim))
@@ -285,6 +327,75 @@ func _draw() -> void:
 		_hud()
 	if flash > 0.01:
 		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
+
+## What hangs in the sky: a plain disc, or the stage's own scene.
+func _sky(st: Dictionary) -> void:
+	var at := Vector2(720, 110)
+	match st.scene:
+		"space":
+			# Stars at fixed, evenly scattered spots, each twinkling at its own pace.
+			for n in 80:
+				var star := Vector2(fposmod(n * 0.7548777, 1.0) * 940.0 - 20.0, fposmod(n * 0.5698403, 1.0) * 330.0 - 20.0)
+				var twinkle: float = 0.6 + 0.4 * sin(sim.tick * 0.05 + n * 1.7)
+				draw_circle(star, 0.8 + (n % 3) * 0.5, Color(1, 1, 1, twinkle))
+			_earth(at, 46.0, st.orb)
+		"snow":
+			# A pale sun behind haze.
+			for n in 3:
+				draw_circle(at, 88.0 - n * 14.0, Color(st.orb, 0.08))
+			draw_circle(at, 46, st.orb)
+		_:
+			draw_circle(at, 46, st.orb)
+
+## The Earth seen from the Moon: sea, land, cloud and a night side.
+func _earth(at: Vector2, r: float, sea: Color) -> void:
+	draw_circle(at, r + 5.0, Color(0.5, 0.75, 1.0, 0.2))
+	draw_circle(at, r, sea)
+	for land in [[-14, -16, 15], [-22, 6, 10], [8, -4, 12], [16, 16, 11], [-4, 24, 8], [20, -22, 7]]:
+		draw_circle(at + Vector2(land[0], land[1]), land[2], Color("3f9b4b"))
+	for cloud in [[30.0, -0.9, -0.2], [22.0, 0.3, 1.1], [36.0, 2.2, 2.9], [14.0, 3.6, 4.6]]:
+		draw_arc(at, cloud[0], cloud[1], cloud[2], 12, Color(1, 1, 1, 0.8), 5.0)
+	# The night side: from the right-hand edge in to a curved terminator.
+	var night := PackedVector2Array()
+	for n in 17:
+		night.append(at + Vector2.from_angle(-PI / 2 + PI * n / 16.0) * r)
+	for n in range(15, 0, -1):
+		var a: float = -PI / 2 + PI * n / 16.0
+		night.append(at + Vector2(cos(a) * r * 0.3, sin(a) * r))
+	draw_colored_polygon(night, Color(0, 0, 0.06, 0.62))
+
+## Scenery on the floor, under the fighters.
+func _ground(st: Dictionary) -> void:
+	match st.scene:
+		"space":
+			for crater in [[120, 470, 46, 9], [330, 446, 26, 5], [520, 490, 60, 11], [700, 452, 34, 7], [845, 484, 40, 8]]:
+				var at := Vector2(crater[0], crater[1])
+				_ellipse(at + Vector2(0, 3), crater[2] + 3.0, crater[3] + 2.0, st.ground.lightened(0.22))
+				_ellipse(at, crater[2], crater[3], st.ground.darkened(0.35))
+		"snow":
+			# Glints on the ice, then snow drifting down across the whole view.
+			draw_rect(Rect2(-20, Sim.FLOOR, 940, 12), Color(1, 1, 1, 0.2))
+			for n in 9:
+				var x: float = n * 104.0 + (n * 37) % 50
+				var y: float = Sim.FLOOR + 24.0 + (n * 29) % 62
+				draw_line(Vector2(x, y), Vector2(x + 46.0 + (n % 3) * 22.0, y), Color(1, 1, 1, 0.22), 2.0)
+			for n in 70:
+				var sway: float = sin(sim.tick * 0.02 + n) * 14.0
+				var x: float = fposmod(n * 0.7548777 * 940.0 + sway - sim.tick * 0.3, 940.0) - 20.0
+				var y: float = fposmod(n * 0.5698403 * 560.0 + sim.tick * (0.7 + (n % 5) * 0.25), 560.0) - 20.0
+				draw_circle(Vector2(x, y), 1.2 + (n % 3) * 0.6, Color(1, 1, 1, 0.75))
+
+func _ellipse(at: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for n in 24:
+		pts.append(at + Vector2(cos(n * TAU / 24.0) * rx, sin(n * TAU / 24.0) * ry))
+	draw_colored_polygon(pts, color)
+
+func _snowball(at: Vector2, v := Vector2.ZERO) -> void:
+	for n in 3:
+		draw_circle(at - v * (n + 1) * 0.8, 6.0 - n * 1.5, Color(1, 1, 1, 0.3 - n * 0.08))
+	draw_circle(at, 9.0, Color("9fc6e6"))
+	draw_circle(at + Vector2(-1.5, -1.5), 7.0, Color.WHITE)
 
 func _glow(at: Vector2, r: float, color: Color) -> void:
 	r *= 1.0 + 0.12 * sin(sim.tick * 0.7)
@@ -375,10 +486,59 @@ func _draw_ghost(g: Dictionary) -> void:
 		draw_polyline(limb, color, 8.0)
 	draw_circle(g.head, 15, color)
 
+## A pickup: a green bean or a golden orb, bobbing, blinking when about to vanish.
+func _item(it: Dictionary) -> void:
+	if it.ttl < 120 and (it.ttl / 6) % 2 == 0:
+		return
+	var at := Vector2(it.x, Sim.FLOOR - it.y - 14.0 - 3.0 * sin(sim.tick * 0.12))
+	if it.kind == "senzu":
+		_glow(at, 16.0, Color("7dff7d"))
+		draw_circle(at, 7.0, Color("4fbf3a"))
+		draw_arc(at, 7.0, 0.0, TAU, 16, Color("d6ffb0"), 2.0)
+	else:
+		_glow(at, 20.0, Color("ffd23f"))
+		draw_circle(at, 9.0, Color("ffe680"))
+		draw_arc(at, 9.0, 0.0, TAU, 16, Color.WHITE, 2.0)
+
+## The geyser's telegraph: the floor glows and pulses faster as the eruption nears.
+func _geyser_warning() -> void:
+	var hz: Dictionary = sim.hazard
+	if hz.is_empty() or Hazards.erupting(hz):
+		return
+	var k: float = float(hz.t) / Hazards.WARN
+	var pulse: float = 0.5 + 0.5 * sin(hz.t * (0.15 + 0.5 * k))
+	var left := Vector2(hz.x - Hazards.REACH, Sim.FLOOR)
+	var wide: float = Hazards.REACH * 2.0
+	# A faint column shows exactly where the lava will rise.
+	draw_rect(Rect2(left.x, -20.0, wide, Sim.FLOOR + 20.0), Color(1.0, 0.4, 0.05, 0.06 + 0.14 * k * pulse))
+	draw_rect(Rect2(left, Vector2(wide, 14.0)), Color(1.0, 0.35, 0.05, 0.45 + 0.5 * pulse))
+	draw_line(left, left + Vector2(wide, 0.0), Color(1.0, 0.85, 0.35, 0.6 + 0.4 * pulse), 5.0)
+	_text("!", hz.x - 50.0, Sim.FLOOR - 200.0, 44, Color(1.0, 0.8, 0.2, 0.5 + 0.5 * pulse), 100)
+	# Embers rise from the crack.
+	for n in 6:
+		var rise: float = fmod(hz.t * 2.0 + n * 23.0, 90.0)
+		var x: float = hz.x + (n - 2.5) * Hazards.REACH * 0.36
+		draw_circle(Vector2(x, Sim.FLOOR - rise), 2.5, Color(1.0, 0.6, 0.1, k * (1.0 - rise / 90.0)))
+
+## The eruption: a column of lava that shoots up, then thins out and fades.
+func _geyser() -> void:
+	var hz: Dictionary = sim.hazard
+	if not Hazards.erupting(hz):
+		return
+	var k: float = float(hz.t - Hazards.WARN) / Hazards.ACTIVE
+	var height: float = 460.0 * minf(1.0, k * 5.0)
+	var fade: float = minf(1.0, (1.0 - k) * 3.0)
+	for layer in [[1.0, Color("c1280a")], [0.7, Color("ff6a00")], [0.4, Color("ffd23f")], [0.15, Color.WHITE]]:
+		var w: float = Hazards.REACH * 2.0 * layer[0] * (1.0 + 0.06 * sin(sim.tick * 0.9 + layer[0] * 7.0))
+		draw_rect(Rect2(hz.x - w * 0.5, Sim.FLOOR - height, w, height), Color(layer[1], fade * 0.85))
+
 func _callout(text: String, at: Vector2, color := Color("ffd23f")) -> void:
 	callouts.append({"text": text, "at": at, "life": 40, "color": color})
 
 func _world_fx() -> void:
+	for it in sim.items:
+		_item(it)
+	_geyser()
 	for p in sim.fighters:
 		var hands := _hands(p)
 		if p.move == "kame_charge":
@@ -390,6 +550,13 @@ func _world_fx() -> void:
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
+	for i in 2:
+		var p = sim.fighters[i]
+		# The ball being packed, in the throwing hand.
+		if p.move == "snowball" and p.t >= 7 and p.t < Snow.SCOOP:
+			_snowball(anims[i].joint(p, 4))
+	for b in sim.snowballs:
+		_snowball(Vector2(b.x, Sim.FLOOR - b.y), Vector2(b.vx, -b.vy))
 	if not sim.laser.is_empty():
 		var a := Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y)
 		var b := Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y)
@@ -545,7 +712,10 @@ func _hud() -> void:
 			_text("%d HIT COMBO" % p.combo, x, 100, 28 + int(14 * pop[i]) + mini(p.combo, 7), Color("ffd23f"), 370)
 			if title != "":
 				_text(title, x, 126, 20, Color("ff9e64"), 370)
-	_text("A D W S, F G H          P: CPU   R: restart          Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
+	_text(sim.stage.name, 0, 90, 16, Color.WHITE, 900)
+	if sim.stage.tip != "":
+		_text(sim.stage.tip, 0, 108, 13, Color(1, 1, 1, 0.8), 900)
+	_text("A D W S, F G H     P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
 

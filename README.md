@@ -17,7 +17,7 @@ Or from a terminal (use the path to your Godot program):
 | Move / jump / block | `A` `D` / `W` / `S` | arrows: left, right / up / down |
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
 
-`P` hands Red to the CPU, `R` restarts.
+`P` hands Red to the CPU, `R` restarts, `N` switches to the next stage.
 
 ## Fighting
 
@@ -31,6 +31,7 @@ Or from a terminal (use the path to your Godot program):
 | Rush punch / Slide | punch / kick during a forward dash |
 | Throw | punch + kick together, up close |
 | Block / parry | hold block / tap block just before the hit |
+| Snowball (Frozen Lake only) | block + punch |
 | Combo breaker | Ki while being hit (costs 35 Ki) |
 
 Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
@@ -74,6 +75,37 @@ other is still charging, the beams collide. Both pay the usual 30 Ki, and whoeve
 has more Ki left wins. If that is equal the fuller charge wins, and if that is
 equal too, both are thrown back unhurt.
 
+## Stages
+
+`N` cycles through the stages. Stage rules are data in `scripts/sim/stage.gd`.
+
+| Stage | What changes |
+|---|---|
+| Night Arena | Nothing: the original rules, no items or hazards |
+| Moon | Low gravity, so jumps and launches go much higher. Items drop |
+| Frozen Lake | Slippery floor, and snowballs to throw. Items drop |
+| Lava Field | A geyser glows on the floor for 1.5 s, then erupts. They come faster as the fight goes on |
+
+**Items** fall every 15 s at fixed spots and are taken by touching them: a senzu
+bean heals 25 HP, a Ki orb restores 40 Ki. An unclaimed item vanishes after 10 s.
+
+**Ice** changes everything that touches the floor. Walking takes about half a
+second to get going or to stop, and a turn-around twice that. Dashes, jump
+landings and attacks keep their momentum instead of stopping dead, a block only
+slows a slide, and anyone hit or knocked down skids well past where they would
+on other stages. Jumping and dashing still respond at once.
+
+**Snowballs** are thrown with block + punch and cost no Ki. The throw takes a
+quarter of a second to wind up and can be hit out of. The ball arcs a little under half the
+stage, does 4 damage and sends its target sliding; a block stops it completely.
+Neither fighter gains Ki from one.
+
+**Geysers** burn for 12 damage and launch whoever stands in the column. Blocking
+does not help, but a knocked-down fighter is spared. They erupt at fixed spots in
+a fixed order, so nothing about a stage is random. The first comes after 7 s of
+quiet; each quiet after that is 2 s shorter, down to 2 s, so from the fourth
+geyser on one erupts about every 4 s.
+
 ## Credits
 
 Effect textures in `assets/fx` are from the
@@ -86,6 +118,10 @@ Tests (use the path to your Godot program):
 
     godot --headless --path . --import
     godot --headless --path . --script res://tests/run_tests.gd
+
+To see how the CPU copes with each stage (knockout rate, match length, geyser burns, snowballs):
+
+    godot --headless --path . --script res://tools/bot_eval.gd
 
 DevOps: .github/workflows/godot-ci.yml tests each pull request, and a tag such as
 v0.1.0 publishes a release containing the project source.
