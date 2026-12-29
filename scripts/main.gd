@@ -153,8 +153,8 @@ func _fighter(i: int) -> void:
 	if p.state in ["down", "getup"]:
 		neck = base + Vector2(-46 * p.face, -12)
 		hip = base + Vector2(0, -12)
-	var limbs := [_bend(neck, at.call(6), p.face), _bend(hip, at.call(10), -p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), p.face), _bend(hip, at.call(8), -p.face)]
+	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
 	if p.move in ["powerup", "kame_charge", "bomb_charge"]:
 		_glow((neck + hip) * 0.5, 26, Color("ffd23f"))
 	# Dark outline first, then the colour.
