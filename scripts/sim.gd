@@ -117,6 +117,15 @@ func _apply_hit(hit: Dictionary) -> void:
 	var blocked: bool = foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
+	if blocked and foe.parry > 0 and foe.state == "normal":
+		p.get_parried(dir, self)
+		foe.ki = minf(100.0, foe.ki + 10.0)
+		foe.parry = 0
+		emit({
+			"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
+			"blocked": true, "parried": true, "heavy": false, "combo": p.combo,
+		})
+		return
 	if blocked:
 		foe.hp = maxi(0, foe.hp - BLOCK_CHIP)
 		foe.vx = dir * float(mv.kb) * 0.6

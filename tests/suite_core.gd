@@ -32,6 +32,28 @@ func test_block_chips_1(r) -> void:
 	r.check("blocked kick chips 1", sim.fighters[1].hp, 99)
 	r.check("block leaves the defender in blockstun", st_after, "blockstun")
 
+func test_parry_negates_hit_and_stuns_attacker(r) -> void:
+	var sim = H.sim_at(400.0, 470.0)
+	var none := H.inp([])
+	var block := H.inp(["block"])
+	for i in 40:
+		# Defender taps block so the press lands just before the kick connects.
+		var red: Dictionary = block if i >= 5 else none
+		sim.step([H.inp(["kick"]) if i == 0 else none, red])
+		if sim.fighters[0].state == "hitstun":
+			break
+	r.check("parry takes no damage", sim.fighters[1].hp, 100)
+	r.check("parried attacker is stunned", sim.fighters[0].state, "hitstun")
+	r.check("parry rewards ki", sim.fighters[1].ki, 35.0)
+
+func test_held_block_does_not_parry_late(r) -> void:
+	var sim = H.sim_at(400.0, 470.0)
+	var none := H.inp([])
+	var block := H.inp(["block"])
+	for i in 40:
+		sim.step([H.inp(["kick"]) if i == 0 else none, block if i >= 0 else none])
+	r.check("early block press is a normal block", sim.fighters[1].hp, 99)
+
 func test_held_punch_hits_once(r) -> void:
 	var sim = H.sim_at(400.0, 460.0)
 	H.run(sim, ["punch"], [], 60)
