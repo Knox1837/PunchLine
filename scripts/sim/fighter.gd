@@ -5,6 +5,7 @@ extends RefCounted
 const Moves := preload("res://scripts/sim/moves.gd")
 
 const Powers := preload("res://scripts/sim/powers.gd")
+const Snow := preload("res://scripts/sim/snow.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -40,6 +41,11 @@ const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
 
 const THROW_SLOP := 2       # punch and kick this close together count as a throw
 
+const SLIDE := 0.3          # share of the usual friction left on a floor with no grip at all
+
+var gravity := GRAVITY  # set per stage by the sim
+var grip := 1.0         # floor traction, set per stage; below 1 the fighter slides
+var skid := false       # sliding on, feet planted, rather than walking
 var x := 0.0
 var y := 0.0
 var vx := 0.0
@@ -112,7 +118,7 @@ func start_move(name: String) -> void:
 	connected = false
 	# Air moves keep the jump's momentum.
 	if not Moves.is_air(name):
-		vx = 0.0
+		halt()
 
 ## Advance this fighter by one tick (1/60 s).
 func update(inp: Dictionary, foe, sim) -> void:
@@ -126,6 +132,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 		if buffer_ttl < 0:
 			buffer = ""
 	blocking = false
+	skid = false
 	parry = maxi(0, parry - 1)
 	parry_cd = maxi(0, parry_cd - 1)
 	grace = maxi(0, grace - 1)
@@ -149,7 +156,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"dash":
 			_tick_dash(p_jump, p_punch, p_kick)
 		"squat":
-			vx = 0.0
+			brake()
 			t += 1
 			if t >= SQUAT_TICKS:
 				state = "air"
@@ -161,7 +168,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			if (p_punch or p_kick) and move == "" and not air_used:
 				air_used = true
 				start_move("air_punch" if p_punch else "air_kick")
-			vy -= GRAVITY
+			vy -= gravity
 			y += vy
 			if y <= 0.0:
 				y = 0.0
@@ -174,13 +181,13 @@ func update(inp: Dictionary, foe, sim) -> void:
 				else:
 					state = "normal"
 					t = 0
-					vx = 0.0
+					halt()
 					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
 		"attack":
 			var mv: Dictionary = Moves.MOVES[move]
 			var air: bool = Moves.is_air(move)
 			if air:
-				vy -= GRAVITY
+				vy -= gravity
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
 					state = "normal"
@@ -222,17 +229,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 			elif mv.has("advance") and t <= int(mv.startup):
 				vx = face * float(mv.advance)
 			else:
-				vx *= 0.8
+				drag(0.8)
 			if t >= total_ticks(mv):
 				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
 				hit_done = false
 				chain_next = ""
-				vx = 0.0
+				halt()
 		"hitstun", "blockstun":
 			stun -= 1
-			vx *= 0.8
+			drag(0.8)
 			_fall()
 			# A held block stays up, so a string cannot slip past it.
 			var guard: bool = inp.get("block", false) and y <= 0.0
@@ -245,19 +252,19 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"launched":
 			_launched_physics(inp, sim)
 		"down":
-			vx *= 0.9
+			drag(0.9)
 			t += 1
 			if t >= DOWN_TICKS:
 				state = "getup"
 				t = 0
-				vx = 0.0
+				halt()
 		"getup":
-			vx *= 0.9
+			drag(0.9)
 			t += 1
 			if t >= GETUP_TICKS:
 				state = "normal"
 				t = 0
-				vx = 0.0
+				halt()
 				chain_hits = 0
 				knocked_away = false
 				grace = WAKE_GRACE
@@ -267,14 +274,33 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if chasing and (state == "air" or Moves.is_air(move)):
 		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
 	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
-	if state == "normal" and vx != 0.0:
+	if state == "normal" and vx != 0.0 and not skid:
 		walk += 0.25
 	held = inp.duplicate()
+
+## A dead stop where the floor has grip; on a slippery one the momentum carries on.
+func halt() -> void:
+	if grip >= 1.0 or y > 0.0:
+		vx = 0.0
+
+## One tick of standing still: instant with grip, a slow skid to a stop without.
+func brake() -> void:
+	if grip >= 1.0 or y > 0.0:
+		vx = 0.0
+	else:
+		vx = move_toward(vx, 0.0, WALK * grip)
+
+## One tick of friction: `keep` is the share of speed left on a floor with grip.
+func drag(keep: float) -> void:
+	if grip >= 1.0 or y > 0.0:
+		vx *= keep
+	else:
+		vx *= lerpf(1.0, keep, lerpf(SLIDE, 1.0, grip))
 
 ## Gravity for states that don't steer the jump themselves.
 func _fall() -> void:
 	if y > 0.0 or vy > 0.0:
-		vy -= GRAVITY
+		vy -= gravity
 		y = maxf(0.0, y + vy)
 		if y <= 0.0:
 			vy = 0.0
@@ -329,7 +355,10 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS
 			parry_cd = PARRY_COOLDOWN
-		vx = 0.0
+		if p_punch and sim.stage.snowballs:
+			Snow.scoop(self)
+			return
+		brake()
 		return
 	# Consume a buffered press on the first actionable tick.
 	if buffer != "":
@@ -350,7 +379,7 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	if p_jump:
 		state = "squat"
 		t = 0
-		vx = 0.0
+		halt()
 		return
 	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
 	if tapped != 0:
@@ -363,7 +392,12 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 			return
 		tap_dir = tapped
 		tap_ttl = DASH_TAP
-	vx = _dir(inp) * WALK
+	if grip >= 1.0:
+		vx = _dir(inp) * WALK
+	else:
+		var want := _dir(inp) * WALK
+		skid = vx != 0.0 and want * vx <= 0.0
+		vx = move_toward(vx, want, WALK * grip)
 
 func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	t += 1
@@ -375,15 +409,15 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	elif p_jump:
 		state = "squat"
 		t = 0
-		vx = 0.0
+		halt()
 	elif t >= DASH_TICKS:
 		state = "normal"
 		t = 0
-		vx = 0.0
+		halt()
 
 func _launched_physics(inp: Dictionary, sim) -> void:
 	vx *= 0.95
-	vy -= GRAVITY
+	vy -= gravity
 	y += vy
 	if y <= 0.0:
 		y = 0.0
@@ -398,7 +432,7 @@ func _launched_physics(inp: Dictionary, sim) -> void:
 			vy = 0.0
 			state = "down"
 			t = 0
-			vx = 0.0
+			halt()
 
 ## Called by the sim on the attacker when its hit is parried.
 func get_parried(dir: int, sim) -> void:
