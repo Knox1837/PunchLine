@@ -4,6 +4,8 @@ extends RefCounted
 
 const Moves := preload("res://scripts/sim/moves.gd")
 
+const Powers := preload("res://scripts/sim/powers.gd")
+
 const WALK := 4.5
 const JUMP_VY := 13.0
 const GRAVITY := 0.7
@@ -83,6 +85,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 		if buffer_ttl < 0:
 			buffer = ""
 	blocking = false
+
+	if p_ki and state in ["normal", "squat", "air"]:
+		Powers.press(self, inp, sim)
 
 	match state:
 		"normal":
@@ -189,8 +194,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				t = 0
 				vx = 0.0
 		"power":
-			t += 1
-			vx *= 0.8
+			Powers.tick(self, inp, foe, sim)
 
 	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0:

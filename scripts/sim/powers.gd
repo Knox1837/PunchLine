@@ -1,0 +1,47 @@
+extends RefCounted
+## Ki powers. Rules only; all timings in ticks.
+
+const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
+
+## Chooses the power for a fresh Ki press.
+static func press(f, inp: Dictionary, sim) -> void:
+	var grounded: bool = f.y <= 0.0 and f.state == "normal"
+	var back: bool = inp.get("left" if f.face == 1 else "right", false)
+	if grounded and f.ki >= COST.blast:
+		f.ki -= COST.blast
+		_begin(f, "blast")
+
+static func _begin(f, m: String) -> void:
+	f.start_move(m)
+	f.state = "power"
+	f.blocking = false
+
+static func _end(f) -> void:
+	f.state = "normal" if f.y <= 0.0 else "air"
+	f.move = ""
+	f.t = 0
+
+static func tick(f, inp: Dictionary, foe, sim) -> void:
+	f.t += 1
+	f.vx = 0.0
+	if f.y > 0.0 or f.vy > 0.0:
+		f.vy -= f.GRAVITY * 0.5
+		f.y = maxf(0.0, f.y + f.vy)
+	var holding: bool = inp.get("ki", false)
+	match f.move:
+		"blast":
+			if f.t == 8:
+				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
+			if f.t >= 24:
+				_end(f)
+
+static func step_world(sim) -> void:
+	for p in sim.projectiles.duplicate():
+		p.x += p.vx
+		var owner = sim.fighters[p.owner]
+		var foe = sim.fighters[1 - p.owner]
+		if p.x < 0.0 or p.x > sim.WIDTH:
+			sim.projectiles.erase(p)
+		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable():
+			sim.projectiles.erase(p)
+			sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)

@@ -49,10 +49,14 @@ func _draw() -> void:
 		var x := 530.0 if i == 1 else 20.0
 		draw_rect(Rect2(x, 20, 350, 18), Color("cccccc"))
 		draw_rect(Rect2(x, 20, 3.5 * p.hp, 18), COLORS[i])
+		draw_rect(Rect2(x, 40, 350, 8), Color("cccccc"))
+		draw_rect(Rect2(x, 40, 3.5 * p.ki, 8), Color("f0a000"))
 		_stickman(p, COLORS[i])
+		_power_fx(p, COLORS[i])
+	_world_fx()
 	var red := "computer" if use_ai else "keyboard"
 	_text("Blue: keyboard   Red: %s   |   P: computer opponent   R: restart" % red, 485, 14)
-	_text("Blue: A D W S, F punch, G kick     Red: arrows, K punch, L kick", 508, 14)
+	_text("Blue: A D W S, F G H(ki)     Red: arrows, K L ;(ki)", 508, 14)
 	if sim.winner != "":
 		_text(sim.winner + "! Press R", 180, 40)
 
@@ -88,6 +92,13 @@ func _stickman(p, color: Color) -> void:
 		else:
 			_limb(c, [Vector2(0, -80), Vector2(18, -62), Vector2(30, -80)])
 	draw_set_transform(Vector2.ZERO)
+
+func _power_fx(p, color: Color) -> void:
+	pass
+
+func _world_fx() -> void:
+	for q in sim.projectiles:
+		draw_circle(Vector2(q.x, Sim.FLOOR - q.y), 10, COLORS[q.owner].lightened(0.3))
 
 func _limb(color: Color, points: Array) -> void:
 	draw_polyline(PackedVector2Array(points), color, 6.0, true)

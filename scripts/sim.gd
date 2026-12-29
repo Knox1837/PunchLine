@@ -10,6 +10,8 @@ const GRAVITY := 0.7
 const Moves := preload("res://scripts/sim/moves.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
 
+const Powers := preload("res://scripts/sim/powers.gd")
+
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
 const MARGIN := 25.0
@@ -21,6 +23,10 @@ var freeze := 0
 var winner := ""
 var events: Array[Dictionary] = []
 var tick := 0
+var projectiles: Array = []
+var laser: Dictionary = {}
+var bomb: Dictionary = {}
+var boom: Dictionary = {}
 
 func _init() -> void:
 	reset()
@@ -34,6 +40,10 @@ func reset() -> void:
 	winner = ""
 	events = []
 	tick = 0
+	projectiles = []
+	laser = {}
+	bomb = {}
+	boom = {}
 
 func idx_of(f) -> int:
 	return 0 if fighters[0] == f else 1
@@ -57,6 +67,7 @@ func step(inputs: Array) -> void:
 		fighters[i].update(ins[i], fighters[1 - i], self)
 	if winner == "":
 		_resolve_melee()
+		Powers.step_world(self)
 	_pushbox()
 	for f in fighters:
 		f.x = clampf(f.x, MARGIN, WIDTH - MARGIN)
@@ -145,10 +156,36 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.y = maxf(foe.y, 1.0)
 				foe.juggle = 0
 				foe.bounced = false
+	if not blocked:
+		_gain(p, foe)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo,
 	})
+
+func _gain(att, foe) -> void:
+	att.ki = minf(100.0, att.ki + 6.0)
+	foe.ki = minf(100.0, foe.ki + 4.0)
+
+## Damage from a Ki power. chip is the share that gets through a block.
+func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
+	if foe.invulnerable():
+		return
+	var dir: int = att.face
+	if chip > 0.0 and foe.blocking and foe.face == -dir:
+		foe.hp = maxi(0, foe.hp - maxi(1, int(dmg * chip)))
+		foe.vx = dir * 4.0
+		return
+	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": 6}, dmg, self)
+	if att.x == foe.x:
+		foe.face = -dir
+	if launch != Vector2.ZERO:
+		foe.state = "launched"
+		foe.vx = dir * launch.x
+		foe.vy = launch.y
+		foe.y = maxf(foe.y, 1.0)
+		foe.bounced = false
+	_gain(att, foe)
 
 func _pushbox() -> void:
 	var a = fighters[0]
