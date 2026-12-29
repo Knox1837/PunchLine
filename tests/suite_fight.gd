@@ -91,6 +91,33 @@ func test_backdash_is_briefly_safe(r) -> void:
 	H.tap(sim, 1, "right")
 	r.check("dash: backdash starts invulnerable", sim.fighters[1].invulnerable(), true)
 
+func test_throw_beats_block(r) -> void:
+	var sim = H.sim_at(400.0, 450.0)
+	H.run(sim, [], ["block"], 3)
+	H.run(sim, ["punch", "kick"], ["block"], 1)
+	H.run(sim, [], ["block"], 20)
+	r.check("throw: goes through a block", sim.fighters[1].hp, 88)
+
+func test_throw_allows_slightly_uneven_presses(r) -> void:
+	var sim = H.sim_at(400.0, 450.0)
+	H.run(sim, ["punch"], [], 1)
+	H.run(sim, ["punch", "kick"], [], 1)
+	r.check("throw: kick a tick after punch still throws", sim.fighters[0].move, "throw")
+
+func test_throw_misses_a_jumper(r) -> void:
+	var sim = H.sim_at(400.0, 450.0)
+	H.tap(sim, 1, "jump")
+	H.idle(sim, 4)
+	H.run(sim, ["punch", "kick"], [], 1)
+	H.idle(sim, 20)
+	r.check("throw: cannot grab an airborne foe", sim.fighters[1].hp, 100)
+
+func test_two_throws_cancel(r) -> void:
+	var sim = H.sim_at(400.0, 450.0)
+	H.run(sim, ["punch", "kick"], ["punch", "kick"], 1)
+	H.idle(sim, 20)
+	r.check("throw: a mutual grab hurts nobody", [sim.fighters[0].hp, sim.fighters[1].hp], [100, 100])
+
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
 	H.tap(sim, 0, "jump")

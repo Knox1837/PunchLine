@@ -38,6 +38,8 @@ const DASH_SPEED := 11.0
 const BACKDASH_SPEED := 9.0
 const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
 
+const THROW_SLOP := 2       # punch and kick this close together count as a throw
+
 var x := 0.0
 var y := 0.0
 var vx := 0.0
@@ -173,6 +175,11 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vy = 0.0
 					held = inp.duplicate()
 					return
+			var other: bool = (move == "jab" and p_kick) or (move == "kick" and p_punch)
+			if other and t < THROW_SLOP and not hit_done:
+				start_move("throw")
+				held = inp.duplicate()
+				return
 			# Queue up to two presses so fast strings are not swallowed.
 			if (p_punch or p_kick) and chain_next.length() < 2:
 				chain_next += "p" if p_punch else "k"
@@ -292,6 +299,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		buffer_ttl = 0
 		start_move("jab" if m == "punch" else "kick")
 		return
+	if p_punch and p_kick:
+		start_move("throw")
+		return
 	if p_punch:
 		start_move("jab")
 		return
@@ -321,7 +331,7 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	var forward := dash_dir == face
 	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
 	if forward and (p_punch or p_kick):
-		start_move("jab" if p_punch else "kick")
+		start_move("throw" if p_punch and p_kick else ("jab" if p_punch else "kick"))
 		vx = dash_dir * 7.0
 	elif p_jump:
 		state = "squat"
