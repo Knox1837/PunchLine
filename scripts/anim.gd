@@ -193,6 +193,14 @@ const POWERS := {
 		[18.0, [24, -70, 2, -40, 52, -34, 40, -40, 34, 0, -30, 0]],
 		[26.0, "idle"],
 	],
+	# Bend to the snow, wind up, let go on tick 16 (see snow.gd).
+	"snowball": [
+		[7.0, [18, -60, -4, -28, 34, -6, 6, -30, 22, 0, -18, 0]],
+		[12.0, [-10, -90, -4, -48, -34, -110, 16, -76, 22, 0, -24, 0]],
+		[16.0, [22, -84, 6, -46, 62, -98, -6, -70, 36, 0, -30, 0]],
+		[22.0, [26, -74, 4, -42, 50, -50, -10, -66, 34, 0, -30, 0]],
+		[34.0, "idle"],
+	],
 }
 # Held powers move between two poses as they build.
 const HOLDS := {
@@ -373,7 +381,19 @@ func _goal(p, sim) -> Dictionary:
 func _stance(p, sim) -> Array:
 	var q := (POSES.idle as Array).duplicate()
 	q[1] += sin(sim.tick * 0.08) * 2.0
-	if p.vx != 0.0:
+	if p.skid:
+		# Sliding with the feet planted: lean back against the travel, arms out.
+		var slide: float = signf(p.vx) * p.face
+		q[0] -= 10.0 * slide
+		q[1] += 5.0
+		q[3] += 7.0
+		q[4] += 8.0 * slide
+		q[5] += 14.0
+		q[6] -= 30.0 * slide
+		q[7] += 6.0
+		q[8] += 12.0 * slide
+		q[10] += 4.0 * slide
+	elif p.vx != 0.0:
 		var way: float = signf(p.vx) * p.face
 		var step: float = sin(p.walk) * way
 		q[0] += 4.0 * way
