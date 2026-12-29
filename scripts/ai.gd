@@ -3,6 +3,7 @@ extends RefCounted
 
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
+const Hazards := preload("res://scripts/sim/hazards.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,
 # chance to attack when able, and the delay between ordinary decisions.
@@ -13,6 +14,12 @@ const LEVELS := {
 }
 
 const STALL_LIMIT := 150  # ticks (2.5 s) without any damage
+const GEYSER_LEAD := 50   # ticks before an eruption that the bot starts to mind it
+const GEYSER_MARGIN := 20.0  # how far past the column's edge counts as clear
+const GEYSER_DASH := 150.0   # a dash from closer than this could end in the column
+const SNOW_NEAR := 170.0   # closer than this the foe can punish a snowball's wind-up
+const SNOW_FAR := 400.0    # a snowball lands before it travels further than this
+const SNOW_GUARD := 110.0  # a ball this close ahead is about to land
 
 var level := "normal"
 var stall := 0
@@ -26,8 +33,30 @@ var seen_t := 99
 var react_at := 0
 var will_block := false
 var queue: Array = []      # inputs still to send, one per tick (for double taps)
+var seen_ball = null       # incoming snowball we've already rolled a block decision for
+var guard_ball := false
 
 func read(me, foe, sim = null) -> Dictionary:
+	return _mind_hazard(me, sim, _decide(me, foe, sim))
+
+## Keeps the bot out of a geyser that is about to erupt: it leaves if it is
+## inside, and does not walk or dash into it from outside.
+func _mind_hazard(me, sim, inp: Dictionary) -> Dictionary:
+	if sim == null or sim.hazard.is_empty() or sim.hazard.t < Hazards.WARN - GEYSER_LEAD:
+		return inp
+	var off: float = me.x - sim.hazard.x
+	var clear: float = Hazards.REACH + GEYSER_MARGIN
+	var out_dir := "right" if off >= 0.0 else "left"
+	var in_dir := "left" if off >= 0.0 else "right"
+	if absf(off) <= clear:
+		return _keys([out_dir])
+	var would_dash: bool = me.tap_ttl > 0 and me.tap_dir == (1 if in_dir == "right" else -1)
+	if absf(off) <= clear + me.WALK or (would_dash and absf(off) <= clear + GEYSER_DASH):
+		inp = inp.duplicate()
+		inp[in_dir] = false
+	return inp
+
+func _decide(me, foe, sim) -> Dictionary:
 	var cfg: Dictionary = LEVELS[level]
 	var dist: float = absf(foe.x - me.x)
 	var toward := "right" if foe.x > me.x else "left"
@@ -61,6 +90,16 @@ func read(me, foe, sim = null) -> Dictionary:
 	if not me.can_act():
 		plan = Sim.no_input()
 		return plan
+
+	# Snowball about to land: guard it if we noticed (one roll per ball)
+	var ball = _incoming(me, sim)
+	if ball != null:
+		if not is_same(ball, seen_ball):
+			seen_ball = ball
+			guard_ball = randf() < cfg.block
+		if guard_ball:
+			plan = _keys(["block"])
+			return plan
 
 	var jab: Dictionary = Moves.MOVES["jab"]
 	var kick: Dictionary = Moves.MOVES["kick"]
@@ -99,6 +138,17 @@ func read(me, foe, sim = null) -> Dictionary:
 	var kick_reach: float = kick.reach
 	var cornered: bool = me.x < 80.0 or me.x > Sim.WIDTH - 80.0
 
+	# Head for a pickup that helps, unless the foe is close enough to punish the detour.
+	var item = _wanted_item(me, foe, sim)
+	if item != null and dist > 120.0:
+		plan["right" if item.x > me.x else "left"] = true
+		return plan
+
+	# On snow, lob a ball now and then from where the wind-up is safe.
+	if sim != null and sim.stage.snowballs and dist > SNOW_NEAR and dist < SNOW_FAR and randf() < cfg.aggression * 0.15:
+		plan = _keys(["block", "punch"])
+		return plan
+
 	if foe.y > 40.0 and dist < 100.0 and randf() < cfg.aggression * 0.5:
 		plan = _keys([away, "kick"])  # flip kick as an anti-air
 	elif dist > 250.0 and randf() < cfg.aggression * 0.3:
@@ -131,6 +181,26 @@ func read(me, foe, sim = null) -> Dictionary:
 	elif dist < punch_reach - 15.0 and not cornered:
 		plan[away] = true
 	return plan
+
+## A pickup worth walking to: it fills a need and the bot is the nearer fighter.
+func _wanted_item(me, foe, sim):
+	if sim == null:
+		return null
+	for it in sim.items:
+		var needed: bool = me.hp < 85 if it.kind == "senzu" else me.ki < 60.0
+		if needed and absf(it.x - me.x) < absf(it.x - foe.x):
+			return it
+	return null
+
+## The foe's snowball that is about to reach the bot, if there is one.
+func _incoming(me, sim):
+	if sim == null:
+		return null
+	for b in sim.snowballs:
+		var ahead: float = (me.x - b.x) * signf(b.vx)
+		if sim.fighters[b.owner] != me and ahead > 0.0 and ahead < SNOW_GUARD:
+			return b
+	return null
 
 func _keys(keys: Array) -> Dictionary:
 	var out := Sim.no_input()
