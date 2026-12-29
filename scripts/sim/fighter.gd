@@ -14,6 +14,11 @@ const WIDTH := 900.0
 const MARGIN := 25.0
 const BODY_H := 130.0
 
+const PARRY_TICKS := 6      # window after a fresh block press
+const PARRY_COOLDOWN := 24  # ticks before another press can open a window
+
+const PARRY_STUN := 30      # attacker's stun after being parried
+
 const DOWN_TICKS := 40
 const GETUP_TICKS := 18
 
@@ -29,6 +34,8 @@ var move := ""
 var t := 0              # ticks spent in the current state
 var hit_done := false
 var blocking := false
+var parry := 0          # ticks left in the parry window
+var parry_cd := 0
 var stun := 0
 var chain_next := ""
 var buffer := ""
@@ -85,6 +92,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 		if buffer_ttl < 0:
 			buffer = ""
 	blocking = false
+	parry = maxi(0, parry - 1)
+	parry_cd = maxi(0, parry_cd - 1)
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		Powers.press(self, inp, sim)
@@ -198,6 +207,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	face = 1 if foe.x >= x else -1
 	blocking = bool(inp.get("block", false))
 	if blocking:
+		if pressed(inp, "block") and parry_cd == 0:
+			parry = PARRY_TICKS
+			parry_cd = PARRY_COOLDOWN
 		vx = 0.0
 		return
 	# Consume a buffered press on the first actionable tick.
@@ -238,6 +250,20 @@ func _launched_physics(inp: Dictionary, sim) -> void:
 			state = "down"
 			t = 0
 			vx = 0.0
+
+## Called by the sim on the attacker when its hit is parried.
+func get_parried(dir: int, sim) -> void:
+	state = "hitstun"
+	stun = PARRY_STUN
+	t = 0
+	vx = -dir * 3.0
+	move = ""
+	hit_done = false
+	blocking = false
+	chain_next = ""
+	buffer = ""
+	buffer_ttl = 0
+	sim.freeze = maxi(sim.freeze, 8)
 
 ## Called by the sim when an unblocked hit lands on this fighter.
 func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:
