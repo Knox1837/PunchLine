@@ -32,3 +32,22 @@ func test_blocked_hit_thuds(r) -> void:
 	for i in 40:
 		script[i] = [["punch"] if i == 10 else [], ["block"]]
 	r.check("sfx: a blocked hit thuds", _names(_listen(H.sim_at(400.0, 460.0), script, 40)), ["swish", "block"])
+
+func test_blast_fires_then_hits(r) -> void:
+	var names := _names(_listen(H.sim_at(300.0, 500.0), {0: [["ki"], []]}, 60))
+	r.check("sfx: a blast fires then hits", names, ["blast", "power_hit"])
+
+func test_blocked_blast_thuds(r) -> void:
+	var script := {}
+	for i in 60:
+		script[i] = [["ki"] if i == 0 else [], ["block"]]
+	r.check("sfx: a blocked blast thuds", _names(_listen(H.sim_at(300.0, 500.0), script, 60)), ["blast", "block"])
+
+func test_spirit_bomb_explodes_once(r) -> void:
+	var sim = H.sim_at(300.0, 600.0)
+	sim.fighters[0].ki = 100.0
+	var script := {}
+	for i in 70:
+		script[i] = [["left", "ki"], []]
+	var names := _names(_listen(sim, script, 200))
+	r.check("sfx: spirit bomb is thrown and explodes once", [names.count("throw_bomb"), names.count("explosion")], [1, 1])
