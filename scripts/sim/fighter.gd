@@ -152,15 +152,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			t += 1
 			vx *= 0.8
 			if t >= total_ticks(Moves.MOVES[move]):
-				# air_kick ends early on landing
-				if move == "air_kick" and y <= 0.0:
-					state = "normal"
-					move = ""
-					t = 0
-					hit_done = false
-					vx = 0.0
-					return
-				state = "normal"
+				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
 				hit_done = false
@@ -169,9 +161,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"hitstun", "blockstun":
 			stun -= 1
 			vx *= 0.8
+			_fall()
 			if stun <= 0:
 				stun = 0
-				state = "normal"
+				state = "air" if y > 0.0 else "normal"
 				t = 0
 		"launched":
 			_launched_physics(inp, sim)
@@ -196,6 +189,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if state == "normal" and vx != 0.0:
 		walk += 0.25
 	held = inp.duplicate()
+
+## Gravity for states that don't steer the jump themselves.
+func _fall() -> void:
+	if y > 0.0 or vy > 0.0:
+		vy -= GRAVITY
+		y = maxf(0.0, y + vy)
+		if y <= 0.0:
+			vy = 0.0
 
 func _dir(inp: Dictionary) -> float:
 	return (1.0 if inp.get("right", false) else 0.0) - (1.0 if inp.get("left", false) else 0.0)
