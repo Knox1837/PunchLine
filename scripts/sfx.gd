@@ -7,7 +7,7 @@ const DIR := "res://assets/audio/sfx/"
 const VOICES := 16        # sounds that can overlap before the oldest is cut
 const SWISH_LEAD := 4     # ticks before contact that a swing is heard
 
-# cue: [volume in dB, files to pick from]
+# cue: [volume in dB, files to pick from, pitch (1 if left out)]
 const CUES := {
 	"swish": [-7.0, ["swish_1", "swish_2", "swish_3"]],
 	"punch": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
@@ -30,6 +30,14 @@ const CUES := {
 	"snow_throw": [-9.0, ["swish_1", "swish_2", "swish_3"]],
 	"snow_hit": [-5.0, ["land"]],
 	"snow_splat": [-16.0, ["land"]],
+	"weapon_throw": [-6.0, ["swish_1", "swish_2", "swish_3"]],
+	"weapon_hit": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
+	"slash": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
+	"blade": [-5.0, ["swish_1", "swish_2", "swish_3"], 1.45],   # a swing, thinner and higher
+	"substitute": [-5.0, ["dash"]],
+	"clone_spawn": [-5.0, ["dash"]],
+	"clone_end": [-11.0, ["dash"]],
+	"clone_hit": [-8.0, ["punch_1", "punch_2", "punch_3", "punch_4"], 1.3],   # a hit on a shadow: lighter
 }
 
 # Ki move: [cue, tick it is heard on] (see powers.gd).
@@ -105,7 +113,7 @@ func _play(cue: String) -> void:
 	player.stream = streams[CUES[cue][1].pick_random()]
 	player.volume_db = CUES[cue][0]
 	# A little pitch drift keeps repeated hits from sounding mechanical.
-	player.pitch_scale = randf_range(0.93, 1.07)
+	player.pitch_scale = randf_range(0.93, 1.07) * (CUES[cue][2] if CUES[cue].size() > 2 else 1.0)
 	player.play()
 
 ## The cues for the tick the sim has just run.
@@ -130,6 +138,11 @@ func cues(sim) -> Array[String]:
 			"snow_hit":
 				out.append("block" if ev.blocked else "snow_hit")
 				struck[ev.i] = true
+			"weapon_throw", "substitute", "clone_spawn", "clone_end", "clone_hit":
+				out.append(ev.type)
+			"weapon_hit":
+				out.append("block" if ev.blocked else "weapon_hit")
+				struck[ev.i] = true
 	for i in 2:
 		var p = sim.fighters[i]
 		# Hit-stop repeats a tick, so only a change of move or time counts.
@@ -138,7 +151,8 @@ func cues(sim) -> Array[String]:
 			last_beat[i] = beat
 			_move_cues(p, out)
 		# Ki damage has no event: it is any health lost without a strike.
-		if p.hp < last_hp[i] and not struck[i]:
+		# (A new match can start a fighter on less health than the last one ended on.)
+		if sim.tick > 1 and p.hp < last_hp[i] and not struck[i]:
 			out.append("power_hit" if p.state in ["hitstun", "launched"] else "block")
 		last_hp[i] = p.hp
 	if not sim.boom.is_empty() and not is_same(sim.boom, last_boom):
@@ -153,10 +167,12 @@ func _hit_cue(ev: Dictionary) -> String:
 		return "block"
 	if ev.heavy:
 		return "heavy"
+	if Moves.MOVES[ev.move].get("sword", false):
+		return "slash"
 	return "kick" if Moves.MOVES[ev.move].limb.begins_with("f") else "punch"
 
 func _move_cues(p, out: Array[String]) -> void:
 	if p.state == "attack" and p.t == maxi(0, int(Moves.MOVES[p.move].startup) - SWISH_LEAD):
-		out.append("swish")
+		out.append("blade" if Moves.MOVES[p.move].get("sword", false) else "swish")
 	elif POWERS.has(p.move) and p.t == POWERS[p.move][1]:
 		out.append(POWERS[p.move][0])
