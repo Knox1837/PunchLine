@@ -2,6 +2,8 @@ extends RefCounted
 ## Ki powers. Rules only; all timings in ticks.
 
 const Snow := preload("res://scripts/sim/snow.gd")
+const Weapons := preload("res://scripts/sim/weapons.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
 
@@ -103,6 +105,19 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t == Snow.SCOOP:
 				Snow.throw(f, sim)
 			if f.t >= Snow.TICKS:
+				_end(f)
+		"kunai_throw":
+			if f.t == Weapons.RELEASE:
+				Weapons.release(f, sim)
+			if f.t >= Weapons.TICKS:
+				_end(f)
+		"clone_cast":
+			if f.t == Ninja.CAST:
+				Ninja.summon(f, foe, sim)
+			if f.t >= Ninja.CAST_TICKS:
+				_end(f)
+		"substitute":
+			if f.t >= Ninja.SUB_TICKS:
 				_end(f)
 
 static func step_world(sim) -> void:
