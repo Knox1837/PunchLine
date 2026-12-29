@@ -50,6 +50,26 @@ func test_seventh_hit_knocks_clear(r) -> void:
 	H.idle(sim, 120)
 	r.check("lock: victim gets up with a fresh count", red.state == "normal" and red.chain_hits == 0, true)
 
+func test_burst_breaks_a_combo(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	var blue = sim.fighters[0]
+	var red = sim.fighters[1]
+	red.ki = 50.0
+	H.tap(sim, 0, "punch")
+	H.idle(sim, 10)
+	H.tap(sim, 1, "ki")
+	r.check("burst: victim is free and protected", red.state == "normal" and red.invulnerable(), true)
+	r.check("burst: costs ki", red.ki < 25.0, true)
+	r.check("burst: attacker is blown back", blue.state, "hitstun")
+
+func test_burst_needs_ki(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	sim.fighters[1].ki = 0.0
+	H.tap(sim, 0, "punch")
+	H.idle(sim, 10)
+	H.tap(sim, 1, "ki")
+	r.check("burst: no ki, no escape", sim.fighters[1].state, "hitstun")
+
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
 	H.tap(sim, 0, "jump")

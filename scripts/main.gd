@@ -64,6 +64,8 @@ func _animate() -> void:
 	for ev in sim.events:
 		if ev.type == "land":
 			anims[ev.i].on_land(ev.hard)
+		elif ev.type == "burst":
+			anims[ev.i].on_burst()
 		elif ev.type == "hit":
 			if ev.get("parried", false):
 				anims[ev.i].on_parried()
@@ -102,6 +104,14 @@ func _effects() -> void:
 				sparks.append({"at": Vector2(p.x, Sim.FLOOR - p.y - 75), "v": v, "life": 18})
 		last_hp[i] = p.hp
 	for ev in sim.events:
+		if ev.type == "burst":
+			var p = sim.fighters[ev.i]
+			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
+			rings.append({"at": at, "life": 14})
+			for n in 24:
+				var v := Vector2.from_angle(n * TAU / 24.0) * randf_range(9.0, 14.0)
+				sparks.append({"at": at, "v": v, "life": 14, "cool": true})
+			shake = maxf(shake, 10.0)
 		if ev.type == "hit" and ev.get("parried", false):
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
 			rings.append({"at": at, "life": 14})
@@ -247,6 +257,8 @@ func _hud() -> void:
 		draw_rect(Rect2(x - 3, 17, 376, 40), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(x, 20, 3.7 * p.hp, 20), color)
 		draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("ffd23f"))
+		if p.can_burst():
+			_text("PRESS KI TO BREAK FREE", x, 74, 15, Color.WHITE, 370)
 		if p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]:
 			_text("%d HIT COMBO" % p.combo, x, 95, 28, Color("ffd23f"), 370)
 	_text("A D W S, F G H          P: CPU   R: restart          Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
