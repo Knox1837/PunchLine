@@ -104,6 +104,10 @@ func _effects() -> void:
 				sparks.append({"at": Vector2(p.x, Sim.FLOOR - p.y - 75), "v": v, "life": 18})
 		last_hp[i] = p.hp
 	for ev in sim.events:
+		if ev.type == "tech":
+			var mid := Vector2((sim.fighters[0].x + sim.fighters[1].x) * 0.5, Sim.FLOOR - 80.0)
+			rings.append({"at": mid, "life": 14})
+			shake = maxf(shake, 6.0)
 		if ev.type == "burst":
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)

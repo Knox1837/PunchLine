@@ -47,6 +47,12 @@ const MOVES := {
 		"reach": 130.0, "dmg": 11, "kb": 0.0, "lunge": 1.3, "stop": 10, "stun": 0,
 		"launch": Vector2(1.5, -1.0), "next": {}, "limb": "f1", "low": false, "max_h": 80.0, "name": "AXE KICK!",
 	},
+	"throw": {
+		"startup": 5, "hold": 4, "recovery": 18,
+		"reach": 64.0, "dmg": 12, "kb": 0.0, "lunge": 0.0, "stop": 10, "stun": 0,
+		"launch": Vector2(5.0, 9.0), "next": {}, "limb": "h1", "low": false, "max_h": 1.0, "name": "THROW!",
+		"throw": true,
+	},
 	"air_kick": {
 		"startup": 5, "hold": 8, "recovery": 6,
 		"reach": 84.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,

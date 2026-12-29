@@ -99,14 +99,30 @@ func _resolve_melee() -> void:
 		var dx: float = (foe.x - p.x) * p.face
 		var in_range: bool = dx > -10.0 and dx < float(mv.reach)
 		var can_be_hit: bool = not foe.invulnerable()
-		if mv.low:
+		if mv.get("throw", false):
+			# Only someone free on the ground can be grabbed: no throwing out of stun.
+			can_be_hit = can_be_hit and foe.y <= 0.0 and foe.state in ["normal", "squat", "attack", "dash", "power"]
+		elif mv.low:
 			can_be_hit = can_be_hit and foe.y <= 0.0
 		else:
 			can_be_hit = can_be_hit and foe.y < float(mv.max_h)
 		if in_range and can_be_hit:
 			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y})
-	for hit in hits:
+	for hit in _settle_throws(hits):
 		_apply_hit(hit)
+
+## A strike beats a throw landing on the same tick; two throws cancel out.
+func _settle_throws(hits: Array) -> Array:
+	if hits.size() < 2:
+		return hits
+	var strikes := hits.filter(func(h): return not Moves.MOVES[h.move].get("throw", false))
+	if not strikes.is_empty():
+		return strikes
+	for i in 2:
+		fighters[i].shove(-fighters[i].face)
+	freeze = maxi(freeze, 6)
+	emit({"type": "tech"})
+	return []
 
 func _apply_hit(hit: Dictionary) -> void:
 	var i: int = hit.att
@@ -114,7 +130,8 @@ func _apply_hit(hit: Dictionary) -> void:
 	var foe = fighters[1 - i]
 	var mv: Dictionary = Moves.MOVES[hit.move]
 	var dir: int = hit.face
-	var blocked: bool = foe.blocking and foe.face == -dir
+	var thrown: bool = mv.get("throw", false)
+	var blocked: bool = not thrown and foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
 	if blocked and foe.parry > 0 and foe.state == "normal":
@@ -174,6 +191,10 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.y = maxf(foe.y, 1.0)
 				foe.juggle = 0
 				foe.bounced = false
+				if thrown:
+					# A throw ends in a knockdown with no follow-up.
+					foe.juggle = 3
+					foe.bounced = true
 	if not blocked:
 		foe.count_hit(dir, self)
 		_gain(p, foe)
