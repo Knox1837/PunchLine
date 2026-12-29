@@ -24,6 +24,9 @@ const POSES := {
 	"cast": [10, -86, 0, -44, 52, -72, 50, -62, 30, 0, -28, 0],
 	"charge": [-6, -82, -6, -42, -34, -52, -28, -46, 26, 0, -30, 0],
 	"raise": [0, -94, 0, -50, 14, -152, -14, -152, 20, 0, -20, 0],
+	"charge_deep": [-12, -70, -8, -32, -44, -44, -36, -36, 36, 0, -38, 0],
+	"raise_high": [-8, -100, -2, -54, 22, -160, -30, -158, 24, 0, -26, 0],
+	"flex": [-6, -96, 0, -50, 34, -76, -36, -76, 32, 0, -32, 0],
 	"glare": [10, -90, 0, -47, -14, -58, -22, -56, 24, 0, -24, 0],
 	"hurt_head": [-24, -84, -4, -46, -2, -62, -36, -66, 16, 0, -28, 0],
 	"hurt_gut": [16, -78, -12, -46, 26, -50, 18, -44, 14, 0, -26, 0],
@@ -163,12 +166,40 @@ const ATTACKS := {
 
 # Ki powers: same shape, but keyed in ticks (see powers.gd).
 const POWERS := {
-	"blast": [[5.0, "charge"], [8.0, "cast"], [15.0, "cast"], [24.0, "idle"]],
-	"laser": [[4.0, "charge"], [5.0, "glare"], [13.0, "glare"], [20.0, "idle"]],
-	"kame_fire": [[2.0, "cast"], [50.0, "cast"], [60.0, "idle"]],
-	"bomb_throw": [[3.0, "raise"], [7.0, "cast"], [16.0, "cast"], [26.0, "idle"]],
+	"blast": [
+		[3.0, [-8, -86, -4, -44, -36, -66, -30, -56, 26, 0, -28, 0]],
+		[6.0, [-14, -88, -6, -44, -44, -74, -38, -62, 26, 0, -30, 0]],
+		[8.0, [22, -84, 6, -44, 68, -78, 66, -66, 38, 0, -32, 0]],
+		[12.0, [6, -88, -2, -45, 50, -90, 46, -78, 32, 0, -34, 0]],
+		[17.0, "cast"],
+		[24.0, "idle"],
+	],
+	"laser": [
+		[4.0, [-20, -92, -4, -48, -30, -64, -36, -60, 22, 0, -26, 0]],
+		[5.0, [22, -86, 2, -46, -20, -54, -28, -52, 30, 0, -30, 0]],
+		[13.0, "glare"],
+		[20.0, "idle"],
+	],
+	"kame_fire": [
+		[3.0, [26, -80, 6, -42, 74, -76, 72, -64, 44, 0, -40, 0]],
+		[8.0, "cast"],
+		[50.0, [14, -84, 0, -42, 54, -72, 52, -62, 38, 0, -40, 0]],
+		[60.0, "idle"],
+	],
+	"bomb_throw": [
+		[4.0, [-20, -92, -4, -50, -26, -146, -48, -136, 22, 0, -28, -8]],
+		[8.0, [24, -82, 6, -46, 70, -94, 62, -80, 38, 0, -30, 0]],
+		[13.0, [28, -64, 2, -38, 58, -28, 46, -34, 36, 0, -30, 0]],
+		[18.0, [24, -70, 2, -40, 52, -34, 40, -40, 34, 0, -30, 0]],
+		[26.0, "idle"],
+	],
 }
-const HOLDS := {"powerup": "charge", "kame_charge": "charge", "bomb_charge": "raise"}
+# Held powers move between two poses as they build.
+const HOLDS := {
+	"powerup": ["charge", "flex"],
+	"kame_charge": ["charge", "charge_deep"],
+	"bomb_charge": ["raise", "raise_high"],
+}
 
 var pose: Array = POSES.idle.duplicate()
 var rot := 0.0           # whole-body turn about the hip; LYING = flat on the back
@@ -329,7 +360,8 @@ func _goal(p, sim) -> Dictionary:
 	if p.blocking:
 		return {"pose": POSES.block, "rot": 0.0}
 	if HOLDS.has(p.move):
-		return {"pose": POSES[HOLDS[p.move]], "rot": 0.0}
+		var build: float = p.charge if p.move != "powerup" else 0.5 + 0.5 * sin(sim.tick * 0.25)
+		return {"pose": blend(POSES[HOLDS[p.move][0]], POSES[HOLDS[p.move][1]], build), "rot": 0.0}
 	if p.state == "squat":
 		return {"pose": POSES.squat, "rot": 0.0}
 	if p.state == "dash":
