@@ -5,6 +5,8 @@ const Moves := preload("res://scripts/sim/moves.gd")
 const AI := preload("res://scripts/ai.gd")
 const Anim := preload("res://scripts/anim.gd")
 const FX := preload("res://scripts/fx.gd")
+const Voice := preload("res://scripts/voice.gd")
+const Sfx := preload("res://scripts/sfx.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -29,6 +31,8 @@ var slowmo := 0
 var dim := 0.0
 var last_move: Array = ["", ""]
 var glow := Node2D.new()
+var voice := Voice.new()
+var sfx := Sfx.new()
 var view_offset := Vector2.ZERO
 var last_hp: Array = [100, 100]
 var shake := 0.0
@@ -44,6 +48,8 @@ func _ready() -> void:
 	glow.material = additive
 	glow.draw.connect(_draw_glow)
 	add_child(glow)
+	add_child(voice)
+	add_child(sfx)
 	# Redraw the layer whenever the stage is redrawn.
 	draw.connect(glow.queue_redraw)
 
@@ -79,6 +85,8 @@ func tick() -> void:
 	if not frozen:
 		_animate()
 	_effects()
+	voice.update(sim.fighters)
+	sfx.update(sim)
 
 func _input_for(i: int) -> Dictionary:
 	if i == 1 and use_ai:
