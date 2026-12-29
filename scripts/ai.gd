@@ -4,6 +4,8 @@ extends RefCounted
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
+const Items := preload("res://scripts/sim/items.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,
 # chance to attack when able, and the delay between ordinary decisions.
@@ -19,7 +21,9 @@ const GEYSER_MARGIN := 20.0  # how far past the column's edge counts as clear
 const GEYSER_DASH := 150.0   # a dash from closer than this could end in the column
 const SNOW_NEAR := 170.0   # closer than this the foe can punish a snowball's wind-up
 const SNOW_FAR := 400.0    # a snowball lands before it travels further than this
-const SNOW_GUARD := 110.0  # a ball this close ahead is about to land
+const GUARD_LEAD := 11     # ticks before something thrown lands that the bot starts to guard
+const KUNAI_NEAR := 110.0  # closer than this a jab beats the kunai's wind-up
+const CLONE_SAFE := 150.0  # further than this the foe cannot stop a Shadow Clone being cast
 
 var level := "normal"
 var stall := 0
@@ -33,7 +37,7 @@ var seen_t := 99
 var react_at := 0
 var will_block := false
 var queue: Array = []      # inputs still to send, one per tick (for double taps)
-var seen_ball = null       # incoming snowball we've already rolled a block decision for
+var seen_ball = null       # incoming snowball or blade we've already rolled a block decision for
 var guard_ball := false
 
 func read(me, foe, sim = null) -> Dictionary:
@@ -91,7 +95,7 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = Sim.no_input()
 		return plan
 
-	# Snowball about to land: guard it if we noticed (one roll per ball)
+	# Something thrown is about to land: guard it if we noticed (one roll each)
 	var ball = _incoming(me, sim)
 	if ball != null:
 		if not is_same(ball, seen_ball):
@@ -101,8 +105,9 @@ func _decide(me, foe, sim) -> Dictionary:
 			plan = _keys(["block"])
 			return plan
 
-	var jab: Dictionary = Moves.MOVES["jab"]
+	var jab: Dictionary = Moves.MOVES[me.kit.swap.get("jab", "jab")]
 	var kick: Dictionary = Moves.MOVES["kick"]
+	var reach: float = maxf(jab.reach, kick.reach)   # the longer of its two openers
 
 	# New foe attack: roll reaction time and whether we notice it in time
 	var foe_attacking: bool = foe.state == "attack"
@@ -125,8 +130,8 @@ func _decide(me, foe, sim) -> Dictionary:
 				plan[away] = true   # back off until we've reacted
 			return plan
 		# Foe is in recovery: punish if reachable
-		if foe.t > int(a.startup) and dist < float(kick.reach) and randf() < cfg.aggression + 0.2:
-			return _attack(dist)
+		if foe.t > int(a.startup) and dist < reach and randf() < cfg.aggression + 0.2:
+			return _attack(me, dist)
 
 	if wait > 0:
 		wait -= 1
@@ -135,8 +140,15 @@ func _decide(me, foe, sim) -> Dictionary:
 	plan = Sim.no_input()
 
 	var punch_reach: float = jab.reach
-	var kick_reach: float = kick.reach
 	var cornered: bool = me.x < 80.0 or me.x > Sim.WIDTH - 80.0
+	# With its own clone out, the Ninja has the foe between two blades.
+	var pincer: bool = sim != null and sim.clone_of(sim.idx_of(me)) != null
+
+	# A clone within reach: turn and strike it, so it reels through the next string or is gone.
+	var shade = sim.shade_against(me) if sim != null else null
+	if shade != null and absf(shade.x - me.x) < punch_reach - 5.0 and randf() < cfg.aggression:
+		plan = _keys(["right" if shade.x > me.x else "left", "punch"])
+		return plan
 
 	# Head for a pickup that helps, unless the foe is close enough to punish the detour.
 	var item = _wanted_item(me, foe, sim)
@@ -149,21 +161,40 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _keys(["block", "punch"])
 		return plan
 
+	# Armed: throw from where the wind-up is safe, while the foe is on the floor to be hit.
+	if me.weapon != "" and dist > KUNAI_NEAR and foe.y <= 0.0 and not foe.invulnerable() and randf() < cfg.aggression * 0.5:
+		plan = _keys(["punch"])
+		return plan
+
+	# The Ninja's pouch is thrown the same way, with the Ki button.
+	if me.pouch > 0 and dist > KUNAI_NEAR and foe.y <= 0.0 and not foe.invulnerable() and randf() < cfg.aggression * 0.25:
+		plan = _keys(["ki"])
+		return plan
+
+	# A full shadow gauge: cast the clone from out of reach, or while the foe is off its feet.
+	if me.shadow >= Ninja.FULL and not pincer and (dist > CLONE_SAFE or foe.state in ["launched", "down"]):
+		plan = _keys([away, "ki"])
+		return plan
+
 	if foe.y > 40.0 and dist < 100.0 and randf() < cfg.aggression * 0.5:
 		plan = _keys([away, "kick"])  # flip kick as an anti-air
-	elif dist > 250.0 and randf() < cfg.aggression * 0.3:
+	elif dist > 250.0 and not _armed(foe, sim) and randf() < cfg.aggression * 0.3:
+		# Dash in, but not at an armed foe: a dash cannot block a thrown blade.
 		queue = [Sim.no_input(), _keys([toward])]
 		plan = _keys([toward])
 	elif desperate:
 		if dist > punch_reach:
 			plan[toward] = true
 		else:
-			plan = _attack(dist)
-	elif dist > kick_reach + 5.0:
+			plan = _attack(me, dist)
+	elif dist > reach + 5.0:
 		# Sometimes wait just outside range for the player to commit
-		if dist < kick_reach + 50.0 and randf() < 0.25:
+		if not pincer and dist < reach + 50.0 and randf() < 0.25:
 			return plan
 		plan[toward] = true
+	elif pincer:
+		# The clone strikes from behind a guard, so there is no reason to hold back.
+		plan = _attack(me, dist)
 	elif foe.blocking and randf() < cfg.aggression:
 		# Guarded foe: get in close and grab
 		if dist < float(Moves.MOVES["throw"].reach) - 4.0:
@@ -177,7 +208,7 @@ func _decide(me, foe, sim) -> Dictionary:
 	elif me.hp < 30 and foe.hp > me.hp and dist < punch_reach and randf() < 0.3 and not cornered:
 		plan[away] = true  # low health: create space
 	elif randf() < cfg.aggression:
-		plan = _attack(dist)
+		plan = _attack(me, dist)
 	elif dist < punch_reach - 15.0 and not cornered:
 		plan[away] = true
 	return plan
@@ -187,18 +218,29 @@ func _wanted_item(me, foe, sim):
 	if sim == null:
 		return null
 	for it in sim.items:
-		var needed: bool = me.hp < 85 if it.kind == "senzu" else me.ki < 60.0
-		if needed and absf(it.x - me.x) < absf(it.x - foe.x):
+		if _needs(me, it.kind) and absf(it.x - me.x) < absf(it.x - foe.x):
 			return it
 	return null
 
-## The foe's snowball that is about to reach the bot, if there is one.
+## True while the foe has a weapon to throw, or one in the air.
+func _armed(foe, sim) -> bool:
+	return foe.weapon != "" or foe.pouch > 0 or (sim != null and sim.thrown.any(func(b): return sim.fighters[b.owner] == foe))
+
+func _needs(me, kind: String) -> bool:
+	if kind in Items.WEAPONS:
+		return me.wants_weapon()
+	if kind == "senzu":
+		return me.hp < me.max_hp - 15
+	# The orb fills Ki, or the Ninja's shadow gauge.
+	return me.ki < 60.0 if me.kit.ki else me.shadow < 60.0
+
+## The foe's snowball or thrown weapon that is about to reach the bot, if there is one.
 func _incoming(me, sim):
 	if sim == null:
 		return null
-	for b in sim.snowballs:
+	for b in sim.snowballs + sim.thrown:
 		var ahead: float = (me.x - b.x) * signf(b.vx)
-		if sim.fighters[b.owner] != me and ahead > 0.0 and ahead < SNOW_GUARD:
+		if sim.fighters[b.owner] != me and ahead > 0.0 and ahead < absf(b.vx) * GUARD_LEAD:
 			return b
 	return null
 
@@ -221,10 +263,10 @@ func _follow_up(me, cfg: Dictionary, last: Dictionary) -> Dictionary:
 		return Sim.no_input()
 	return _keys([mv.next.keys().pick_random()])
 
-func _attack(dist: float) -> Dictionary:
-	var jab: Dictionary = Moves.MOVES["jab"]
+func _attack(me, dist: float) -> Dictionary:
+	var jab: Dictionary = Moves.MOVES[me.kit.swap.get("jab", "jab")]
 	var move := "jab"
-	if dist > float(jab.reach) + 10.0:
+	if dist > minf(float(jab.reach) + 10.0, float(Moves.MOVES["kick"].reach) - 6.0):
 		move = "kick"  # only the kick reaches
 	elif randf() < 0.4:
 		move = "kick"
