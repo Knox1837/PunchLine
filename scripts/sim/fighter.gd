@@ -115,6 +115,15 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vx = 0.0
 					sim.emit({"type": "land", "i": sim.idx_of(self), "hard": false})
 		"attack":
+			if move == "air_kick":
+				vy -= GRAVITY
+				y = maxf(0.0, y + vy)
+				if y <= 0.0:
+					state = "normal"
+					move = ""
+					vy = 0.0
+					held = inp.duplicate()
+					return
 			# Chain a previously stored press once the hit window opens.
 			if chain_next != "" and hit_done:
 				var mv: Dictionary = Moves.MOVES[move]
