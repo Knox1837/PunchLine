@@ -16,6 +16,8 @@ const POSES := {
 	"block": [-4, -88, -4, -46, 18, -98, 20, -80, 22, 0, -20, 0],
 	"parry": [8, -90, 2, -47, 44, -104, 2, -72, 30, 0, -22, 0],
 	"burst": [0, -98, 0, -52, 48, -122, -46, -122, 30, 0, -30, 0],
+	"dash": [26, -78, 8, -42, -24, -62, -34, -72, 32, -2, -38, -10],
+	"backdash": [-18, -86, -6, -44, 24, -88, 12, -76, 28, -6, -28, -12],
 	"squat": [6, -72, -4, -32, -12, -52, -18, -48, 18, 0, -18, 0],
 	"rise": [4, -96, 0, -52, 18, -112, -14, -108, 12, -18, -12, -4],
 	"fall": [0, -92, 0, -50, 30, -98, -28, -100, 16, -10, -14, -20],
@@ -268,6 +270,8 @@ func _goal(p, sim) -> Dictionary:
 		return {"pose": POSES[HOLDS[p.move]], "rot": 0.0}
 	if p.state == "squat":
 		return {"pose": POSES.squat, "rot": 0.0}
+	if p.state == "dash":
+		return {"pose": POSES.dash if p.dash_dir == p.face else POSES.backdash, "rot": 0.0}
 	if p.y > 0.0:
 		return {"pose": blend(POSES.fall, POSES.rise, clampf(p.vy / 8.0 + 0.5, 0.0, 1.0)), "rot": 0.0}
 	return {"pose": _stance(p, sim), "rot": 0.0}

@@ -70,6 +70,27 @@ func test_burst_needs_ki(r) -> void:
 	H.tap(sim, 1, "ki")
 	r.check("burst: no ki, no escape", sim.fighters[1].state, "hitstun")
 
+func test_double_tap_dashes(r) -> void:
+	var sim = H.sim_at(200.0, 700.0)
+	var blue = sim.fighters[0]
+	H.tap(sim, 0, "right")
+	H.tap(sim, 0, "right")
+	H.idle(sim, 30)
+	r.check("dash: double tap covers ground", blue.x > 320.0 and blue.state == "normal", true)
+
+func test_slow_taps_do_not_dash(r) -> void:
+	var sim = H.sim_at(200.0, 700.0)
+	H.tap(sim, 0, "right")
+	H.idle(sim, 30)
+	H.tap(sim, 0, "right")
+	r.check("dash: slow taps only walk", sim.fighters[0].state, "normal")
+
+func test_backdash_is_briefly_safe(r) -> void:
+	var sim = H.sim_at(400.0, 460.0)
+	H.tap(sim, 1, "right")
+	H.tap(sim, 1, "right")
+	r.check("dash: backdash starts invulnerable", sim.fighters[1].invulnerable(), true)
+
 func test_early_air_kick_still_lands(r) -> void:
 	var sim = H.sim_at(300.0, 700.0)
 	H.tap(sim, 0, "jump")

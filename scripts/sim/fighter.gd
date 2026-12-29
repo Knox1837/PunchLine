@@ -32,6 +32,12 @@ const BURST_COST := 35.0
 const BURST_RANGE := 170.0
 const BURST_GRACE := 24
 
+const DASH_TAP := 14        # second press must come within this many ticks
+const DASH_TICKS := 14
+const DASH_SPEED := 11.0
+const BACKDASH_SPEED := 9.0
+const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
+
 var x := 0.0
 var y := 0.0
 var vx := 0.0
@@ -57,6 +63,9 @@ var chain_hits := 0     # hits taken in the current string
 var calm := 0           # ticks since last stunned or floored
 var grace := 0          # ticks of invulnerability left
 var knocked_away := false
+var tap_dir := 0
+var tap_ttl := 0
+var dash_dir := 0
 var charge := 0.0
 var held: Dictionary = {}
 var title := ""
@@ -75,6 +84,8 @@ func can_act() -> bool:
 	return state == "normal"
 
 func invulnerable() -> bool:
+	if state == "dash" and dash_dir != face and t < BACKDASH_SAFE:
+		return true
 	return state in ["down", "getup"] or grace > 0 or (knocked_away and state == "launched")
 
 func body_top() -> float:
@@ -110,6 +121,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	parry = maxi(0, parry - 1)
 	parry_cd = maxi(0, parry_cd - 1)
 	grace = maxi(0, grace - 1)
+	tap_ttl = maxi(0, tap_ttl - 1)
 	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
 	if calm >= STRING_RESET:
 		chain_hits = 0
@@ -122,6 +134,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 	match state:
 		"normal":
 			_tick_normal(inp, foe, sim, p_jump, p_punch, p_kick, p_ki)
+		"dash":
+			_tick_dash(p_jump, p_punch, p_kick)
 		"squat":
 			vx = 0.0
 			t += 1
@@ -289,7 +303,34 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		t = 0
 		vx = 0.0
 		return
+	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
+	if tapped != 0:
+		if tapped == tap_dir and tap_ttl > 0:
+			state = "dash"
+			t = 0
+			dash_dir = tapped
+			tap_ttl = 0
+			sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": tapped})
+			return
+		tap_dir = tapped
+		tap_ttl = DASH_TAP
 	vx = _dir(inp) * WALK
+
+func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
+	t += 1
+	var forward := dash_dir == face
+	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
+	if forward and (p_punch or p_kick):
+		start_move("jab" if p_punch else "kick")
+		vx = dash_dir * 7.0
+	elif p_jump:
+		state = "squat"
+		t = 0
+		vx = 0.0
+	elif t >= DASH_TICKS:
+		state = "normal"
+		t = 0
+		vx = 0.0
 
 func _launched_physics(inp: Dictionary, sim) -> void:
 	vx *= 0.95
