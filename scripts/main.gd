@@ -4,6 +4,7 @@ const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const AI := preload("res://scripts/ai.gd")
 const Anim := preload("res://scripts/anim.gd")
+const FX := preload("res://scripts/fx.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -119,6 +120,8 @@ func _effects() -> void:
 	for m in impacts:
 		m.life -= 1
 	impacts = impacts.filter(func(m): return m.life > 0)
+	if not sim.boom.is_empty() and sim.boom.ttl > 0:
+		sim.boom.ttl -= 1
 
 func _draw() -> void:
 	draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
@@ -216,34 +219,25 @@ func _world_fx() -> void:
 	for p in sim.fighters:
 		var hands := Vector2(p.x + p.face * 52, Sim.FLOOR - p.y - 68)
 		if p.move == "kame_charge":
-			_glow(hands - Vector2(p.face * 84, -18), 8 + 18 * p.charge, Color("38b6ff"))
+			FX.charge(self, hands - Vector2(p.face * 84, -18), 8 + 18 * p.charge, sim.tick)
 		elif p.move == "kame_fire":
-			var end := hands + Vector2(p.face * minf(p.t * 25.0, 900.0), 0)
-			var w: float = 30 + 30 * p.charge + 5 * sin(sim.tick)
-			draw_line(hands, end, Color(0.2, 0.6, 1.0, 0.35), w * 1.7)
-			draw_line(hands, end, Color("38b6ff"), w)
-			draw_line(hands, end, Color.WHITE, w * 0.45)
-			_glow(hands, w * 0.5, Color("38b6ff"))
-			_glow(end, w * 0.6, Color("38b6ff"))
+			# The beam thins out over its last ticks.
+			var w: float = (30 + 30 * p.charge + 5 * sin(sim.tick)) * minf(1.0, (61 - p.t) / 9.0)
+			FX.beam(self, hands, p.face, minf(p.t * 25.0, 900.0), w, sim.tick)
 	for b in sim.projectiles:
-		var at := Vector2(b.x, Sim.FLOOR - b.y)
-		var tail := at - Vector2(b.vx * 6.0, 0)
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -12), tail, at + Vector2(0, 12)]), Color(c, 0.6))
-		_glow(at, 12, c)
+		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	if not sim.laser.is_empty():
 		var a := Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y)
 		var b := Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y)
-		draw_line(a, b, Color(1, 0.1, 0.1, 0.4), 14)
-		draw_line(a, b, Color("fff0f0"), 4)
+		FX.laser(self, a, b, sim.laser.ttl, sim.tick)
 	if not sim.bomb.is_empty():
-		_glow(Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, Color("5ad1ff"))
+		FX.bomb(self, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
 	for p in sim.fighters:
 		if p.move == "bomb_charge":
-			_glow(Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, Color("5ad1ff"))
+			FX.bomb(self, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
-		sim.boom.ttl -= 1
-		_glow(Vector2(sim.boom.x, Sim.FLOOR - 30), 6.0 * (20 - sim.boom.ttl), Color("5ad1ff"))
+		FX.explosion(self, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
 
 func _hud() -> void:
 	for i in 2:
