@@ -56,6 +56,7 @@ const LOOPS := {
 	"kame_charge": [-16.0, "charge_loop"],
 	"kame_fire": [-14.0, "beam_loop"],
 	"laser": [-12.0, "beam_loop"],
+	"rasengan_form": [-9.0, "charge_loop"],
 	"volcano": [-6.0, "beam_loop"],
 }
 

@@ -22,6 +22,10 @@ const WARP_COOLDOWN := 360 # ticks (6 s) before another teleport is offered
 const WARP_STEP := 55.0    # how far from the foe the Ninja appears, on the side the kunai struck
 const WARP_TICKS := 6      # ticks spent arriving, unable to act
 
+const RASEN_COST := 35.0   # shadow a Rasengan takes, spent once it has formed
+const RASEN_FORM := 18     # ticks to form it, standing; a hit stops it and the gauge is kept
+const RASEN_HOLD := 240    # ticks (4 s) it lasts in the hand
+
 const CAST := 12           # tick of the cast on which the clone appears
 const CAST_TICKS := 24     # the whole cast; it can be hit out of
 const LIFE := 300          # ticks (5 s) a clone lasts
@@ -57,14 +61,25 @@ static func press(f, inp: Dictionary, sim) -> void:
 	if f.state != "normal" or f.y > 0.0:
 		return
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
-	if back and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
+	# With a Rasengan in hand, Ki only throws: the teleport is set up with it.
+	var free: bool = f.rasengan == 0
+	if free and inp.get("block", false) and f.shadow >= RASEN_COST:
+		f.start_move("rasengan_form")
+		f.state = "power"
+	elif free and back and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
 		f.start_move("clone_cast")
 		f.state = "power"
-	elif inp.get("right" if f.face == 1 else "left", false) and f.shadow >= FLASH_COST:
+	elif free and inp.get("right" if f.face == 1 else "left", false) and f.shadow >= FLASH_COST:
 		f.start_move("flash_cut")
 		f.state = "power"
-	elif f.pouch > 0:
+	elif f.pouch > 0 or (not free and f.weapon != ""):
 		Weapons.wind_up(f)
+
+## The Rasengan is ready in the hand. Called by powers.gd on tick RASEN_FORM.
+static func form(f, sim) -> void:
+	f.shadow = maxf(0.0, f.shadow - RASEN_COST)
+	f.rasengan = RASEN_HOLD
+	sim.emit({"type": "rasengan", "i": sim.idx_of(f)})
 
 ## A thrown kunai has hit the foe or its guard, flying in direction dir.
 static func mark(f, dir: int) -> void:
@@ -220,10 +235,10 @@ static func dispel(sim, c: Dictionary, struck: bool) -> void:
 static func _post(owner, foe) -> float:
 	return clampf(2.0 * foe.x - owner.x, owner.LEFT + owner.MARGIN, owner.WIDTH - owner.MARGIN)
 
-## Ground strikes are repeated; throws and air moves are not.
+## Ground strikes are repeated; throws, air moves and the Rasengan are not.
 static func _copied(move: String) -> bool:
 	var mv: Dictionary = Moves.MOVES[move]
-	return not mv.get("throw", false) and not mv.get("air", false)
+	return not mv.get("throw", false) and not mv.get("air", false) and not mv.get("orb", false)
 
 ## The damage done by something the foe threw or fired that has reached the
 ## clone, which uses it up. A Kamehameha is more than any clone can take.

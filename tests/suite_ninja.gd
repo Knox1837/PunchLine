@@ -130,6 +130,41 @@ func _land_kunai(sim, red: Array = []) -> void:
 		if sim.events.any(func(ev): return ev.type == "weapon_hit"):
 			return
 
+func test_a_rasengan_is_formed_with_block_and_ki(r) -> void:
+	var sim = _match(300.0, 600.0)
+	var blue = sim.fighters[0]
+	blue.shadow = 50.0
+	_play(sim, Ninja.RASEN_FORM, {0: ["block", "ki"]})
+	r.check("block + Ki forms it, for shadow", [blue.rasengan > 0, blue.shadow, blue.pouch], [true, 50.0 - Ninja.RASEN_COST, 2])
+	H.idle(sim, Ninja.RASEN_HOLD)
+	r.check("it does not last", blue.rasengan, 0)
+	sim = _match(300.0, 370.0)
+	blue = sim.fighters[0]
+	blue.shadow = 50.0
+	_play(sim, 40, {0: ["block", "ki"]}, {4: ["punch"]})
+	r.check("a hit while forming stops it and keeps the gauge", [blue.rasengan, blue.shadow], [0, 50.0])
+	blue.rasengan = 100
+	_play(sim, 40, {}, {0: ["punch"]})
+	r.check("and a hit scatters one already formed", blue.rasengan, 0)
+
+func test_punch_drives_the_rasengan_in(r) -> void:
+	for red in [[], ["block"]]:
+		var sim = _match(300.0, 380.0)
+		sim.fighters[0].rasengan = 100
+		var hits := _of(_play(sim, 30, {0: ["punch"]}, {-1: red}), "hit")
+		var dmg: int = int(Moves.MOVES.rasengan.chip if red else Moves.MOVES.rasengan.dmg)
+		r.check("%s Rasengan" % ("a blocked" if red else "an unguarded"), [hits.map(func(ev): return ev.move), sim.fighters[1].hp, sim.fighters[0].rasengan], [["rasengan"], 100 - dmg, 0])
+
+func test_the_rasengan_combos_out_of_a_teleport(r) -> void:
+	var sim = _match(150.0, 600.0)
+	var blue = sim.fighters[0]
+	blue.rasengan = Ninja.RASEN_HOLD
+	_land_kunai(sim)
+	r.check("kunai are thrown with it in hand", [sim.fighters[1].hp, blue.rasengan > 0], [93, true])
+	var seen := _play(sim, 40, {0: ["ki"], 8: ["punch"]})
+	var hits := _of(seen, "hit")
+	r.check("teleport, then punch: it lands as the second hit of a combo", hits.map(func(ev): return [ev.move, ev.blocked, ev.combo]), [["rasengan", false, 2]])
+
 func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
 	for red in [[], ["block"]]:
 		var title: String = "a blocked kunai" if red else "a kunai that hits"
@@ -382,7 +417,7 @@ func test_enough_hits_end_the_clone(r) -> void:
 	r.check("elbow and cross wear it down", _of(seen, "clone_hit").map(func(ev): return ev.hp), [Ninja.HP - 6, Ninja.HP - 11])
 	r.check("and the uppercut ends it", [sim.clones.size(), _of(seen, "clone_end").map(func(ev): return ev.struck)], [0, [true]])
 	var heavy: Array = Moves.MOVES.keys().filter(func(m): return int(Moves.MOVES[m].dmg) >= Ninja.HP)
-	r.check("no single strike but the cleave does it at once", heavy, ["cleave"])
+	r.check("no single strike but the cleave or the Rasengan does it at once", heavy, ["cleave", "rasengan", "air_rasengan"])
 
 func test_a_hit_stops_the_clone_repeating(r) -> void:
 	# Red's elbow reaches the clone on the tick it starts to repeat the Ninja's cut.
