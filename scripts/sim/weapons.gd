@@ -68,6 +68,7 @@ static func _drop(sim, f) -> void:
 static func _hit(sim, b: Dictionary, foe) -> void:
 	var dir: int = 1 if b.vx > 0.0 else -1
 	var blocked: bool = foe.blocking and foe.face == -dir
+	var reeling: bool = foe.state in ["hitstun", "launched"]
 	if blocked:
 		foe.hp = maxi(0, foe.hp - int(b.get("chip", CHIP)))
 		foe.vx = dir * BLOCK_PUSH
@@ -80,4 +81,7 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 	var owner = sim.fighters[b.owner]
 	if not owner.kit.ki:
 		Ninja.mark(owner, dir)
+		# A strike after the teleport carries this string on.
+		if not blocked:
+			owner.combo = owner.combo + 1 if reeling else 1
 	sim.emit({"type": "weapon_hit", "i": 1 - b.owner, "x": foe.x, "y": b.y, "dir": dir, "blocked": blocked})

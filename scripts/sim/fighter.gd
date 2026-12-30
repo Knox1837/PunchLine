@@ -116,6 +116,7 @@ var sub_cd := 0           # ticks until the Substitution is ready again
 var warp := 0             # ticks left to teleport to a kunai that landed
 var warp_dir := 1         # the way that kunai was flying
 var warp_cd := 0          # ticks until a teleport can be offered again
+var rasengan := 0         # ticks left on the Rasengan in hand, if one is formed
 var recover_asked := false   # jump was tapped in time during this launch
 var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
@@ -188,6 +189,8 @@ func start_move(name: String) -> void:
 	buffer = ""
 	buffer_ttl = 0
 	connected = false
+	if Moves.MOVES.get(name, {}).get("orb", false):
+		rasengan = 0
 	# Air moves keep the jump's momentum.
 	if not Moves.is_air(name):
 		halt()
@@ -223,6 +226,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
+	if rasengan > 0:
+		# Being hit scatters it.
+		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
 
 	if p_ki and can_warp():
 		Ninja.warp(self, foe, sim)
@@ -236,6 +242,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 			_burst(foe, sim)
 		else:
 			Ninja.substitute(self, foe, sim)
+
+	# A Rasengan can be driven in straight out of a teleport, without waiting to arrive.
+	if p_punch and rasengan > 0 and state == "power" and move == "warp":
+		_thrust()
 
 	match state:
 		"normal":
@@ -262,7 +272,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 				sim.emit({"type": "jump", "i": sim.idx_of(self), "air": true, "x": x, "y": y})
 			if (p_punch or p_kick) and move == "" and not air_used:
 				air_used = true
-				start_move("air_punch" if p_punch else "air_kick")
+				if p_punch and rasengan > 0:
+					_thrust()
+				else:
+					start_move("air_punch" if p_punch else "air_kick")
 			vy -= gravity
 			y += vy
 			if y <= 0.0:
@@ -406,6 +419,10 @@ func can_burst() -> bool:
 	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
 
+func _thrust() -> void:
+	air_used = air_used or y > 0.0
+	start_move("air_rasengan" if y > 0.0 else "rasengan")
+
 ## A kunai has landed and the Ninja is free to follow it, or still finishing a throw.
 func can_warp() -> bool:
 	var free: bool = state in ["normal", "squat", "air"] or (state == "power" and move == "kunai_throw")
@@ -485,6 +502,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	if p_punch and p_kick:
 		start_move("throw")
 		return
+	if p_punch and rasengan > 0:
+		_thrust()
+		return
 	if p_punch and weapon != "":
 		Weapons.wind_up(self)
 		return
@@ -525,7 +545,10 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	var forward := dash_dir == face
 	vx = dash_dir * speed() * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
 	if forward and (p_punch or p_kick):
-		start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
+		if p_punch and not p_kick and rasengan > 0:
+			_thrust()
+		else:
+			start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
 		vx = dash_dir * 7.0
 	elif p_jump:
 		state = "squat"
