@@ -486,7 +486,8 @@ func update(p, sim) -> void:
 				rot = wrapf(-TAU * turn, -PI, PI)
 			_add_trail(p)
 		else:
-			pose = sample(POWERS[p.move], p.t, from, p.kit.sword)
+			# A held eye beam stays on its glare for as long as it lasts.
+			pose = sample(POWERS[p.move], mini(p.t, 13) if p.move == "laser" else p.t, from, p.kit.sword)
 			if p.move == "kame_fire":
 				_tremble(sim.tick, 1.5)
 		_grip(p)

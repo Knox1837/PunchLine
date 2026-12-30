@@ -117,6 +117,9 @@ var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
 var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
+var aim := 0.0              # height the eye beam points at
+var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
+var laser_jump := false     # the eye beam was started with jump held too
 
 func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0

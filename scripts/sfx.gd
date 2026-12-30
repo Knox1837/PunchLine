@@ -43,7 +43,7 @@ const CUES := {
 # Ki move: [cue, tick it is heard on] (see powers.gd).
 const POWERS := {
 	"blast": ["blast", 8],
-	"laser": ["laser", 5],
+	"laser": ["laser", 8],
 	"kame_fire": ["beam", 0],
 	"bomb_throw": ["throw_bomb", 0],
 }
@@ -54,6 +54,7 @@ const LOOPS := {
 	"bomb_charge": [-8.0, "charge_loop"],
 	"kame_charge": [-16.0, "charge_loop"],
 	"kame_fire": [-14.0, "beam_loop"],
+	"laser": [-12.0, "beam_loop"],
 }
 
 var streams := {}

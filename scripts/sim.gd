@@ -37,7 +37,6 @@ var events: Array[Dictionary] = []
 var tick := 0
 var latched: Array = [{}, {}]
 var projectiles: Array = []
-var laser: Dictionary = {}
 var bomb: Dictionary = {}
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
@@ -71,7 +70,6 @@ func reset() -> void:
 	events = []
 	tick = 0
 	projectiles = []
-	laser = {}
 	bomb = {}
 	boom = {}
 	clash = {}
@@ -326,7 +324,7 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 		foe.ki = minf(100.0, foe.ki + 4.0)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
-func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
+func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, gain: bool = true) -> void:
 	if foe.invulnerable():
 		return
 	var dir: int = att.face
@@ -334,7 +332,7 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.hp = maxi(0, foe.hp - maxi(1, int(dmg * chip)))
 		foe.vx = dir * 4.0
 		return
-	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": 6}, dmg, self)
+	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": stop}, dmg, self)
 	if att.x == foe.x:
 		foe.face = -dir
 	if launch != Vector2.ZERO:
@@ -344,7 +342,8 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
 	foe.count_hit(dir, self)
-	_gain(att, foe)
+	if gain:
+		_gain(att, foe)
 
 func _pushbox() -> void:
 	var a = fighters[0]

@@ -74,3 +74,28 @@ func test_overdrive_halves_ki_costs(r) -> void:
 	H.idle(sim, 1)
 	H.tap(sim, 0, "ki")
 	r.check("overdrive: a blast costs half", blue.ki, 32.5)
+
+func _lasering(ki: float):
+	var sim = H.sim_at(250.0, 650.0)
+	sim.fighters[0].ki = ki
+	H.run(sim, ["jump", "ki"], [], 20)
+	return sim
+
+func test_the_laser_lasts_while_held(r) -> void:
+	var sim = _lasering(80.0)
+	H.run(sim, ["jump", "ki"], [], 40)
+	var blue = sim.fighters[0]
+	r.check("laser: still firing, burning Ki, hurting", [blue.move, blue.ki < 65.0, sim.fighters[1].hp < 100], ["laser", true, true])
+	H.idle(sim, 10)
+	r.check("laser: stops when the keys are let go", blue.move, "")
+
+func test_the_laser_stops_when_ki_runs_out(r) -> void:
+	var sim = _lasering(20.0)
+	H.run(sim, ["jump", "ki"], [], 80)
+	r.check("laser: an empty meter ends it", [sim.fighters[0].move, sim.fighters[0].ki], ["", 0.0])
+
+func test_the_laser_gives_no_ki_back(r) -> void:
+	var sim = _lasering(60.0)
+	var before: float = sim.fighters[0].ki
+	H.run(sim, ["jump", "ki"], [], 30)
+	r.check("laser: it cannot feed itself", sim.fighters[0].ki < before, true)
