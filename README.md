@@ -51,6 +51,7 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 | Throw a kunai you are holding | punch, standing |
 | Double jump (Ninja) | jump again in the air |
 | Teleport to your kunai (Ninja) | Ki just after it hits or is blocked |
+| Rasengan (Ninja) | block + Ki to form it, then punch |
 | Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
 Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
@@ -153,6 +154,17 @@ Ninja needs a moment to arrive and is not protected while doing so. A kunai that
 misses, or strikes a shadow clone, offers nothing. After a teleport none is
 offered for 6 s (half that during Overdrive).
 
+**Rasengan** is block + Ki with at least 35 shadow (below that Ki still throws a
+kunai). It takes 0.3 s to form, standing; a hit then stops it and the gauge is
+kept. It stays in the free hand for 4 s, and any hit scatters it. The next punch
+drives it in, standing, out of a forward dash or in the air, for 16 damage and a
+launch; a block leaves 4 of that. It is used up even if it misses. While holding
+it, Ki only throws kunai (no Flash Cut or Shadow Clone). The clone does not copy
+it.
+
+**Rasengan teleport combo:** form it, throw a kunai, press Ki when it lands and
+then punch. The punch can be pressed while still arriving.
+
 **The shadow gauge** gains 17 for each cut that lands unblocked, so six fill it,
 and 40 from a Ki orb. Kicks, kunai and the clone's hits add nothing, and nothing
 builds while a clone is out.
@@ -169,7 +181,7 @@ A strike that reaches it does its usual damage to the clone, stops whatever it
 was doing and leaves it reeling for about a quarter of a second, in which it
 repeats nothing. A kunai does its 10 to it (7 from a pouch), a Ki blast or a
 snowball 5, and each is used up on it. So a three-hit string ends a clone, as do
-two kunai, and only the Ninja's own cleave does it in one. It still goes at once if
+two kunai, and only the Ninja's own cleave or Rasengan does it in one. It still goes at once if
 it is parried, if a Kamehameha reaches it, or if the Ninja is launched or
 knocked down.
 

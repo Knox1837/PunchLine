@@ -583,6 +583,15 @@ func _snowball(at: Vector2, v := Vector2.ZERO) -> void:
 	draw_circle(at, 9.0, Color("9fc6e6"))
 	draw_circle(at + Vector2(-1.5, -1.5), 7.0, Color.WHITE)
 
+## The Rasengan: a spinning ball of chakra, r across its core.
+func _rasengan(at: Vector2, r: float) -> void:
+	draw_circle(at, r * 1.6, Color(0.3, 0.65, 1.0, 0.25))
+	draw_circle(at, r, Color("4cb4ff"))
+	draw_circle(at, r * 0.5, Color(1, 1, 1, 0.9))
+	for n in 3:
+		var turn: float = sim.tick * 0.55 + n * TAU / 3.0
+		draw_arc(at, r * (0.7 + 0.3 * n), turn, turn + 2.2, 12, Color(0.85, 0.96, 1.0, 0.9), 1.5)
+
 ## A kunai with its point along d: ring, wrapped grip, leaf blade.
 func _kunai(at: Vector2, d: Vector2, s := 1.0) -> void:
 	var n := d.orthogonal() * s
@@ -877,6 +886,16 @@ func _world_fx() -> void:
 		# The weapon in hand, point up until it is thrown.
 		if p.weapon != "" or (p.state == "power" and p.move == "kunai_throw" and p.t < Weapons.RELEASE):
 			_kunai(anims[i].joint(p, 4), Vector2(p.face * 0.5, -0.866))
+		# The Rasengan in the free hand: growing as it forms, flickering as it fades.
+		var forming: bool = p.state == "power" and p.move == "rasengan_form"
+		var thrusting: bool = p.state == "attack" and p.move in ["rasengan", "air_rasengan"] \
+				and p.t <= int(Moves.MOVES[p.move].startup) + int(Moves.MOVES[p.move].hold)
+		if forming:
+			_rasengan(anims[i].joint(p, 6), 3.0 + 9.0 * p.t / float(Ninja.RASEN_FORM))
+		elif thrusting:
+			_rasengan(anims[i].joint(p, 6), 17.0)
+		elif p.rasengan > 60 or (p.rasengan > 0 and (p.rasengan / 4) % 2 == 0):
+			_rasengan(anims[i].joint(p, 6), 12.0)
 	for b in sim.thrown:
 		var at := Vector2(b.x, Sim.FLOOR - b.y)
 		var d := Vector2(signf(b.vx), 0.0)
@@ -1149,6 +1168,8 @@ func _hud() -> void:
 			_text("PRESS KI TO BREAK FREE" if p.kit.ki else "PRESS %s NOW TO SUBSTITUTE" % key, x, 74, 15, Color.WHITE, 370)
 		elif p.can_warp():
 			_text("PRESS %s TO TELEPORT" % key, x, 74, 15, Color.WHITE, 370)
+		elif p.rasengan > 0:
+			_text("RASENGAN:  PUNCH TO STRIKE", x, 74, 13, Color("8fd4ff"), 370)
 		elif p.weapon != "":
 			_text("KUNAI:  PUNCH TO THROW", x, 74, 13, STEEL, 370)
 		elif can_cast:
@@ -1160,8 +1181,13 @@ func _hud() -> void:
 			_text("SUBSTITUTION  " + wait, x + 85, 74, 12, Color(1, 1, 1, lit), 285)
 			draw_rect(Rect2(x + 167, 79, 120, 3), Color(1, 1, 1, 0.16))
 			draw_rect(Rect2(x + 167, 79, 120.0 * (1.0 - p.sub_cd / float(Ninja.SUB_COOLDOWN)), 3), Color(1, 1, 1, lit))
-		elif p.warp_cd > 0:
-			_text("TELEPORT  %d s" % ceili(p.warp_cd / 60.0), x + 85, 94, 12, Color(1, 1, 1, 0.5), 285)
+		var notes: Array[String] = []
+		if not p.kit.ki and p.rasengan == 0 and p.shadow >= Ninja.RASEN_COST:
+			notes.append("RASENGAN:  BLOCK + KI")
+		if p.warp_cd > 0:
+			notes.append("TELEPORT  %d s" % ceili(p.warp_cd / 60.0))
+		if not comboing and not notes.is_empty():
+			_text("     ".join(notes), x, 94, 12, Color(1, 1, 1, 0.7), 370)
 		if comboing:
 			# The counter swells on each hit and earns a title as it grows.
 			var title: String = "UNSTOPPABLE!" if p.combo >= 6 else ("BRUTAL!" if p.combo >= 4 else "")

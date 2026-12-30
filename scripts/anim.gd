@@ -54,6 +54,19 @@ const POSES := {
 # Timed clips: [phase, pose]. Phase 0 = start, 1 = the contact tick,
 # 2 = end of the hold, 3 = end of recovery. A String names an entry in POSES.
 const ATTACKS := {
+	# Drawn back in the free hand, then driven in palm first.
+	"rasengan": [
+		[0.5, [-8, -86, -2, -44, 22, -58, -42, -68, 28, 0, -24, 0]],
+		[1.0, [28, -80, 8, -44, -10, -60, 80, -74, 42, 0, -34, 0]],
+		[2.0, [26, -80, 8, -44, -10, -60, 76, -74, 42, 0, -34, 0]],
+		[3.0, "idle"],
+	],
+	"air_rasengan": [
+		[0.5, [-4, -90, -2, -50, 16, -80, -30, -100, 14, -26, -14, -22]],
+		[1.0, [20, -86, -2, -50, -14, -70, 70, -62, 12, -22, -28, -18]],
+		[2.0, [20, -84, -2, -50, -14, -68, 68, -56, 12, -22, -28, -18]],
+		[3.0, "fall"],
+	],
 	"jab": [
 		[0.45, [-3, -90, -1, -47, 12, -80, 14, -76, 22, 0, -20, 0]],
 		[1.0, [14, -90, 4, -48, 66, -90, 0, -72, 28, 0, -24, 0]],
@@ -350,6 +363,11 @@ const POWERS := {
 		[28.0, [-10, -90, -4, -47, 8, -82, 0, -80, 18, 0, -28, 0]],
 		[42.0, "idle"],
 	],
+	# Both hands cupped at the hip while the Rasengan spins up (see ninja.gd).
+	"rasengan_form": [
+		[6.0, [4, -84, 0, -44, 6, -52, -22, -58, 26, 0, -24, 0]],
+		[18.0, [6, -82, 0, -42, -10, -48, -28, -64, 28, 0, -26, 0]],
+	],
 	# Arriving at a kunai that landed.
 	"warp": [
 		[3.0, "crouch"],
@@ -623,6 +641,12 @@ func _grip(p) -> void:
 		return
 	var drawn: bool = POWER_BLADES.has(p.move) and absf(wrapf(blade - SHEATHED, -180.0, 180.0)) > 1.0
 	var both: bool = BLADES.has(p.move) if p.state == "attack" else (drawn or (p.state in ["normal", "blockstun"] and p.y <= 0.0))
+	if p.rasengan > 0 and p.state != "attack":
+		both = false
+		# The free hand holds the Rasengan out behind.
+		if p.state != "power":
+			pose[6] = lerpf(pose[6], -28.0, 0.5)
+			pose[7] = lerpf(pose[7], -64.0, 0.5)
 	grip = lerpf(grip, 1.0 if both else 0.0, 0.5)
 	var hilt := point(pose, blade, flat, -HILT / BLADE)
 	pose[6] = lerpf(pose[6], hilt.x, grip)
