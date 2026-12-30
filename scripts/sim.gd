@@ -258,6 +258,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			if foe.juggle >= 3:
 				return  # juggle cap: they fall out invulnerable
 			foe.juggle += 1
+			foe.t = 0   # a fresh window to recover in
 			p.combo += 1
 			striker.connected = true
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
@@ -294,6 +295,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.y = maxf(foe.y, 1.0)
 				foe.juggle = 0
 				foe.bounced = false
+				foe.no_recover = thrown
 				if thrown:
 					# A throw ends in a knockdown with no follow-up.
 					foe.juggle = 3

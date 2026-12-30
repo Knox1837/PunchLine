@@ -90,6 +90,11 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _follow_up(me, cfg, plan)
 		return plan
 
+	# Flip out of a launch some of the time
+	if me.state == "launched" and me.t < me.RECOVER_TO and not plan.jump and randf() < cfg.block * 0.08:
+		plan = _keys(["jump"])
+		return plan
+
 	# Can't act while stunned, mid-attack, jumping, knocked down or using a power
 	if not me.can_act():
 		plan = Sim.no_input()

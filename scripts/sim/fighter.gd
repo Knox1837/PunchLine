@@ -44,6 +44,11 @@ const DASH_SPEED := 11.0
 const BACKDASH_SPEED := 9.0
 const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
 
+# Air recovery: jump tapped early in a launch flips the victim out.
+const RECOVER_AT := 10      # the flip happens no sooner than this into the launch
+const RECOVER_TO := 18      # the last tick a tap still counts
+const RECOVER_GRACE := 8    # untouchable only this long, so it can be baited
+
 const THROW_SLOP := 2       # punch and kick this close together count as a throw
 
 const SLIDE := 0.3          # share of the usual friction left on a floor with no grip at all
@@ -96,6 +101,8 @@ var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
 var refills: Array = []   # ticks until each thrown one is replaced
 var sub_cd := 0           # ticks until the Substitution is ready again
+var recover_asked := false   # jump was tapped in time during this launch
+var no_recover := false      # this launch cannot be flipped out of (a throw)
 
 func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0
@@ -289,7 +296,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				t = 0
 				blocking = guard
 		"launched":
-			_launched_physics(inp, sim)
+			_launched_physics(inp, sim, p_jump)
 		"down":
 			drag(0.9)
 			t += 1
@@ -467,7 +474,15 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 		t = 0
 		halt()
 
-func _launched_physics(inp: Dictionary, sim) -> void:
+func _launched_physics(_inp: Dictionary, sim, p_jump: bool) -> void:
+	t += 1
+	if t == 1:
+		recover_asked = false
+	if p_jump and t <= RECOVER_TO:
+		recover_asked = true
+	if recover_asked and t >= RECOVER_AT and y > 0.0 and not knocked_away and not no_recover and hp > 0:
+		_recover(sim)
+		return
 	vx *= 0.95
 	vy -= gravity
 	y += vy
@@ -484,7 +499,23 @@ func _launched_physics(inp: Dictionary, sim) -> void:
 			vy = 0.0
 			state = "down"
 			t = 0
+			no_recover = false
 			halt()
+
+## Flip out of a launch: back in the air and free, but with no air attack.
+func _recover(sim) -> void:
+	state = "air"
+	t = 0
+	move = ""
+	vx *= 0.3
+	vy = maxf(vy, 5.0)
+	grace = RECOVER_GRACE
+	juggle = 0
+	bounced = false
+	recover_asked = false
+	air_used = true
+	air_jumps = 0
+	sim.emit({"type": "recover", "i": sim.idx_of(self), "x": x, "y": y})
 
 ## Called by the sim on the attacker when its hit is parried.
 func get_parried(dir: int, sim) -> void:
