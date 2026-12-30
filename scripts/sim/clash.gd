@@ -40,7 +40,6 @@ static func check(sim) -> void:
 	sim.clash = {"t": 0, "winner": _winner(a, b), "head_start": head_start, "lead": lead,
 		"from": [a.x, b.x], "to": _spread(sim)}
 	sim.projectiles = []
-	sim.laser = {}
 	sim.emit({"type": "clash_start"})
 
 ## Both have already paid for the beam, so this compares what is left.

@@ -5,7 +5,18 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 
-const COST := {"blast": 15.0, "laser": 25.0, "kame": 30.0, "bomb": 100.0}
+# The laser's entry is what it takes to start it; the beam itself is paid as it runs.
+const COST := {"blast": 15.0, "laser": 10.0, "kame": 30.0, "bomb": 100.0}
+
+# The eye beam runs for as long as its keys are held and there is Ki to burn.
+const LASER_DRAIN := 0.5       # Ki per tick
+const LASER_FIRST := 8         # the tick the beam leaves the eyes
+const LASER_MIN := 18          # a tap still fires at least this long
+const LASER_PULSE := 10        # ticks between hits
+const LASER_DMG := 3
+const LASER_TRACK := 3.0       # how fast the beam can follow the foe up or down
+const LASER_WIDE := 55.0       # further than this above or below the chest, it misses
+const EYES := 108.0
 
 const BLAST_TICK := 8  # the blast leaves the hands
 const HOLD_TICKS := 6  # Ki still held this long past then means Kamehameha
@@ -20,11 +31,35 @@ static func press(f, inp: Dictionary, sim) -> void:
 		f.ki = 0.0
 		_begin(f, "bomb_charge")
 	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= f.cost(COST.laser):
-		f.ki -= f.cost(COST.laser)
-		_begin(f, "laser")
+		_laser(f, inp)
 	elif grounded and f.ki >= f.cost(COST.blast):
 		f.ki -= f.cost(COST.blast)
 		_begin(f, "blast")
+
+static func _laser(f, inp: Dictionary) -> void:
+	_begin(f, "laser")
+	f.laser_jump = inp.get("jump", false)
+
+static func _tick_laser(f, inp: Dictionary, foe, sim) -> void:
+	# Every key that started it has to stay down.
+	var holding: bool = inp.get("ki", false) and (not f.laser_jump or inp.get("jump", false))
+	if f.ki <= 0.0 or (f.t > LASER_MIN and not holding):
+		_end(f)
+		return
+	if f.t < LASER_FIRST:
+		return
+	f.ki = maxf(0.0, f.ki - f.cost(LASER_DRAIN))
+	var chest: float = foe.y + 75.0
+	if f.t == LASER_FIRST:
+		f.aim = chest
+	f.aim = move_toward(f.aim, chest, LASER_TRACK)
+	var ahead: bool = (foe.x - f.x) * f.face > 0.0
+	var hit: bool = ahead and not foe.invulnerable() and absf(f.aim - chest) < LASER_WIDE
+	var end_x: float = foe.x if hit else (sim.WIDTH if f.face == 1 else 0.0)
+	f.beam_to = Vector2(end_x, f.aim)
+	if hit and (f.t - LASER_FIRST) % LASER_PULSE == 0:
+		# A light hit-stop, and no meter back, or it would feed itself.
+		sim.power_hit(f, foe, LASER_DMG, Vector2.ZERO, 0.25, 2, false)
 
 static func _begin(f, m: String) -> void:
 	f.start_move(m)
@@ -52,8 +87,8 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		"blast":
 			# Jump pressed just after Ki still means laser eyes.
 			if f.t <= 4 and inp.get("jump", false) and f.ki + f.cost(COST.blast) >= f.cost(COST.laser):
-				f.ki += f.cost(COST.blast) - f.cost(COST.laser)
-				_begin(f, "laser")
+				f.ki += f.cost(COST.blast)
+				_laser(f, inp)
 				return
 			if f.t == BLAST_TICK and holding and f.ki + f.cost(COST.blast) >= f.cost(COST.kame):
 				# Wait in the wind-up until this is clearly a tap or a hold.
@@ -83,16 +118,7 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t >= 60:
 				_end(f)
 		"laser":
-			if f.t == 5:
-				# Aimed from the eyes at the foe's chest; blockable.
-				var eyes := Vector2(f.x, f.y + 108.0)
-				var hit: bool = (foe.x - f.x) * f.face > 0.0 and not foe.invulnerable()
-				var end := Vector2(foe.x, foe.y + 75.0) if hit else eyes + Vector2(f.face * 600.0, 0)
-				sim.laser = {"a": eyes, "b": end, "ttl": 10}
-				if hit:
-					sim.power_hit(f, foe, 7, Vector2(1, 7), 0.25)
-			if f.t >= 20:
-				_end(f)
+			_tick_laser(f, inp, foe, sim)
 		"bomb_charge":
 			f.charge = minf(1.0, f.t / 60.0)
 			if not holding and f.t >= 60:
@@ -121,10 +147,6 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 
 static func step_world(sim) -> void:
-	if not sim.laser.is_empty():
-		sim.laser.ttl -= 1
-		if sim.laser.ttl <= 0:
-			sim.laser = {}
 	for p in sim.projectiles.duplicate():
 		p.x += p.vx
 		var owner = sim.fighters[p.owner]

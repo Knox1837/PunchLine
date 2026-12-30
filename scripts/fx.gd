@@ -62,15 +62,6 @@ static func beam_glow(ci: CanvasItem, from: Vector2, dir: float, length: float, 
 	_sprite(ci, "orb", from, _square(width * 1.8), Color(color, 0.55))
 	_sprite(ci, "star", from, _square(width * 2.6), Color(0.85, 0.96, 1.0, 0.6), tick * 0.09)
 
-static func laser_glow(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
-	var k := clampf(ttl / 10.0, 0.0, 1.0)
-	var eye := a + Vector2(signf(b.x - a.x) * 20.0, 0)
-	var line := b - eye
-	_sprite(ci, "streak", eye + line * 0.5, Vector2(90.0 * k, line.length() * 1.1), Color(1.0, 0.15, 0.15, k), line.angle() + PI / 2.0)
-	_sprite(ci, "star", eye, _square(60.0 * k), Color(1.0, 0.4, 0.4, k))
-	_sprite(ci, "burn", b, _square(100.0 - 30.0 * k), Color(1.0, 0.45, 0.15, k), tick * 0.3)
-	_sprite(ci, "orb", b, _square(70.0 * k), Color(1.0, 0.6, 0.3, k))
-
 static func bomb_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
 	_sprite(ci, "orb", at, _square(r * 4.0), Color(SPIRIT, 0.4))
 	_sprite(ci, "light", at, _square(r * 2.6), Color(0.6, 0.9, 1.0, 0.3), tick * 0.04)
@@ -238,25 +229,6 @@ static func clash_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void
 	_sprite(ci, "star", at, _square(r * 8.0), Color(1, 1, 1, 0.8), tick * 0.03)
 	_sprite(ci, "spark_b", at, _square(r * 6.0), Color(0.9, 0.8, 1.0, 0.8), floorf(tick / 3.0) * 1.7)
 
-## Laser eyes: two searing threads, crackling arcs and a burn where they land.
-static func laser(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
-	var k := clampf(ttl / 10.0, 0.0, 1.0)
-	var dir := signf(b.x - a.x)
-	var eye := a + Vector2(dir * 20.0, 0)
-	for n in 2:
-		var start := eye + Vector2(dir * n * 7.0, n * 2.0)
-		var stop := b + Vector2(0, (n * 2 - 1) * 5.0)
-		ci.draw_line(start, stop, Color(1.0, 0.05, 0.1, 0.3 * k), 12.0 * k + 2.0)
-		ci.draw_line(start, stop, Color(1.0, 0.15, 0.15, k), 5.0 * k + 1.0, true)
-		ci.draw_line(start, stop, Color(1.0, 0.92, 0.9, k), 1.5, true)
-		_burst(ci, start, 2.0, 9.0 * k + 3.0, 4, tick * 0.5, tick + n, Color(1.0, 0.5, 0.45, k))
-	_bolt(ci, eye, b, 22.0, tick * 1.9, Color(1.0, 0.35, 0.3, 0.8 * k), 1.5)
-	_burst(ci, b, 7.0, 30.0 * k + 6.0, 9, tick * 0.4, tick, Color(1.0, 0.3, 0.1, 0.85 * k))
-	_burst(ci, b, 4.0, 15.0 * k + 3.0, 6, -tick * 0.6, tick + 5.0, Color(1.0, 0.95, 0.7, k))
-	for n in 6:
-		var spark := Vector2.from_angle(_noise(n * 4.0 + tick) * TAU) * (18.0 + 34.0 * (1.0 - k))
-		ci.draw_line(b + spark * 0.6, b + spark, Color(1.0, 0.7, 0.3, k), 2.0)
-
 ## Spirit Bomb: a churning mass with spiral currents and orbiting rings.
 static func bomb(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
 	_gather(ci, at, r * 3.2, 22, Color("d6f4ff"), tick)
@@ -305,3 +277,29 @@ static func explosion(ci: CanvasItem, ground: Vector2, k: float, tick: int) -> v
 			var shard := Vector2.from_angle(n + k * 9.0) * (4.0 + 6.0 * _noise(n * 8.0))
 			ci.draw_colored_polygon(PackedVector2Array([p + shard, p + shard.rotated(2.4), p + shard.rotated(-2.4)]),
 				Color("8d7aa8", minf(1.0, fade * 2.0)))
+
+## The held eye beam: a thick, flat red blast with a hot core, hammering what it meets.
+static func optic(ci: CanvasItem, a: Vector2, b: Vector2, tick: int) -> void:
+	var w := 18.0 + 3.0 * sin(tick * 1.7)
+	ci.draw_line(a, b, Color(0.85, 0.0, 0.05, 0.4), w * 1.6)
+	ci.draw_line(a, b, Color(1.0, 0.08, 0.08), w)
+	ci.draw_line(a, b, Color(1.0, 0.55, 0.45), w * 0.45)
+	ci.draw_line(a, b, Color.WHITE, 2.0)
+	# Rings of force running down the beam.
+	var line := b - a
+	var side := line.normalized().orthogonal()
+	for n in 6:
+		var k := fposmod(tick * 0.06 + n / 6.0, 1.0)
+		var at := a + line * k
+		ci.draw_line(at - side * w * 0.8, at + side * w * 0.8, Color(1.0, 0.75, 0.7, 0.7), 2.0)
+	ci.draw_circle(a, 9.0, Color(1.0, 0.3, 0.25))
+	for n in 10:
+		var d := Vector2.from_angle(n * TAU / 10.0 + tick * 0.4)
+		ci.draw_line(b + d * 8.0, b + d * (24.0 + (n + tick) % 4 * 6.0), Color(1.0, 0.7, 0.4), 3.0)
+	ci.draw_circle(b, w * 0.7, Color(1.0, 0.9, 0.8))
+
+static func optic_glow(ci: CanvasItem, a: Vector2, b: Vector2, tick: int) -> void:
+	var line := b - a
+	_sprite(ci, "streak", a + line * 0.5, Vector2(110.0, line.length() * 1.1), Color(1.0, 0.1, 0.1), line.angle() + PI / 2.0)
+	_sprite(ci, "star", a, _square(75.0), Color(1.0, 0.3, 0.3), tick * 0.1)
+	_sprite(ci, "orb", b, _square(110.0 + 12.0 * sin(tick * 0.9)), Color(1.0, 0.35, 0.2))
