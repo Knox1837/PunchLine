@@ -131,6 +131,8 @@ func cues(sim) -> Array[String]:
 				out.append("parry")
 			"jump", "dash", "burst", "ko":
 				out.append(ev.type)
+			"overdrive":
+				out.append("burst")
 			"recover":
 				out.append("jump")
 			"hazard_erupt":

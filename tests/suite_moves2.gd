@@ -55,3 +55,22 @@ func test_one_tap_dashes_after_a_perfect_parry(r) -> void:
 	H.idle(sim, 10)
 	H.run(sim, [], ["left"], 1)
 	r.check("parry: a single tap dashes", sim.fighters[1].state, "dash")
+
+func test_low_health_starts_overdrive_once(r) -> void:
+	var sim = H.sim_at(200.0, 700.0)
+	var blue = sim.fighters[0]
+	blue.hp = 30
+	H.idle(sim, 1)
+	r.check("overdrive: starts at low health", [blue.overdrive, blue.speed() > 1.0], [300, true])
+	H.idle(sim, 300)
+	H.idle(sim, 5)
+	r.check("overdrive: runs out and does not come back", [blue.overdrive, blue.speed()], [0, 1.0])
+
+func test_overdrive_halves_ki_costs(r) -> void:
+	var sim = H.sim_at(200.0, 700.0)
+	var blue = sim.fighters[0]
+	blue.hp = 20
+	blue.ki = 40.0
+	H.idle(sim, 1)
+	H.tap(sim, 0, "ki")
+	r.check("overdrive: a blast costs half", blue.ki, 32.5)
