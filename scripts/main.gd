@@ -137,7 +137,7 @@ func _animate() -> void:
 			anims[ev.i].on_land(ev.hard)
 		elif ev.type == "burst":
 			anims[ev.i].on_burst()
-		elif ev.type == "jump" and ev.get("air", false):
+		elif ev.type == "recover" or (ev.type == "jump" and ev.get("air", false)):
 			anims[ev.i].on_air_jump()
 		elif ev.type == "hit":
 			if ev.get("parried", false):
@@ -276,6 +276,10 @@ func _effects() -> void:
 			rings.append({"at": mid, "life": 14})
 			shake = maxf(shake, 6.0)
 			_callout("THROW BROKEN!", mid + Vector2(0, -80), Color.WHITE)
+		if ev.type == "recover":
+			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 70.0)
+			_callout("RECOVER!", at + Vector2(0, -70), Color.WHITE)
+			rings.append({"at": at, "life": 14})
 		if ev.type == "burst":
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
