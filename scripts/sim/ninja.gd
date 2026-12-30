@@ -26,6 +26,15 @@ const RASEN_COST := 35.0   # shadow a Rasengan takes, spent once it has formed
 const RASEN_FORM := 18     # ticks to form it, standing; a hit stops it and the gauge is kept
 const RASEN_HOLD := 240    # ticks (4 s) it lasts in the hand
 
+# A kunai that lands unguarded while a Rasengan is in hand sets off a cutscene: the
+# Ninja teleports above and behind the foe and dives, driving it into its back.
+const MARK_CUT := 92       # ticks the fight holds still for it
+const MARK_IMPACT := 14    # tick of it on which the blade is shown striking
+const MARK_WARP := 30      # on which the Ninja appears overhead
+const MARK_STRIKE := 48    # and on which the dive reaches the foe's back
+const MARK_STEP := 60.0    # how far behind the foe it is as the fight resumes
+const MARK_HEIGHT := 60.0  # and how far above, to finish the dive
+
 const CAST := 12           # tick of the cast on which the clone appears
 const CAST_TICKS := 24     # the whole cast; it can be hit out of
 const LIFE := 300          # ticks (5 s) a clone lasts
@@ -80,6 +89,35 @@ static func form(f, sim) -> void:
 	f.shadow = maxf(0.0, f.shadow - RASEN_COST)
 	f.rasengan = RASEN_HOLD
 	sim.emit({"type": "rasengan", "i": sim.idx_of(f)})
+
+## Called by the sim each tick of that cutscene: the teleport overhead, and word
+## of when each beat is reached.
+static func ambush(sim) -> void:
+	var i: int = sim.cine.owner
+	var f = sim.fighters[i]
+	var foe = sim.fighters[1 - i]
+	var t: int = sim.cine.t
+	if t == MARK_IMPACT:
+		sim.emit({"type": "mark_impact", "i": 1 - i})
+	elif t == MARK_WARP:
+		var behind: float = foe.x - foe.face * MARK_STEP
+		# With its back to a wall, the foe is moved out far enough to get behind it.
+		var to: float = clampf(behind, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+		foe.x += to - behind
+		f.x = to
+		f.y = foe.y + MARK_HEIGHT
+		f.vx = 0.0
+		f.vy = 0.0
+		f.face = foe.face
+		f.chasing = false
+		f.air_used = true
+		f.warp = 0
+		f.warp_cd = WARP_COOLDOWN
+		f.start_move("air_rasengan")
+		f.t = int(Moves.MOVES[f.move].startup)
+		sim.emit({"type": "mark_warp", "i": i})
+	elif t == MARK_STRIKE:
+		sim.emit({"type": "mark_strike", "i": 1 - i})
 
 ## A thrown kunai has hit the foe or its guard, flying in direction dir.
 static func mark(f, dir: int) -> void:

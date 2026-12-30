@@ -152,6 +152,11 @@ func cues(sim) -> Array[String]:
 				struck[ev.i] = true
 			"weapon_throw", "substitute", "warp", "clone_spawn", "clone_end", "clone_hit":
 				out.append(ev.type)
+			"mark_impact", "mark_strike":
+				out.append("power_hit")
+				struck[ev.i] = true
+			"mark_warp":
+				out.append("warp")
 			"weapon_hit":
 				out.append("block" if ev.blocked else "weapon_hit")
 				struck[ev.i] = true

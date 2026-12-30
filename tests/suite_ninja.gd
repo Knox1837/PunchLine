@@ -159,11 +159,30 @@ func test_the_rasengan_combos_out_of_a_teleport(r) -> void:
 	var sim = _match(150.0, 600.0)
 	var blue = sim.fighters[0]
 	blue.rasengan = Ninja.RASEN_HOLD
-	_land_kunai(sim)
-	r.check("kunai are thrown with it in hand", [sim.fighters[1].hp, blue.rasengan > 0], [93, true])
+	_land_kunai(sim, ["block"])
+	r.check("kunai are thrown with it in hand", [sim.fighters[1].hp, blue.rasengan > 0], [99, true])
 	var seen := _play(sim, 40, {0: ["ki"], 8: ["punch"]})
 	var hits := _of(seen, "hit")
-	r.check("teleport, then punch: it lands as the second hit of a combo", hits.map(func(ev): return [ev.move, ev.blocked, ev.combo]), [["rasengan", false, 2]])
+	r.check("guard dropped: teleport, then punch, and it lands", hits.map(func(ev): return [ev.move, ev.blocked]), [["rasengan", false]])
+
+func test_an_unguarded_kunai_with_a_rasengan_in_hand_sets_off_the_ambush(r) -> void:
+	for spec in [[100, [], "kunai"], [100, ["block"], ""], [0, [], ""]]:
+		var sim = _match(150.0, 600.0)
+		sim.fighters[0].rasengan = spec[0]
+		_land_kunai(sim, spec[1])
+		r.check("cutscene with %d ticks of Rasengan, red holding %s" % [spec[0], spec[1]], sim.cine.get("kind", ""), spec[2])
+	for x in [600.0, Sim.LEFT + Sim.MARGIN]:
+		var sim = _match(x + 450.0 if x < 0.0 else 150.0, x)
+		var blue = sim.fighters[0]
+		var red = sim.fighters[1]
+		blue.rasengan = Ninja.RASEN_HOLD
+		H.idle(sim, 1)   # they turn to face each other
+		_land_kunai(sim)
+		_play(sim, Ninja.MARK_WARP)
+		r.check("foe at %d: the Ninja appears above and behind" % x, [(blue.x - red.x) * red.face, blue.y - red.y, blue.face], [-Ninja.MARK_STEP, Ninja.MARK_HEIGHT, red.face])
+		var seen := _play(sim, Ninja.MARK_CUT - Ninja.MARK_WARP)
+		var hits := _of(seen, "hit")
+		r.check("foe at %d: and the Rasengan lands as the second hit" % x, [hits.map(func(ev): return [ev.move, ev.blocked, ev.combo]), red.hp, blue.rasengan, sim.cine], [[["air_rasengan", false, 2]], 100 - 7 - 16, 0, {}])
 
 func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
 	for red in [[], ["block"]]:

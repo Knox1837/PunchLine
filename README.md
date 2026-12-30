@@ -162,8 +162,14 @@ launch; a block leaves 4 of that. It is used up even if it misses. While holding
 it, Ki only throws kunai (no Flash Cut or Shadow Clone). The clone does not copy
 it.
 
-**Rasengan teleport combo:** form it, throw a kunai, press Ki when it lands and
-then punch. The punch can be pressed while still arriving.
+**Rasengan teleport combo:** form it and throw a kunai. If the kunai lands
+unguarded, a short cutscene plays and the rest is automatic: the Ninja teleports
+high above and behind the opponent, dives on them and drives the Rasengan into
+their back for 16 more damage, slamming them into the floor.
+The fight holds still while it plays, and it happens even if the teleport is still
+recharging (it starts the 6 s again). If the kunai is blocked, do it by hand:
+press Ki to teleport and then punch; the punch can be pressed while still
+arriving.
 
 **The shadow gauge** gains 17 for each cut that lands unblocked, so six fill it,
 and 40 from a Ki orb. Kicks, kunai and the clone's hits add nothing, and nothing
