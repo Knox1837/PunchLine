@@ -23,7 +23,7 @@ const KEYS := [
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
 const TINTS := [Color("4cc9ff"), Color("ff5d73")]
 const SHADOW := Color("b06cff")   # the Ninja's gauge, and its clone
-const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "bomb_throw": "SPIRIT BOMB!"}
+const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volcano": "VOLCANO BEAM!", "bomb_throw": "SPIRIT BOMB!"}
 # item kind: [callout when it is picked up, its color]
 const PICKUPS := {"senzu": ["+25 HP", Color("7dff7d")], "orb": ["+40 KI", Color("ffd23f")], "kunai": ["KUNAI!", Color("dfe8f5")]}
 const STEEL := Color("c9d3e0")
@@ -231,6 +231,10 @@ func _power_drama() -> void:
 		elif p.move == "laser":
 			wanted = maxf(wanted, 0.3)
 			shake = maxf(shake, 2.0)
+		elif p.move == "volcano":
+			wanted = 0.65
+			if p.t >= Powers.VOLCANO_WARN and p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:
+				shake = maxf(shake, 14.0)
 		elif p.move == "kame_fire":
 			wanted = 0.5
 			shake = maxf(shake, 3.0 + 4.0 * p.charge)
@@ -258,6 +262,9 @@ func _clash_drama() -> void:
 
 func _effects() -> void:
 	shake *= 0.85
+	for ev in sim.events:
+		if ev.type == "volcano_fire":
+			flash = 0.9
 	_power_drama()
 	_clash_drama()
 	for i in 2:
@@ -465,6 +472,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if Clash.in_cutscene(sim):
 		_close_ups()
+	elif not sim.cine.is_empty():
+		_volcano_cut()
 	else:
 		_hud()
 	if flash > 0.01:
@@ -819,6 +828,14 @@ func _world_fx() -> void:
 		draw_line(at - d * 46.0, at - d * 16.0, Color(1, 1, 1, 0.35), 2.0)
 		_kunai(at, d, 1.2)
 	for p in sim.fighters:
+		if p.move == "volcano" and sim.cine.is_empty():
+			if p.t < Powers.VOLCANO_WARN:
+				FX.volcano_warning(self, _volcano_edge(p), p.face, Sim.FLOOR, float(p.t) / Powers.VOLCANO_WARN, sim.tick)
+			elif p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:
+				FX.volcano(self, _eyes(p), _volcano_edge(p), p.face, Sim.FLOOR, p.t - Powers.VOLCANO_WARN, sim.tick)
+				# Whoever is caught in it still shows through.
+				_fighter(1 - sim.idx_of(p))
+	for p in sim.fighters:
 		if _lasering(p):
 			FX.optic(self, _eyes(p), _beam_end(p), sim.tick)
 	if not sim.bomb.is_empty():
@@ -833,6 +850,9 @@ func _world_fx() -> void:
 func _draw_glow() -> void:
 	if Clash.in_cutscene(sim):
 		_close_up_glow()
+		return
+	if not sim.cine.is_empty():
+		_volcano_glow()
 		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
 	if _beams_locked():
@@ -856,12 +876,52 @@ func _draw_glow() -> void:
 		var c: Color = [Color("2f8dff"), Color("ff2f55")][b.owner]
 		FX.blast_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	for p in sim.fighters:
+		if p.move == "volcano" and p.t >= Powers.VOLCANO_WARN and p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:
+			FX.volcano_glow(glow, _eyes(p), _volcano_edge(p), p.face, Sim.FLOOR, p.t - Powers.VOLCANO_WARN, sim.tick)
+	for p in sim.fighters:
 		if _lasering(p):
 			FX.optic_glow(glow, _eyes(p), _beam_end(p), sim.tick)
 	if not sim.bomb.is_empty():
 		FX.bomb_glow(glow, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		FX.explosion_glow(glow, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
+
+## Stage x where the Volcano Beam's reach begins.
+func _volcano_edge(p) -> float:
+	return p.x + p.face * Powers.VOLCANO_SAFE
+
+## The caster's face, filling the screen.
+func _volcano_view() -> Transform2D:
+	var p = sim.fighters[sim.cine.owner]
+	var k: float = sim.cine.t / float(Powers.VOLCANO_CUT)
+	var size := 3.6 + 2.4 * k
+	var at := Vector2(450.0 - p.face * 90.0, 270.0)
+	at += Vector2(sin(sim.cine.t * 2.3), cos(sim.cine.t * 1.9)) * 5.0 * k
+	return Transform2D(0.0, Vector2(size, size), 0.0, at - Vector2(p.x, Sim.FLOOR - p.y - Powers.EYES) * size)
+
+func _volcano_cut() -> void:
+	var i: int = sim.cine.owner
+	var t: int = sim.cine.t
+	var k := t / float(Powers.VOLCANO_CUT)
+	draw_set_transform(Vector2.ZERO)
+	FX.volcano_backdrop(self, t, k)
+	draw_set_transform_matrix(_volcano_view())
+	_fighter(i)
+	draw_set_transform(Vector2.ZERO)
+	var bar := 60.0 * minf(1.0, t / 10.0)
+	draw_rect(Rect2(0, 0, 900, bar), Color.BLACK)
+	draw_rect(Rect2(0, 520.0 - bar, 900, bar), Color.BLACK)
+	if t > 30:
+		var grow := 1.0 + maxf(0.0, (42 - t) / 12.0)
+		_text("VOLCANO BEAM", 0, 440, int(58 * grow), Color("ffb01f"), 900)
+	_text("%s HAS FULL KI" % sim.fighters[i].title.to_upper(), 0, 40, 20, TINTS[i], 900)
+
+func _volcano_glow() -> void:
+	var p = sim.fighters[sim.cine.owner]
+	var k: float = sim.cine.t / float(Powers.VOLCANO_CUT)
+	glow.draw_set_transform(Vector2.ZERO)
+	var eye: Vector2 = _volcano_view() * (Vector2(p.x + p.face * 8.0, Sim.FLOOR - p.y - Powers.EYES))
+	FX.volcano_eyes(glow, eye, p.face, k, sim.cine.t)
 
 func _lasering(p) -> bool:
 	return p.move == "laser" and p.t >= Powers.LASER_FIRST
@@ -988,6 +1048,8 @@ func _hud() -> void:
 			draw_rect(Rect2(x, 44, 3.7 * fill, 9), SHADOW.lightened(lit))
 			for n in p.pouch:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
+		if p.kit.ki and p.ki >= 100.0:
+			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
 		if p.overdrive > 0:
 			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]

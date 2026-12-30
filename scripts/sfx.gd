@@ -55,6 +55,7 @@ const LOOPS := {
 	"kame_charge": [-16.0, "charge_loop"],
 	"kame_fire": [-14.0, "beam_loop"],
 	"laser": [-12.0, "beam_loop"],
+	"volcano": [-6.0, "beam_loop"],
 }
 
 var streams := {}
@@ -132,6 +133,10 @@ func cues(sim) -> Array[String]:
 				out.append("parry")
 			"jump", "dash", "burst", "ko":
 				out.append(ev.type)
+			"volcano_cast":
+				out.append("burst")
+			"volcano_fire":
+				out.append("explosion")
 			"overdrive":
 				out.append("burst")
 			"recover":
