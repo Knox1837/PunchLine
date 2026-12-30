@@ -20,6 +20,21 @@ Or from a terminal (use the path to your Godot program):
 `P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and
 `1` / `2` switch Blue's / Red's fighter.
 
+## Playing online
+
+Both players need the same version of the game. Press `M`.
+
+1. One player presses **Host a match** and sends the friend the invite code (an IP address).
+2. The friend pastes it into the box and presses **Join**.
+
+The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space`,
+`F` `G` `H`). `1` changes your own fighter; `R` restarts and `N` changes stage.
+
+- **Same Wi-Fi:** use the `192.168.x.x` (or `10.x.x.x`) code. Allow Godot through the firewall.
+- **Over the internet:** both install [Tailscale](https://tailscale.com), put
+  both computers on one network, and use the host's `100.x.x.x` code. Or forward
+  UDP port 8910 on the host's router and use the public IP address.
+
 ## Fighting
 
 "Toward" and "away" mean relative to your opponent.
