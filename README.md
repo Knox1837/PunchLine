@@ -14,7 +14,7 @@ Or from a terminal (use the path to your Godot program):
 
 | Action | Blue | Red |
 |---|---|---|
-| Move / jump / block | `A` `D` / `W` / `S` | arrows: left, right / up / down |
+| Move / jump / block | `A` `D` / `Space` / `S` | arrows: left, right / up / down |
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
 
 `P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and

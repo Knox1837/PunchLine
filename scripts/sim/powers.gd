@@ -66,7 +66,7 @@ static func _tick_laser(f, inp: Dictionary, foe, sim) -> void:
 	f.aim = move_toward(f.aim, chest, LASER_TRACK)
 	var ahead: bool = (foe.x - f.x) * f.face > 0.0
 	var hit: bool = ahead and not foe.invulnerable() and absf(f.aim - chest) < LASER_WIDE
-	var end_x: float = foe.x if hit else (sim.WIDTH if f.face == 1 else 0.0)
+	var end_x: float = foe.x if hit else (sim.WIDTH if f.face == 1 else sim.LEFT)
 	f.beam_to = Vector2(end_x, f.aim)
 	if hit and (f.t - LASER_FIRST) % LASER_PULSE == 0:
 		# A light hit-stop, and no meter back, or it would feed itself.
@@ -184,7 +184,7 @@ static func step_world(sim) -> void:
 		p.x += p.vx
 		var owner = sim.fighters[p.owner]
 		var foe = sim.fighters[1 - p.owner]
-		if p.x < 0.0 or p.x > sim.WIDTH:
+		if p.x < sim.LEFT or p.x > sim.WIDTH:
 			sim.projectiles.erase(p)
 		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable():
 			sim.projectiles.erase(p)

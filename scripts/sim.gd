@@ -4,7 +4,8 @@ extends RefCounted
 ## Coordinates: x is stage position, y is height above the floor (0 = grounded);
 ## the floor line sits at screen y = FLOOR.
 
-const WIDTH := 900.0
+const LEFT := -300.0   # the stage runs from here
+const WIDTH := 1200.0  # to here, its right-hand wall
 const FLOOR := 420.0
 const GRAVITY := 0.7
 const Moves := preload("res://scripts/sim/moves.gd")
@@ -157,7 +158,7 @@ func step(inputs: Array) -> void:
 		Hazards.step(self)
 	_pushbox()
 	for f in fighters:
-		f.x = clampf(f.x, MARGIN, WIDTH - MARGIN)
+		f.x = clampf(f.x, LEFT + MARGIN, WIDTH - MARGIN)
 	if winner == "":
 		_check_ko()
 	if winner == "":
@@ -368,7 +369,7 @@ func _pushbox() -> void:
 	if absf(dx) < 0.001:
 		s = 1.0 if a.face == 1 else -1.0
 	var need: float = PUSH_DIST * s - dx   # signed amount b.x - a.x must grow
-	var lo := MARGIN
+	var lo := LEFT + MARGIN
 	var hi := WIDTH - MARGIN
 	a.x = clampf(a.x - need * 0.5, lo, hi)
 	b.x = clampf(b.x + need * 0.5, lo, hi)
