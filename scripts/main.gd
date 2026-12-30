@@ -384,6 +384,13 @@ func _effects() -> void:
 			streaks.append({"from": at, "to": to, "life": 16, "i": ev.i})
 			found[ev.i] = 50
 			_callout("SUBSTITUTION!", Vector2(_in_view(ev.to), Sim.FLOOR - 190.0), Color.WHITE)
+		if ev.type == "warp":
+			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 60.0)
+			var to := Vector2(ev.to, Sim.FLOOR - ev.to_y - 60.0)
+			_smoke(at)
+			_smoke(to)
+			streaks.append({"from": at, "to": to, "life": 16, "i": ev.i})
+			_callout("TELEPORT!", Vector2(_in_view(ev.to), Sim.FLOOR - 190.0), Color.WHITE)
 		if ev.type == "clone_spawn":
 			_smoke(Vector2(ev.x, Sim.FLOOR - 60.0))
 			_callout("SHADOW CLONE!", Vector2(_in_view(ev.x), Sim.FLOOR - 190.0), SHADOW.lightened(0.4))
@@ -673,23 +680,27 @@ func _draw_impact(m: Dictionary) -> void:
 
 func _fighter(i: int) -> void:
 	var p = sim.fighters[i]
-	# A Ninja lands out of a Substitution still half smoke.
-	var landing: bool = p.state == "power" and p.move == "substitute"
-	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(Ninja.SUB_TICKS), 0.0, 1.0) if landing else 1.0)
+	# A Ninja lands out of a Substitution or a teleport still half smoke.
+	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
+	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
+	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(ticks), 0.0, 1.0) if landing else 1.0)
 
 ## What a side's Ki key is called. Online, each player uses Blue's keys.
 func _ki_key(i: int) -> String:
 	return KI_KEYS[0] if net.online() else KI_KEYS[i]
 
-## Over a Ninja's head: the key that gets it out of a combo while that is on
-## offer, how long until it is when it is not, and an arrow once it has moved.
+## Over a Ninja's head: the key that gets it out of a combo or teleports it to
+## its kunai while that is on offer, how long until a Substitution when it is
+## not, and an arrow once it has substituted.
 func _prompts() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
 		if p.kit.ki or p.hp <= 0:
 			continue
 		var at := Vector2(clampf(p.x, Sim.LEFT + 60.0, Sim.WIDTH - 60.0), Sim.FLOOR - p.y - 142.0)
-		if found[i] > 0:
+		if p.can_warp() and not (i == 1 and use_ai):
+			_keycap(at, _ki_key(i), "TELEPORT!", 1.0, 1.0 + 0.12 * sin(sim.tick * 0.6))
+		elif found[i] > 0:
 			var k: float = minf(1.0, found[i] / 15.0)
 			var point := at + Vector2(0, 16.0 + 3.0 * sin(found[i] * 0.4))
 			draw_colored_polygon(PackedVector2Array([point + Vector2(-10, -15), point + Vector2(10, -15), point]), Color(TINTS[i], k))
@@ -1136,6 +1147,8 @@ func _hud() -> void:
 		var key: String = "KI" if i == 1 and use_ai else _ki_key(i)
 		if p.can_burst():
 			_text("PRESS KI TO BREAK FREE" if p.kit.ki else "PRESS %s NOW TO SUBSTITUTE" % key, x, 74, 15, Color.WHITE, 370)
+		elif p.can_warp():
+			_text("PRESS %s TO TELEPORT" % key, x, 74, 15, Color.WHITE, 370)
 		elif p.weapon != "":
 			_text("KUNAI:  PUNCH TO THROW", x, 74, 13, STEEL, 370)
 		elif can_cast:
@@ -1147,6 +1160,8 @@ func _hud() -> void:
 			_text("SUBSTITUTION  " + wait, x + 85, 74, 12, Color(1, 1, 1, lit), 285)
 			draw_rect(Rect2(x + 167, 79, 120, 3), Color(1, 1, 1, 0.16))
 			draw_rect(Rect2(x + 167, 79, 120.0 * (1.0 - p.sub_cd / float(Ninja.SUB_COOLDOWN)), 3), Color(1, 1, 1, lit))
+		elif p.warp_cd > 0:
+			_text("TELEPORT  %d s" % ceili(p.warp_cd / 60.0), x + 85, 94, 12, Color(1, 1, 1, 0.5), 285)
 		if comboing:
 			# The counter swells on each hit and earns a title as it grows.
 			var title: String = "UNSTOPPABLE!" if p.combo >= 6 else ("BRUTAL!" if p.combo >= 4 else "")

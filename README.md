@@ -50,6 +50,7 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 | Snowball (Frozen Lake only) | block + punch |
 | Throw a kunai you are holding | punch, standing |
 | Double jump (Ninja) | jump again in the air |
+| Teleport to your kunai (Ninja) | Ki just after it hits or is blocked |
 | Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
 Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
@@ -143,6 +144,14 @@ the Ki powers.
 **The pouch** holds two kunai, thrown with Ki while standing. Each comes back
 5 s after it is thrown. A pouch kunai does 7 damage, or 1 through a block. A
 kunai drop is taken only when the pouch is short, and fills it at once.
+
+**Teleport:** when a kunai the Ninja threw (from the pouch or picked up) hits the
+opponent or is blocked, press Ki within 0.75 s to vanish and reappear beside them,
+on the side the kunai struck, at their height. This works while still finishing
+the throw, and takes the place of anything else Ki would do in that moment. The
+Ninja needs a moment to arrive and is not protected while doing so. A kunai that
+misses, or strikes a shadow clone, offers nothing. After a teleport none is
+offered for 6 s (half that during Overdrive).
 
 **The shadow gauge** gains 17 for each cut that lands unblocked, so six fill it,
 and 40 from a Ki orb. Kicks, kunai and the clone's hits add nothing, and nothing

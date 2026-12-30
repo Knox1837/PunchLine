@@ -185,6 +185,9 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		"substitute":
 			if f.t >= Ninja.SUB_TICKS:
 				_end(f)
+		"warp":
+			if f.t >= Ninja.WARP_TICKS:
+				_end(f)
 
 static func step_world(sim) -> void:
 	for p in sim.projectiles.duplicate():
