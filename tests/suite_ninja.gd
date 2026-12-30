@@ -236,9 +236,17 @@ func test_a_guarded_flash_cut_is_chip_and_leaves_the_ninja_open(r) -> void:
 	var sim = _match(300.0, 500.0)
 	var f = sim.fighters[0]
 	f.shadow = Ninja.FULL
-	_play(sim, Ninja.FLASH_END + Ninja.FLASH_CUT, {0: ["right", "ki"]}, {-1: ["block"]})
+	var held := {-1: ["block"]}
+	var reach := 0   # ticks until the cut meets the guard
+	var seen := _play(sim, 1, {0: ["right", "ki"]}, held)
+	while _of(seen, "flash_hit").is_empty() and reach < Ninja.FLASH_END + Ninja.FLASH_CUT:
+		seen = _play(sim, 1, {}, held)
+		reach += 1
 	r.check("chip only, and the Ninja stays in front of the guard", [sim.fighters[1].hp, f.x < sim.fighters[1].x], [100 - 2, true])
-	r.check("still recovering when an unguarded cut would be free", f.state, "power")
+	_play(sim, Ninja.FLASH_BLOCKED - 1, {}, held)
+	r.check("it reels there, the blade knocked back", [f.state, f.move], ["power", "flash_blocked"])
+	_play(sim, 1, {}, held)
+	r.check("and is free again with nothing sheathed", [f.state, reach + Ninja.FLASH_BLOCKED < Ninja.FLASH_END + Ninja.FLASH_CUT], ["normal", true])
 
 func test_a_hit_in_the_wind_up_keeps_the_gauge(r) -> void:
 	var sim = _match(400.0, 460.0)
