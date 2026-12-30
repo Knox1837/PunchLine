@@ -1,7 +1,8 @@
 extends RefCounted
 ## The Ninja's own rules. It has no Ki: the Ki button throws a kunai from the
 ## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the
-## combo breaker is a Substitution on a cooldown.
+## combo breaker is a Substitution on a cooldown. A kunai that lands can be
+## teleported to.
 
 const Moves := preload("res://scripts/sim/moves.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
@@ -15,6 +16,11 @@ const SUB_AWAY := 170.0    # or this far in front, when there is no room behind
 const SUB_TICKS := 10      # ticks spent landing, unable to act
 const SUB_GRACE := 16      # untouchable through the landing and a moment after
 const SUB_STOP := 10       # ticks everything holds still on the swap, so the eye can follow it
+
+const WARP_WINDOW := 45    # ticks after a kunai lands in which Ki teleports to it
+const WARP_COOLDOWN := 360 # ticks (6 s) before another teleport is offered
+const WARP_STEP := 55.0    # how far from the foe the Ninja appears, on the side the kunai struck
+const WARP_TICKS := 6      # ticks spent arriving, unable to act
 
 const CAST := 12           # tick of the cast on which the clone appears
 const CAST_TICKS := 24     # the whole cast; it can be hit out of
@@ -59,6 +65,30 @@ static func press(f, inp: Dictionary, sim) -> void:
 		f.state = "power"
 	elif f.pouch > 0:
 		Weapons.wind_up(f)
+
+## A thrown kunai has hit the foe or its guard, flying in direction dir.
+static func mark(f, dir: int) -> void:
+	if f.warp_cd == 0:
+		f.warp = WARP_WINDOW
+		f.warp_dir = dir
+
+## Vanishes and reappears beside the foe the kunai landed on, at its height.
+static func warp(f, foe, sim) -> void:
+	var ev := {"type": "warp", "i": sim.idx_of(f), "x": f.x, "y": f.y}
+	f.x = clampf(foe.x - f.warp_dir * WARP_STEP, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	f.y = foe.y
+	f.vx = 0.0
+	f.vy = 0.0
+	f.face = 1 if foe.x >= f.x else -1
+	f.start_move("warp")
+	f.state = "power"
+	f.air_used = false
+	f.chasing = false
+	f.warp = 0
+	f.warp_cd = WARP_COOLDOWN
+	ev["to"] = f.x
+	ev["to_y"] = f.y
+	sim.emit(ev)
 
 ## Counts down the pouch's refills. Call once per tick.
 static func restock(f) -> void:
