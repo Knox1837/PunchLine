@@ -35,6 +35,7 @@ const CUES := {
 	"slash": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
 	"blade": [-5.0, ["swish_1", "swish_2", "swish_3"], 1.45],   # a swing, thinner and higher
 	"substitute": [-5.0, ["dash"]],
+	"warp": [-6.0, ["dash"], 1.3],
 	"clone_spawn": [-5.0, ["dash"]],
 	"clone_end": [-11.0, ["dash"]],
 	"clone_hit": [-8.0, ["punch_1", "punch_2", "punch_3", "punch_4"], 1.3],   # a hit on a shadow: lighter
@@ -148,7 +149,7 @@ func cues(sim) -> Array[String]:
 			"snow_hit":
 				out.append("block" if ev.blocked else "snow_hit")
 				struck[ev.i] = true
-			"weapon_throw", "substitute", "clone_spawn", "clone_end", "clone_hit":
+			"weapon_throw", "substitute", "warp", "clone_spawn", "clone_end", "clone_hit":
 				out.append(ev.type)
 			"weapon_hit":
 				out.append("block" if ev.blocked else "weapon_hit")

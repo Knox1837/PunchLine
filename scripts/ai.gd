@@ -49,6 +49,7 @@ var guard_ball := false
 var charge_to := 0.6      # how full to charge a Kamehameha before letting go
 var seen_power := ""      # foe's power we've already rolled a defence for
 var guard_power := false
+var rolled_warp := false   # already decided whether to take the teleport on offer
 
 func read(me, foe, sim = null) -> Dictionary:
 	return _mind_hazard(me, sim, _decide(me, foe, sim))
@@ -93,6 +94,15 @@ func _decide(me, foe, sim) -> Dictionary:
 	if me.can_burst() and me.chain_hits >= 3 and randf() < cfg.block * 0.15:
 		plan = _keys(["ki"])
 		return plan
+
+	# A kunai landed: follow it in some of the time, one roll each.
+	if me.warp == 0:
+		rolled_warp = false
+	elif not rolled_warp and me.can_warp():
+		rolled_warp = true
+		if not foe.invulnerable() and randf() < cfg.aggression:
+			plan = _tap(["ki"])
+			return plan
 
 	# Keep holding the keys of a power that needs them held.
 	if me.state == "power":

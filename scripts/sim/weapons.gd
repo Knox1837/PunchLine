@@ -3,6 +3,7 @@ extends RefCounted
 ## knocked loose. The first is the kunai: the holder's next standing punch throws it.
 
 const Items := preload("res://scripts/sim/items.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const RELEASE := 7       # ticks of wind-up before the blade leaves the hand
 const TICKS := 22        # the whole throw, start to free again
@@ -76,4 +77,7 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 		foe.vx = dir * float(HIT.kb)
 		foe.face = -dir
 		foe.count_hit(dir, sim)
+	var owner = sim.fighters[b.owner]
+	if not owner.kit.ki:
+		Ninja.mark(owner, dir)
 	sim.emit({"type": "weapon_hit", "i": 1 - b.owner, "x": foe.x, "y": b.y, "dir": dir, "blocked": blocked})

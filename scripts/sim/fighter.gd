@@ -113,6 +113,9 @@ var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
 var refills: Array = []   # ticks until each thrown one is replaced
 var sub_cd := 0           # ticks until the Substitution is ready again
+var warp := 0             # ticks left to teleport to a kunai that landed
+var warp_dir := 1         # the way that kunai was flying
+var warp_cd := 0          # ticks until a teleport can be offered again
 var recover_asked := false   # jump was tapped in time during this launch
 var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
@@ -149,6 +152,7 @@ func _tick_overdrive(sim) -> void:
 		overdrive -= 1
 		if not kit.ki:
 			sub_cd = maxi(0, sub_cd - 1)   # the Substitution comes back twice as fast
+			warp_cd = maxi(0, warp_cd - 1)   # and so does the teleport
 	elif not overdrive_used and hp > 0 and hp <= max_hp * OVERDRIVE_AT:
 		overdrive_used = true
 		overdrive = OVERDRIVE_TICKS
@@ -215,10 +219,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 		chain_hits = 0
 	sub_cd = maxi(0, sub_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
+	warp = maxi(0, warp - 1)
+	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
 
-	if p_ki and state in ["normal", "squat", "air"]:
+	if p_ki and can_warp():
+		Ninja.warp(self, foe, sim)
+	elif p_ki and state in ["normal", "squat", "air"]:
 		if kit.ki:
 			Powers.press(self, inp, sim)
 		else:
@@ -397,6 +405,11 @@ func _fall() -> void:
 func can_burst() -> bool:
 	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
+
+## A kunai has landed and the Ninja is free to follow it, or still finishing a throw.
+func can_warp() -> bool:
+	var free: bool = state in ["normal", "squat", "air"] or (state == "power" and move == "kunai_throw")
+	return warp > 0 and free and hp > 0
 
 ## Nobody carries two weapons; a pouch takes a kunai only when one is missing.
 func wants_weapon() -> bool:

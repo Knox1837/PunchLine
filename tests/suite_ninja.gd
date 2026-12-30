@@ -123,6 +123,52 @@ func test_ki_button_throws_from_the_pouch(r) -> void:
 	_play(sim, 60, {0: ["ki"]}, {-1: ["block"]})
 	r.check("a blocked one chips for 1", sim.fighters[1].hp, 99)
 
+## Throws one kunai and runs until it has landed.
+func _land_kunai(sim, red: Array = []) -> void:
+	for i in 60:
+		sim.step([H.inp(["ki"] if i == 0 else []), H.inp(red)])
+		if sim.events.any(func(ev): return ev.type == "weapon_hit"):
+			return
+
+func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
+	for red in [[], ["block"]]:
+		var title: String = "a blocked kunai" if red else "a kunai that hits"
+		var sim = _match(150.0, 600.0)
+		_land_kunai(sim, red)
+		var blue = sim.fighters[0]
+		r.check("%s offers a teleport" % title, [blue.can_warp(), blue.x], [true, 150.0])
+		var foe = sim.fighters[1]
+		var seen := []
+		var gap := 0.0
+		for i in 10:
+			seen.append_array(_play(sim, 1, {0: ["ki"]} if i == 0 else {}, {-1: red}))
+			if gap == 0.0 and not _of(seen, "warp").is_empty():
+				gap = foe.x - blue.x
+		r.check("%s: Ki teleports there instead of throwing" % title, [_of(seen, "warp").size(), _of(seen, "weapon_throw").size(), blue.pouch], [1, 0, 1])
+		r.check("%s: the Ninja is beside the foe, facing it" % title, [absf(gap - Ninja.WARP_STEP) < 8.0, blue.face], [true, 1])
+
+func test_the_teleport_has_a_window_and_a_cooldown(r) -> void:
+	var sim = _match(150.0, 600.0)
+	var blue = sim.fighters[0]
+	_land_kunai(sim)
+	H.idle(sim, sim.freeze + Ninja.WARP_WINDOW)
+	var seen := _play(sim, 2, {0: ["ki"]})
+	r.check("too late, Ki just throws again", [_of(seen, "warp").size(), blue.move, blue.x], [0, "kunai_throw", 150.0])
+	sim = _match(150.0, 600.0)
+	blue = sim.fighters[0]
+	_land_kunai(sim)
+	_play(sim, 40, {10: ["ki"]})
+	r.check("using it starts the cooldown", blue.warp_cd > 0, true)
+	blue.x = 150.0
+	_land_kunai(sim)
+	r.check("so the next kunai offers nothing", [blue.warp, blue.can_warp()], [0, false])
+
+func test_only_the_ninja_teleports(r) -> void:
+	var sim = _match(150.0, 600.0, ["brawler", "brawler"])
+	sim.fighters[0].weapon = "kunai"
+	_play(sim, 40, {0: ["punch"]})
+	r.check("a Brawler's kunai offers no teleport", [sim.fighters[1].hp, sim.fighters[0].warp], [90, 0])
+
 func test_each_kunai_returns_on_its_own_timer(r) -> void:
 	var sim = _match(100.0, 800.0)
 	sim.fighters[1].grace = 400   # the blades fly through, so nothing pauses the clock

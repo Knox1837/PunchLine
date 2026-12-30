@@ -350,6 +350,11 @@ const POWERS := {
 		[28.0, [-10, -90, -4, -47, 8, -82, 0, -80, 18, 0, -28, 0]],
 		[42.0, "idle"],
 	],
+	# Arriving at a kunai that landed.
+	"warp": [
+		[3.0, "crouch"],
+		[6.0, "idle"],
+	],
 	# Landing out of a Substitution.
 	"substitute": [
 		[4.0, "crouch"],
