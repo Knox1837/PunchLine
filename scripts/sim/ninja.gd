@@ -52,7 +52,7 @@ static func restock(f) -> void:
 ## Shadow for a sword hit that landed. Nothing builds while a clone is out.
 static func gain(f, mv: Dictionary, sim) -> void:
 	if mv.get("sword", false) and sim.clone_of(sim.idx_of(f)) == null:
-		f.shadow = minf(FULL, f.shadow + GAIN)
+		f.shadow = minf(FULL, f.shadow + GAIN * (2.0 if f.overdrive > 0 else 1.0))
 
 ## The combo breaker: vanish from the attacker's hands and land behind it.
 static func substitute(f, foe, sim) -> void:
