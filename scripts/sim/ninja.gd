@@ -58,10 +58,10 @@ static func gain(f, mv: Dictionary, sim) -> void:
 static func substitute(f, foe, sim) -> void:
 	var side: int = 1 if foe.x > f.x else (-1 if foe.x < f.x else -foe.face)
 	var to: float = foe.x + side * SUB_STEP
-	if to < f.MARGIN or to > f.WIDTH - f.MARGIN:
+	if to < f.LEFT + f.MARGIN or to > f.WIDTH - f.MARGIN:
 		to = foe.x - side * SUB_AWAY
 	var ev := {"type": "substitute", "i": sim.idx_of(f), "x": f.x, "y": f.y}
-	f.x = clampf(to, f.MARGIN, f.WIDTH - f.MARGIN)
+	f.x = clampf(to, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
 	f.y = 0.0
 	f.vx = 0.0
 	f.vy = 0.0
@@ -113,7 +113,7 @@ static func step(sim) -> void:
 			else:
 				c.queue.clear()
 		body.update({}, foe, sim)
-		body.x = clampf(body.x, body.MARGIN, body.WIDTH - body.MARGIN)
+		body.x = clampf(body.x, body.LEFT + body.MARGIN, body.WIDTH - body.MARGIN)
 		if not c.queue.is_empty() and c.queue[0].wait <= 0:
 			body.face = 1 if foe.x >= body.x else -1
 			body.start_move(c.queue.pop_front().move)
@@ -146,7 +146,7 @@ static func dispel(sim, c: Dictionary, struck: bool) -> void:
 
 ## Where the clone stands: as far beyond the foe as its owner is in front of it.
 static func _post(owner, foe) -> float:
-	return clampf(2.0 * foe.x - owner.x, owner.MARGIN, owner.WIDTH - owner.MARGIN)
+	return clampf(2.0 * foe.x - owner.x, owner.LEFT + owner.MARGIN, owner.WIDTH - owner.MARGIN)
 
 ## Ground strikes are repeated; throws and air moves are not.
 static func _copied(move: String) -> bool:

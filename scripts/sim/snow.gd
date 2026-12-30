@@ -35,7 +35,7 @@ static func step(sim) -> void:
 		if absf(b.x - foe.x) < REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable():
 			sim.snowballs.erase(b)
 			_hit(sim, b, foe)
-		elif b.y <= 0.0 or b.x < 0.0 or b.x > sim.WIDTH:
+		elif b.y <= 0.0 or b.x < sim.LEFT or b.x > sim.WIDTH:
 			sim.snowballs.erase(b)
 			sim.emit({"type": "snow_splat", "x": b.x})
 

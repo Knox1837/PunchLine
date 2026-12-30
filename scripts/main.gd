@@ -1,6 +1,7 @@
 extends Node2D
 
 const Sim := preload("res://scripts/sim.gd")
+const Scenery := preload("res://scripts/scenery.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Clash := preload("res://scripts/sim/clash.gd")
 const Powers := preload("res://scripts/sim/powers.gd")
@@ -17,7 +18,7 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const KEYS := [
-	{"left": KEY_A, "right": KEY_D, "jump": KEY_W, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
+	{"left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L, "ki": KEY_SEMICOLON},
 ]
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
@@ -53,6 +54,9 @@ var glow := Node2D.new()
 var voice := Voice.new()
 var sfx := Sfx.new()
 var view_offset := Vector2.ZERO
+var view_scale := 1.0
+var cam_x := 450.0   # stage x in the middle of the screen
+var cam_zoom := 1.0  # pulls back as the fighters separate
 var last_hp: Array = [100, 100]
 var shake := 0.0
 var flash := 0.0
@@ -103,6 +107,7 @@ func _restart() -> void:
 	callouts = []
 	slowmo = 0
 	zoom = 1.0
+	_camera(true)
 
 func _physics_process(_delta: float) -> void:
 	# The knockout plays out at a third of the speed.
@@ -224,7 +229,7 @@ func _power_drama() -> void:
 		if p.move != last_move[i]:
 			if POWER_NAMES.has(p.move):
 				var color: Color = [Color("8fe0ff"), Color("ff9aa8")][i]
-				_callout(POWER_NAMES[p.move], Vector2(clampf(p.x, 150.0, 750.0), Sim.FLOOR - 275.0), color)
+				_callout(POWER_NAMES[p.move], Vector2(_in_view(p.x), Sim.FLOOR - 275.0), color)
 			last_move[i] = p.move
 		if p.move in ["kame_charge", "bomb_charge"]:
 			wanted = maxf(wanted, 0.2 + 0.3 * p.charge)
@@ -246,7 +251,7 @@ func _clash_drama() -> void:
 	flash *= 0.86
 	for ev in sim.events:
 		if ev.type == "clash_meet":
-			_callout("BEAM CLASH!", Vector2(450, 170), Color.WHITE)
+			_callout("BEAM CLASH!", Vector2(cam_x, 170), Color.WHITE)
 			flash = 0.7
 		elif ev.type == "clash_end":
 			flash = 0.9
@@ -258,9 +263,25 @@ func _clash_drama() -> void:
 		# Push in on the struggle, harder as it breaks.
 		shake = maxf(shake, 9.0 if sim.clash.t > Clash.PUSH else 6.0)
 		zoom = lerpf(zoom, 1.12, 0.3)
-		zoom_at = Vector2(450, Sim.FLOOR - 68)
+		zoom_at = Vector2(Clash.point(sim), Sim.FLOOR - 68)
+
+## Follows the middle of the fight, wide enough to hold both fighters.
+func _camera(snap := false) -> void:
+	var a: float = sim.fighters[0].x
+	var b: float = sim.fighters[1].x
+	var want := clampf(900.0 / (absf(b - a) + 300.0), 0.6, 1.0)
+	cam_zoom = want if snap else lerpf(cam_zoom, want, 0.08)
+	var half := 450.0 / cam_zoom
+	var mid := clampf((a + b) * 0.5, Sim.LEFT + half, Sim.WIDTH - half)
+	cam_x = mid if snap else lerpf(cam_x, mid, 0.15)
+
+## Keeps a callout on screen.
+func _in_view(x: float) -> float:
+	var half := 450.0 / cam_zoom - 150.0
+	return clampf(x, cam_x - half, cam_x + half)
 
 func _effects() -> void:
+	_camera()
 	shake *= 0.85
 	for ev in sim.events:
 		if ev.type == "volcano_fire":
@@ -339,10 +360,10 @@ func _effects() -> void:
 			logs.append({"at": at, "vy": -4.0, "turn": randf() * TAU, "life": 50})
 			streaks.append({"from": at, "to": to, "life": 16, "i": ev.i})
 			found[ev.i] = 50
-			_callout("SUBSTITUTION!", Vector2(clampf(ev.to, 150.0, 750.0), Sim.FLOOR - 190.0), Color.WHITE)
+			_callout("SUBSTITUTION!", Vector2(_in_view(ev.to), Sim.FLOOR - 190.0), Color.WHITE)
 		if ev.type == "clone_spawn":
 			_smoke(Vector2(ev.x, Sim.FLOOR - 60.0))
-			_callout("SHADOW CLONE!", Vector2(clampf(ev.x, 150.0, 750.0), Sim.FLOOR - 190.0), SHADOW.lightened(0.4))
+			_callout("SHADOW CLONE!", Vector2(_in_view(ev.x), Sim.FLOOR - 190.0), SHADOW.lightened(0.4))
 		if ev.type == "clone_end":
 			_smoke(Vector2(ev.x, Sim.FLOOR - ev.y - 60.0))
 		if ev.type == "clone_hit":
@@ -412,25 +433,24 @@ func _effects() -> void:
 
 func _draw() -> void:
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	# Zoom about the point of a finisher.
-	view_offset = zoom_at * (1.0 - zoom) + jitter
-	draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
-	# Sky in bands, whatever hangs in it, hills, ground, all in the stage's colors.
+	# The camera, then a push in on the point of a finisher.
+	var floor_at := Vector2(450, Sim.FLOOR)
+	var cam: Vector2 = floor_at - Vector2(cam_x, Sim.FLOOR) * cam_zoom
+	var on_screen := cam + zoom_at * cam_zoom
+	view_scale = cam_zoom * zoom
+	view_offset = cam * zoom + on_screen * (1.0 - zoom) + jitter
+	# The sky and scenery are drawn to the screen, sliding by their depth.
+	draw_set_transform(jitter)
 	var st: Dictionary = sim.stage
 	for n in 14:
 		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), st.sky_top.lerp(st.sky_bottom, n / 13.0))
 	_sky(st)
-	for n in 6:
-		draw_circle(Vector2(n * 190 - 30, 520), 170, st.hills)
-		if st.scene == "snow":
-			draw_arc(Vector2(n * 190 - 30, 520), 165, -PI / 2 - 0.42, -PI / 2 + 0.42, 16, Color(1, 1, 1, 0.85), 10.0)
-	draw_rect(Rect2(-20, Sim.FLOOR, 940, 140), st.ground)
-	_ground(st)
-	draw_line(Vector2(-20, Sim.FLOOR), Vector2(920, Sim.FLOOR), st.line, 3)
+	Scenery.draw(self, st, cam_x, cam_zoom, sim.tick)
+	draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
 	_geyser_warning()
 	# The stage darkens while a big power is in play.
 	if dim > 0.01:
-		draw_rect(Rect2(-20, -20, 940, 560), Color(0, 0, 0.05, dim))
+		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.05, dim))
 	for i in 2:
 		_trail(anims[i].trail, TINTS[i])
 	for c in sim.clones:
@@ -514,27 +534,6 @@ func _earth(at: Vector2, r: float, sea: Color) -> void:
 		var a: float = -PI / 2 + PI * n / 16.0
 		night.append(at + Vector2(cos(a) * r * 0.3, sin(a) * r))
 	draw_colored_polygon(night, Color(0, 0, 0.06, 0.62))
-
-## Scenery on the floor, under the fighters.
-func _ground(st: Dictionary) -> void:
-	match st.scene:
-		"space":
-			for crater in [[120, 470, 46, 9], [330, 446, 26, 5], [520, 490, 60, 11], [700, 452, 34, 7], [845, 484, 40, 8]]:
-				var at := Vector2(crater[0], crater[1])
-				_ellipse(at + Vector2(0, 3), crater[2] + 3.0, crater[3] + 2.0, st.ground.lightened(0.22))
-				_ellipse(at, crater[2], crater[3], st.ground.darkened(0.35))
-		"snow":
-			# Glints on the ice, then snow drifting down across the whole view.
-			draw_rect(Rect2(-20, Sim.FLOOR, 940, 12), Color(1, 1, 1, 0.2))
-			for n in 9:
-				var x: float = n * 104.0 + (n * 37) % 50
-				var y: float = Sim.FLOOR + 24.0 + (n * 29) % 62
-				draw_line(Vector2(x, y), Vector2(x + 46.0 + (n % 3) * 22.0, y), Color(1, 1, 1, 0.22), 2.0)
-			for n in 70:
-				var sway: float = sin(sim.tick * 0.02 + n) * 14.0
-				var x: float = fposmod(n * 0.7548777 * 940.0 + sway - sim.tick * 0.3, 940.0) - 20.0
-				var y: float = fposmod(n * 0.5698403 * 560.0 + sim.tick * (0.7 + (n % 5) * 0.25), 560.0) - 20.0
-				draw_circle(Vector2(x, y), 1.2 + (n % 3) * 0.6, Color(1, 1, 1, 0.75))
 
 func _ellipse(at: Vector2, rx: float, ry: float, color: Color) -> void:
 	var pts := PackedVector2Array()
@@ -649,7 +648,7 @@ func _prompts() -> void:
 		var p = sim.fighters[i]
 		if p.kit.ki or p.hp <= 0:
 			continue
-		var at := Vector2(clampf(p.x, 60.0, 840.0), Sim.FLOOR - p.y - 142.0)
+		var at := Vector2(clampf(p.x, Sim.LEFT + 60.0, Sim.WIDTH - 60.0), Sim.FLOOR - p.y - 142.0)
 		if found[i] > 0:
 			var k: float = minf(1.0, found[i] / 15.0)
 			var point := at + Vector2(0, 16.0 + 3.0 * sin(found[i] * 0.4))
@@ -854,7 +853,7 @@ func _draw_glow() -> void:
 	if not sim.cine.is_empty():
 		_volcano_glow()
 		return
-	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * zoom)
+	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
 	if _beams_locked():
 		FX.clash_glow(glow, _clash_at(), _clash_size(), sim.tick)
 	for i in 2:
@@ -938,7 +937,7 @@ func _hands(p) -> Vector2:
 func _beam_length(p) -> float:
 	if not sim.clash.is_empty():
 		return Clash.reach(sim, sim.idx_of(p))
-	return minf(p.t * 25.0, 900.0)
+	return minf(p.t * 25.0, Sim.WIDTH - Sim.LEFT)
 
 ## The beam thins out over its last ticks.
 func _beam_width(p) -> float:
@@ -1077,7 +1076,7 @@ func _hud() -> void:
 	_text(sim.stage.name, 0, 90, 16, Color.WHITE, 900)
 	if sim.stage.tip != "":
 		_text(sim.stage.tip, 0, 108, 13, Color(1, 1, 1, 0.8), 900)
-	_text("A D W S, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
+	_text("A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
 
