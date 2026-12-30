@@ -49,6 +49,10 @@ const POSES := {
 	# Sword stances. Hand 1 holds the katana; hand 2 joins it on the hilt (see _grip).
 	"ready": [0, -90, -2, -46, 22, -60, 12, -62, 24, 0, -22, 0],
 	"ward": [-4, -88, -4, -46, 20, -64, 18, -56, 22, 0, -20, 0],
+	# The Rasengan ambush's cutscene (see main.gd), turned about the hip there: diving
+	# head first with the free hand leading, and driven flat on the face.
+	"dive": [2, -144, 0, -100, -42, -128, 20, -194, 26, -62, -18, -52],
+	"slammed": [0, -144, 0, -100, 20, -188, -24, -152, -26, -50, -14, -38],
 }
 
 # Timed clips: [phase, pose]. Phase 0 = start, 1 = the contact tick,
@@ -388,6 +392,7 @@ const HOLDS := {
 
 var pose: Array = POSES.idle.duplicate()
 var rot := 0.0           # whole-body turn about the hip; LYING = flat on the back
+var nod := 0.0           # turn of the head on top of that, so it can watch something
 var trail: Array = []    # {"at", "life", "id"}: stage points the striking limb passed
 var from: Array = []     # pose the current clip blends out of
 var clip := ""
