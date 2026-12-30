@@ -287,7 +287,7 @@ func test_a_hit_stops_the_clone_repeating(r) -> void:
 
 func test_the_clone_can_be_guarded_by_facing_it(r) -> void:
 	# Blue's own cut falls short; its clone is pinned against the wall behind Red.
-	var sim = _with_clone(650.0, 800.0)
+	var sim = _with_clone(950.0, 1100.0)
 	r.check("the clone stands at the wall", sim.clones[0].body.x, Sim.WIDTH - Sim.MARGIN)
 	var guard := {-1: ["right"]}
 	for i in range(2, 40):
@@ -297,7 +297,7 @@ func test_the_clone_can_be_guarded_by_facing_it(r) -> void:
 	r.check("for chip only, and the clone stays", [sim.fighters[1].hp, sim.clones.size()], [99, 1])
 
 func test_a_parry_dispels_the_clone(r) -> void:
-	var sim = _with_clone(650.0, 800.0)
+	var sim = _with_clone(950.0, 1100.0)
 	var land := 1 + Ninja.DELAY + int(Moves.MOVES.slash.startup)   # the step the clone's cut lands on
 	var seen := _play(sim, 40, {0: ["punch"]}, {-1: ["right"], land - 3: ["block"], land - 2: ["block"], land - 1: ["block"]})
 	r.check("a parried clone is gone", [sim.clones.size(), _of(seen, "clone_end").map(func(ev): return ev.struck)], [0, [true]])
@@ -448,7 +448,7 @@ func test_substitution_has_a_cooldown(r) -> void:
 	r.check("which takes 12 s in all", [Ninja.SUB_COOLDOWN, sim.fighters[0].sub_cd], [720, 0])
 
 func test_substitution_with_no_room_behind(r) -> void:
-	var sim = _match(800.0, 860.0)
+	var sim = _match(1100.0, 1160.0)
 	_escape(sim)
 	var blue = sim.fighters[0]
 	var red = sim.fighters[1]

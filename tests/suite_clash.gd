@@ -72,7 +72,7 @@ func test_even_clash_hurts_nobody(r) -> void:
 func test_close_clash_makes_room(r) -> void:
 	var out := _duel(90.0, 50.0, 60, 60, 200.0)
 	var f: Array = out.sim.fighters
-	r.check("clash: close fighters are moved apart, on stage", f[1].x - f[0].x > 400.0 and f[0].x >= 25.0, true)
+	r.check("clash: close fighters are moved apart, on stage", f[1].x - f[0].x > 400.0 and f[0].x >= out.sim.LEFT + 25.0, true)
 
 func test_single_beam_does_not_clash(r) -> void:
 	var out := _duel(90.0, 90.0, 60, 0)

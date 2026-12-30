@@ -309,7 +309,7 @@ const LAVA := [Color("7a0a00"), Color("d62800"), Color("ff6a00"), Color("ffc21f"
 
 ## The floor cracks and glows from `edge` to the wall before the eruption.
 static func volcano_warning(ci: CanvasItem, edge: float, dir: int, floor_y: float, k: float, tick: int) -> void:
-	var far := 920.0 if dir > 0 else -20.0
+	var far := 1220.0 if dir > 0 else -320.0
 	var left := minf(edge, far)
 	var wide := absf(far - edge)
 	var pulse := 0.5 + 0.5 * sin(tick * 0.8)
@@ -319,7 +319,7 @@ static func volcano_warning(ci: CanvasItem, edge: float, dir: int, floor_y: floa
 
 ## The beam from the eyes, and the eruption that fills everything past `edge`.
 static func volcano(ci: CanvasItem, eye: Vector2, edge: float, dir: int, floor_y: float, t: int, tick: int) -> void:
-	var far := 920.0 if dir > 0 else -20.0
+	var far := 1220.0 if dir > 0 else -320.0
 	var grow := minf(1.0, t / 8.0)
 	var fade := minf(1.0, (90 - t) / 12.0)
 	var front := lerpf(edge, far, grow)
@@ -351,7 +351,7 @@ static func volcano(ci: CanvasItem, eye: Vector2, edge: float, dir: int, floor_y
 	ci.draw_rect(Rect2(minf(edge, front), floor_y - 6.0, absf(front - edge), 26.0), Color(LAVA[3], fade))
 
 static func volcano_glow(ci: CanvasItem, eye: Vector2, edge: float, dir: int, floor_y: float, t: int, tick: int) -> void:
-	var far := 900.0 if dir > 0 else 0.0
+	var far := 1220.0 if dir > 0 else -320.0
 	var fade := minf(1.0, (90 - t) / 12.0)
 	_sprite(ci, "star", eye, _square(150.0), Color(1.0, 0.6, 0.2, fade), tick * 0.2)
 	for n in 6:
