@@ -108,7 +108,7 @@ static func flash(f, foe, sim) -> void:
 	elif f.t > FLASH_WIND and f.t <= FLASH_WIND + FLASH_TRAVEL and not f.hit_done:
 		f.x = clampf(f.x + f.face * FLASH_DIST / FLASH_TRAVEL, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
 		var ahead: float = (foe.x - f.x) * f.face
-		if absf(ahead) < FLASH_REACH and foe.y < 90.0:
+		if absf(ahead) < FLASH_REACH and foe.y < 90.0 and not foe.invulnerable():
 			f.hit_done = true
 			var guarded: bool = foe.blocking and foe.face == -f.face and not foe.invulnerable()
 			sim.power_hit(f, foe, FLASH_DMG, FLASH_LAUNCH, FLASH_CHIP, FLASH_STOP)
