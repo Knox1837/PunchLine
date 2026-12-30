@@ -16,6 +16,7 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Net := preload("res://scripts/net.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -53,6 +54,7 @@ var last_move: Array = ["", ""]
 var glow := Node2D.new()
 var voice := Voice.new()
 var sfx := Sfx.new()
+var net := Net.new()
 var view_offset := Vector2.ZERO
 var view_scale := 1.0
 var cam_x := 450.0   # stage x in the middle of the screen
@@ -74,12 +76,17 @@ func _ready() -> void:
 	add_child(glow)
 	add_child(voice)
 	add_child(sfx)
+	net.name = "Net"   # the same path on both computers, for RPCs
+	net.game = self
+	add_child(net)
 	# Redraw the layer whenever the stage is redrawn.
 	draw.connect(glow.queue_redraw)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
+		return
+	if net.handle_key(key.physical_keycode):
 		return
 	if key.physical_keycode == KEY_R:
 		_restart()
@@ -109,6 +116,13 @@ func _restart() -> void:
 	zoom = 1.0
 	_camera(true)
 
+## A fresh match with nothing left over from the last one, so two computers
+## start from exactly the same state.
+func start_match(stage_id: String, picks: Array) -> void:
+	sim = Sim.new(stage_id, picks)
+	use_ai = false
+	_restart()
+
 func _physics_process(_delta: float) -> void:
 	# The knockout plays out at a third of the speed.
 	if slowmo > 0:
@@ -116,13 +130,17 @@ func _physics_process(_delta: float) -> void:
 		if slowmo % 3 != 0:
 			queue_redraw()
 			return
-	tick()
+	if net.online():
+		net.step()
+	else:
+		tick()
 	queue_redraw()
 
-## One tick of the game: read input, step the rules.
-func tick() -> void:
+## One tick of the game: read input, step the rules. Online play passes in
+## both players' inputs.
+func tick(inputs: Array = []) -> void:
 	var frozen := sim.freeze > 0
-	sim.step([_input_for(0), _input_for(1)])
+	sim.step(inputs if not inputs.is_empty() else [_input_for(0), _input_for(1)])
 	if not frozen:
 		_animate()
 	_effects()
@@ -132,6 +150,11 @@ func tick() -> void:
 func _input_for(i: int) -> Dictionary:
 	if i == 1 and use_ai:
 		return bot.read(sim.fighters[1], sim.fighters[0], sim)
+	if net.panel_open():
+		return Sim.no_input()   # typing an invite code is not fighting
+	return read_keys(i)
+
+func read_keys(i: int) -> Dictionary:
 	var out := Sim.no_input()
 	for action in out:
 		out[action] = Input.is_physical_key_pressed(KEYS[i][action])
@@ -641,6 +664,10 @@ func _fighter(i: int) -> void:
 	var landing: bool = p.state == "power" and p.move == "substitute"
 	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(Ninja.SUB_TICKS), 0.0, 1.0) if landing else 1.0)
 
+## What a side's Ki key is called. Online, each player uses Blue's keys.
+func _ki_key(i: int) -> String:
+	return KI_KEYS[0] if net.online() else KI_KEYS[i]
+
 ## Over a Ninja's head: the key that gets it out of a combo while that is on
 ## offer, how long until it is when it is not, and an arrow once it has moved.
 func _prompts() -> void:
@@ -656,9 +683,9 @@ func _prompts() -> void:
 		elif i == 1 and use_ai:
 			continue
 		elif p.can_burst():
-			_keycap(at, KI_KEYS[i], "SUBSTITUTE!", 1.0, 1.0 + 0.12 * sin(sim.tick * 0.6))
+			_keycap(at, _ki_key(i), "SUBSTITUTE!", 1.0, 1.0 + 0.12 * sin(sim.tick * 0.6))
 		elif p.state in ["hitstun", "launched"] and p.sub_cd > 0:
-			_keycap(at, KI_KEYS[i], "%d s" % ceili(p.sub_cd / 60.0), 0.4, 0.8)
+			_keycap(at, _ki_key(i), "%d s" % ceili(p.sub_cd / 60.0), 0.4, 0.8)
 
 ## A key to press, with what it does written over it.
 func _keycap(at: Vector2, key: String, label: String, lit: float, grow: float) -> void:
@@ -1053,7 +1080,7 @@ func _hud() -> void:
 			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]
 		# The key by name, unless the CPU is the one holding it.
-		var key: String = "KI" if i == 1 and use_ai else KI_KEYS[i]
+		var key: String = "KI" if i == 1 and use_ai else _ki_key(i)
 		if p.can_burst():
 			_text("PRESS KI TO BREAK FREE" if p.kit.ki else "PRESS %s NOW TO SUBSTITUTE" % key, x, 74, 15, Color.WHITE, 370)
 		elif p.weapon != "":
@@ -1076,7 +1103,10 @@ func _hud() -> void:
 	_text(sim.stage.name, 0, 90, 16, Color.WHITE, 900)
 	if sim.stage.tip != "":
 		_text(sim.stage.tip, 0, 108, 13, Color(1, 1, 1, 0.8), 900)
-	_text("A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage     Arrows, K L ;", 0, 505, 13, Color.WHITE, 900)
+	var help := "A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage   M: online     Arrows, K L ;"
+	if net.online():
+		help = "A D S, Space, F G H     1: your fighter   R: restart   N: stage   M: online"
+	_text(help, 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
 		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
 
