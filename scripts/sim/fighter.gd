@@ -54,6 +54,12 @@ const RECOVER_AT := 10      # the flip happens no sooner than this into the laun
 const RECOVER_TO := 18      # the last tick a tap still counts
 const RECOVER_GRACE := 8    # untouchable only this long, so it can be baited
 
+# Overdrive: once a match, low health brings a short burst of power.
+const OVERDRIVE_AT := 0.3     # share of full health that sets it off
+const OVERDRIVE_TICKS := 300  # 5 s
+const OVERDRIVE_SPEED := 1.35
+const OVERDRIVE_COST := 0.5   # share of the usual Ki cost
+
 const THROW_SLOP := 2       # punch and kick this close together count as a throw
 
 const SLIDE := 0.3          # share of the usual friction left on a floor with no grip at all
@@ -109,6 +115,8 @@ var sub_cd := 0           # ticks until the Substitution is ready again
 var recover_asked := false   # jump was tapped in time during this launch
 var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
+var overdrive := 0           # ticks of overdrive left
+var overdrive_used := false
 
 func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0
@@ -124,6 +132,23 @@ func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT)
 ## True on the tick a key goes from up to down.
 func pressed(inp: Dictionary, key: String) -> bool:
 	return bool(inp.get(key, false)) and not bool(held.get(key, false))
+
+func speed() -> float:
+	return OVERDRIVE_SPEED if overdrive > 0 else 1.0
+
+## What a Ki power costs right now. Full-meter powers don't use this.
+func cost(ki_cost: float) -> float:
+	return ki_cost * (OVERDRIVE_COST if overdrive > 0 else 1.0)
+
+func _tick_overdrive(sim) -> void:
+	if overdrive > 0:
+		overdrive -= 1
+		if not kit.ki:
+			sub_cd = maxi(0, sub_cd - 1)   # the Substitution comes back twice as fast
+	elif not overdrive_used and hp > 0 and hp <= max_hp * OVERDRIVE_AT:
+		overdrive_used = true
+		overdrive = OVERDRIVE_TICKS
+		sim.emit({"type": "overdrive", "i": sim.idx_of(self), "x": x, "y": y})
 
 func can_act() -> bool:
 	return state == "normal"
@@ -183,6 +208,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	sub_cd = maxi(0, sub_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
 	Ninja.restock(self)
+	_tick_overdrive(sim)
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		if kit.ki:
@@ -209,7 +235,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vy = JUMP_VY
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
-			vx = _dir(inp) * WALK
+			vx = _dir(inp) * WALK * speed()
 			if p_jump and air_jumps > 0:
 				# A jump off nothing: it turns to face the foe, and is a jump
 				# like any other, so it allows an air string of its own.
@@ -361,7 +387,7 @@ func _fall() -> void:
 ## A combo breaker: Ki pressed while being hit. It costs Ki, or for a
 ## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
-	var paid: bool = ki >= BURST_COST if kit.ki else sub_cd == 0
+	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
 
 ## Nobody carries two weapons; a pouch takes a kunai only when one is missing.
@@ -369,7 +395,7 @@ func wants_weapon() -> bool:
 	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
-	ki -= BURST_COST
+	ki -= cost(BURST_COST)
 	state = "air" if y > 0.0 else "normal"
 	t = 0
 	stun = 0
@@ -459,9 +485,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		tap_dir = tapped
 		tap_ttl = DASH_TAP
 	if grip >= 1.0:
-		vx = _dir(inp) * WALK
+		vx = _dir(inp) * WALK * speed()
 	else:
-		var want := _dir(inp) * WALK
+		var want := _dir(inp) * WALK * speed()
 		skid = vx != 0.0 and want * vx <= 0.0
 		vx = move_toward(vx, want, WALK * grip)
 
@@ -476,7 +502,7 @@ func _dash(dir: int, sim) -> void:
 func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	t += 1
 	var forward := dash_dir == face
-	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
+	vx = dash_dir * speed() * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
 	if forward and (p_punch or p_kick):
 		start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
 		vx = dash_dir * 7.0

@@ -280,6 +280,11 @@ func _effects() -> void:
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 70.0)
 			_callout("RECOVER!", at + Vector2(0, -70), Color.WHITE)
 			rings.append({"at": at, "life": 14})
+		if ev.type == "overdrive":
+			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 70.0)
+			_callout("OVERDRIVE!", at + Vector2(0, -90), Color("ff8c1a"))
+			rings.append({"at": at, "life": 14})
+			shake = maxf(shake, 8.0)
 		if ev.type == "burst":
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70)
@@ -832,6 +837,8 @@ func _draw_glow() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
 		var feet := Vector2(p.x, Sim.FLOOR - p.y)
+		if p.overdrive > 0:
+			FX.aura_glow(glow, feet, Color("ff5a00"), 0.55, sim.tick)
 		if p.move == "powerup":
 			FX.aura_glow(glow, feet, Color("ffc52f"), 0.7, sim.tick)
 		elif p.move in ["kame_charge", "bomb_charge"]:
@@ -969,6 +976,8 @@ func _hud() -> void:
 			draw_rect(Rect2(x, 44, 3.7 * fill, 9), SHADOW.lightened(lit))
 			for n in p.pouch:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
+		if p.overdrive > 0:
+			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]
 		# The key by name, unless the CPU is the one holding it.
 		var key: String = "KI" if i == 1 and use_ai else KI_KEYS[i]

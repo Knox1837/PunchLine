@@ -19,11 +19,11 @@ static func press(f, inp: Dictionary, sim) -> void:
 	elif grounded and back and f.ki >= COST.bomb:
 		f.ki = 0.0
 		_begin(f, "bomb_charge")
-	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= COST.laser:
-		f.ki -= COST.laser
+	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= f.cost(COST.laser):
+		f.ki -= f.cost(COST.laser)
 		_begin(f, "laser")
-	elif grounded and f.ki >= COST.blast:
-		f.ki -= COST.blast
+	elif grounded and f.ki >= f.cost(COST.blast):
+		f.ki -= f.cost(COST.blast)
 		_begin(f, "blast")
 
 static func _begin(f, m: String) -> void:
@@ -51,15 +51,15 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 		"blast":
 			# Jump pressed just after Ki still means laser eyes.
-			if f.t <= 4 and inp.get("jump", false) and f.ki + COST.blast >= COST.laser:
-				f.ki += COST.blast - COST.laser
+			if f.t <= 4 and inp.get("jump", false) and f.ki + f.cost(COST.blast) >= f.cost(COST.laser):
+				f.ki += f.cost(COST.blast) - f.cost(COST.laser)
 				_begin(f, "laser")
 				return
-			if f.t == BLAST_TICK and holding and f.ki + COST.blast >= COST.kame:
+			if f.t == BLAST_TICK and holding and f.ki + f.cost(COST.blast) >= f.cost(COST.kame):
 				# Wait in the wind-up until this is clearly a tap or a hold.
 				f.ki_hold += 1
 				if f.ki_hold >= HOLD_TICKS:
-					f.ki += COST.blast - COST.kame
+					f.ki += f.cost(COST.blast) - f.cost(COST.kame)
 					_begin(f, "kame_charge")
 					f.charge = 0.0
 				else:
