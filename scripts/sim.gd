@@ -37,8 +37,8 @@ var events: Array[Dictionary] = []
 var tick := 0
 var latched: Array = [{}, {}]
 var projectiles: Array = []
-var laser: Dictionary = {}
 var bomb: Dictionary = {}
+var cine: Dictionary = {}   # set while a Volcano Beam's cutscene plays
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 var snowballs: Array = []
@@ -71,8 +71,8 @@ func reset() -> void:
 	events = []
 	tick = 0
 	projectiles = []
-	laser = {}
 	bomb = {}
+	cine = {}
 	boom = {}
 	clash = {}
 	snowballs = []
@@ -119,6 +119,15 @@ func step(inputs: Array) -> void:
 			fighters[i].held = inputs[i].duplicate()
 			latched[i] = {}
 		_check_ko()
+		return
+	# And so does it during a cutscene.
+	if not cine.is_empty():
+		cine.t += 1
+		for i in 2:
+			fighters[i].held = inputs[i].duplicate()
+			latched[i] = {}
+		if cine.t >= Powers.VOLCANO_CUT:
+			cine = {}
 		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
 	# during the freeze is still an edge on the first unfrozen tick.
@@ -235,12 +244,17 @@ func _apply_hit(hit: Dictionary) -> void:
 			for c in clones.filter(func(c): return c.body == shade):
 				Ninja.dispel(self, c, true)
 			freeze = maxi(freeze, 8)
+		var perfect: bool = foe.parry > Fighter.PARRY_TICKS - Fighter.PERFECT_TICKS
 		if foe.kit.ki:
-			foe.ki = minf(100.0, foe.ki + 10.0)
+			foe.ki = minf(100.0, foe.ki + 10.0 + (Fighter.PERFECT_KI if perfect else 0.0))
+		elif perfect and clone_of(1 - i) == null:
+			foe.shadow = minf(Ninja.FULL, foe.shadow + Fighter.PERFECT_SHADOW)
+		if perfect:
+			foe.free_dash = Fighter.FREE_DASH
 		foe.parry = 0
 		emit({
 			"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-			"blocked": true, "parried": true, "heavy": false, "combo": p.combo, "clone": shade != null,
+			"blocked": true, "parried": true, "perfect": perfect, "heavy": false, "combo": p.combo, "clone": shade != null,
 		})
 		return
 	if blocked:
@@ -258,6 +272,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			if foe.juggle >= 3:
 				return  # juggle cap: they fall out invulnerable
 			foe.juggle += 1
+			foe.t = 0   # a fresh window to recover in
 			p.combo += 1
 			striker.connected = true
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
@@ -294,6 +309,7 @@ func _apply_hit(hit: Dictionary) -> void:
 				foe.y = maxf(foe.y, 1.0)
 				foe.juggle = 0
 				foe.bounced = false
+				foe.no_recover = thrown
 				if thrown:
 					# A throw ends in a knockdown with no follow-up.
 					foe.juggle = 3
@@ -319,7 +335,7 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 		foe.ki = minf(100.0, foe.ki + 4.0)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
-func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
+func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, gain: bool = true) -> void:
 	if foe.invulnerable():
 		return
 	var dir: int = att.face
@@ -327,7 +343,7 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.hp = maxi(0, foe.hp - maxi(1, int(dmg * chip)))
 		foe.vx = dir * 4.0
 		return
-	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": 6}, dmg, self)
+	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": stop}, dmg, self)
 	if att.x == foe.x:
 		foe.face = -dir
 	if launch != Vector2.ZERO:
@@ -337,7 +353,8 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float) -> void:
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
 	foe.count_hit(dir, self)
-	_gain(att, foe)
+	if gain:
+		_gain(att, foe)
 
 func _pushbox() -> void:
 	var a = fighters[0]

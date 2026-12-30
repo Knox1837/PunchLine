@@ -302,7 +302,7 @@ func test_a_parry_dispels_the_clone(r) -> void:
 	var seen := _play(sim, 40, {0: ["punch"]}, {-1: ["right"], land - 3: ["block"], land - 2: ["block"], land - 1: ["block"]})
 	r.check("a parried clone is gone", [sim.clones.size(), _of(seen, "clone_end").map(func(ev): return ev.struck)], [0, [true]])
 	r.check("the parry is reported as the clone's", _of(seen, "hit").map(func(ev): return [ev.clone, ev.get("parried", false)]), [[true, true]])
-	r.check("Red earns its Ki, and the Ninja is not stunned by it", [sim.fighters[1].ki, sim.fighters[1].hp, sim.fighters[0].state], [35.0, 100, "normal"])
+	r.check("Red earns its Ki, and the Ninja is not stunned by it", [sim.fighters[1].ki, sim.fighters[1].hp, sim.fighters[0].state], [55.0, 100, "normal"])
 
 func test_what_is_thrown_hurts_the_clone(r) -> void:
 	var sim = _with_clone(300.0, 430.0)

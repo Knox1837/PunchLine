@@ -43,7 +43,7 @@ const CUES := {
 # Ki move: [cue, tick it is heard on] (see powers.gd).
 const POWERS := {
 	"blast": ["blast", 8],
-	"laser": ["laser", 5],
+	"laser": ["laser", 8],
 	"kame_fire": ["beam", 0],
 	"bomb_throw": ["throw_bomb", 0],
 }
@@ -54,6 +54,8 @@ const LOOPS := {
 	"bomb_charge": [-8.0, "charge_loop"],
 	"kame_charge": [-16.0, "charge_loop"],
 	"kame_fire": [-14.0, "beam_loop"],
+	"laser": [-12.0, "beam_loop"],
+	"volcano": [-6.0, "beam_loop"],
 }
 
 var streams := {}
@@ -131,6 +133,14 @@ func cues(sim) -> Array[String]:
 				out.append("parry")
 			"jump", "dash", "burst", "ko":
 				out.append(ev.type)
+			"volcano_cast":
+				out.append("burst")
+			"volcano_fire":
+				out.append("explosion")
+			"overdrive":
+				out.append("burst")
+			"recover":
+				out.append("jump")
 			"hazard_erupt":
 				out.append("explosion")
 			"snow_throw", "snow_splat":
