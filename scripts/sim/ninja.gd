@@ -30,6 +30,22 @@ const WIDTH := 20.0        # half-width of the clone for anything thrown at it
 const GONE := ["launched", "down", "getup"]   # the clone fades when its owner is floored
 const TURN := 150.0        # a fighter can turn on a clone that is this close behind it
 
+# Flash Cut: toward + Ki with half a gauge. An iai dash that cuts the foe on the way through.
+const FLASH_COST := 50.0   # shadow it takes
+const FLASH_WIND := 10     # ticks of wind-up; a hit in them stops it and the gauge is kept
+const FLASH_TRAVEL := 6    # ticks of dash after that
+const FLASH_DIST := 260.0  # how far the dash goes if nothing stops it
+const FLASH_END := 40      # the whole move when it connects or misses: time to sheathe the blade
+const FLASH_BLOCKED := 14  # extra ticks of recovery when the cut is guarded
+const FLASH_REACH := 60.0  # the cut lands once the foe is this close ahead
+const FLASH_DMG := 16
+const FLASH_CHIP := 0.17   # share that gets through a block: 2 of 16
+const FLASH_CUT := 40     # ticks of cutscene on the drawn blade, as the dash begins
+const FLASH_STOP := 20    # and on the follow-through when the cut lands
+const FLASH_FOLLOW := 15  # tick of the move the follow-through pose sits on
+const FLASH_LAUNCH := Vector2(1.2, -7.0)   # a clean cut knocks the foe down
+const FLASH_BEHIND := 70.0 # where the Ninja comes out behind the foe
+
 ## The Ki button, pressed while free to act.
 static func press(f, inp: Dictionary, sim) -> void:
 	if f.state != "normal" or f.y > 0.0:
@@ -37,6 +53,9 @@ static func press(f, inp: Dictionary, sim) -> void:
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
 	if back and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
 		f.start_move("clone_cast")
+		f.state = "power"
+	elif inp.get("right" if f.face == 1 else "left", false) and f.shadow >= FLASH_COST:
+		f.start_move("flash_cut")
 		f.state = "power"
 	elif f.pouch > 0:
 		Weapons.wind_up(f)
@@ -78,6 +97,28 @@ static func substitute(f, foe, sim) -> void:
 	sim.freeze = maxi(sim.freeze, SUB_STOP)
 	ev["to"] = f.x
 	sim.emit(ev)
+
+## Called by powers.gd each tick of a Flash Cut. The gauge is spent as the dash begins.
+## A guarded cut sets the clock back, so the Ninja stands exposed for longer.
+static func flash(f, foe, sim) -> void:
+	if f.t == FLASH_WIND and not f.hit_done:
+		f.shadow = maxf(0.0, f.shadow - FLASH_COST)
+		sim.emit({"type": "flash_cut", "i": sim.idx_of(f), "x": f.x})
+		sim.cine = {"t": 0, "owner": sim.idx_of(f), "kind": "flash", "len": FLASH_CUT}
+	elif f.t > FLASH_WIND and f.t <= FLASH_WIND + FLASH_TRAVEL and not f.hit_done:
+		f.x = clampf(f.x + f.face * FLASH_DIST / FLASH_TRAVEL, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+		var ahead: float = (foe.x - f.x) * f.face
+		if absf(ahead) < FLASH_REACH and foe.y < 90.0:
+			f.hit_done = true
+			var guarded: bool = foe.blocking and foe.face == -f.face and not foe.invulnerable()
+			sim.power_hit(f, foe, FLASH_DMG, FLASH_LAUNCH, FLASH_CHIP, FLASH_STOP)
+			sim.emit({"type": "flash_hit", "i": sim.idx_of(f), "x": foe.x, "y": foe.y, "blocked": guarded})
+			if guarded:
+				f.t -= FLASH_BLOCKED
+			else:
+				f.x = clampf(foe.x + f.face * FLASH_BEHIND, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+				f.face = -f.face
+				f.t = FLASH_FOLLOW
 
 ## The clone steps out on the far side of the foe. Called by powers.gd on tick CAST.
 static func summon(f, foe, sim) -> void:

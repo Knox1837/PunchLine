@@ -387,6 +387,9 @@ func _effects() -> void:
 		if ev.type == "clone_spawn":
 			_smoke(Vector2(ev.x, Sim.FLOOR - 60.0))
 			_callout("SHADOW CLONE!", Vector2(_in_view(ev.x), Sim.FLOOR - 190.0), SHADOW.lightened(0.4))
+		if ev.type == "flash_hit" and not ev.blocked:
+			_smoke(Vector2(ev.x, Sim.FLOOR - ev.y - 60.0))
+			_callout("FLASH CUT!", Vector2(_in_view(ev.x), Sim.FLOOR - 190.0), [Color("8fe0ff"), Color("ff9aa8")][ev.i])
 		if ev.type == "clone_end":
 			_smoke(Vector2(ev.x, Sim.FLOOR - ev.y - 60.0))
 		if ev.type == "clone_hit":
@@ -516,7 +519,10 @@ func _draw() -> void:
 	if Clash.in_cutscene(sim):
 		_close_ups()
 	elif not sim.cine.is_empty():
-		_volcano_cut()
+		if sim.cine.get("kind", "") == "flash":
+			_flash_cut()
+		else:
+			_volcano_cut()
 	else:
 		_hud()
 	if flash > 0.01:
@@ -716,7 +722,7 @@ func _body(p, anim, color: Color, alpha: float) -> void:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
 	# The katana rides on the back while the hands are busy with a power.
-	var sheathed: bool = p.kit.sword and p.state == "power"
+	var sheathed: bool = p.kit.sword and p.state == "power" and p.move != "flash_cut"
 	if sheathed:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
 	# Dark outline first, then the colour.
@@ -878,7 +884,8 @@ func _draw_glow() -> void:
 		_close_up_glow()
 		return
 	if not sim.cine.is_empty():
-		_volcano_glow()
+		if sim.cine.get("kind", "") != "flash":
+			_volcano_glow()
 		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
 	if _beams_locked():
@@ -941,6 +948,37 @@ func _volcano_cut() -> void:
 		var grow := 1.0 + maxf(0.0, (42 - t) / 12.0)
 		_text("VOLCANO BEAM", 0, 440, int(58 * grow), Color("ffb01f"), 900)
 	_text("%s HAS FULL KI" % sim.fighters[i].title.to_upper(), 0, 40, 20, TINTS[i], 900)
+
+## Flash Cut: the Ninja in close-up over speed lines, then a slash across the screen.
+func _flash_cut() -> void:
+	var i: int = sim.cine.owner
+	var p = sim.fighters[i]
+	var t: int = sim.cine.t
+	var span: int = sim.cine.len
+	var k := t / float(span)
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(0, 0, 900, 520), Color(0.03, 0.05, 0.12))
+	for n in 28:
+		var a := n * TAU / 28.0 + 0.1
+		var near := 120.0 + 60.0 * fmod(n * 7.0, 5.0) + t * 6.0
+		draw_line(Vector2(450, 270) + Vector2.from_angle(a) * near, Vector2(450, 270) + Vector2.from_angle(a) * (near + 260.0), Color(TINTS[i], 0.35), 2.0)
+	if t > span - 8:
+		# The slash across the screen, behind the Ninja.
+		var s := (t - (span - 8)) / 8.0
+		var from := Vector2(450.0 - p.face * 420.0, 110.0)
+		draw_line(from, from + Vector2(p.face * 840.0, 300.0 * s), Color(1, 1, 1, 1.0 - 0.4 * s), 8.0 * (1.0 - s) + 2.0)
+	# The whole figure and its blade fit between the bars: crouch, draw and raise.
+	var size := 2.0 + 0.2 * k
+	var at := Vector2(450.0 - p.face * 50.0, 260.0)
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(size, size), 0.0, at - Vector2(p.x, Sim.FLOOR - p.y - 82.0) * size))
+	_fighter(i)
+	draw_set_transform(Vector2.ZERO)
+	var bar := 60.0 * minf(1.0, t / 8.0)
+	draw_rect(Rect2(0, 0, 900, bar), Color.BLACK)
+	draw_rect(Rect2(0, 520.0 - bar, 900, bar), Color.BLACK)
+	if t > span - 24:
+		var grow := 1.0 + maxf(0.0, (span - 16 - t) / 16.0)
+		_text("FLASH CUT", 0, 456, int(40 * grow), Color("8fe0ff"), 900)
 
 func _volcano_glow() -> void:
 	var p = sim.fighters[sim.cine.owner]
