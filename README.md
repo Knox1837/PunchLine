@@ -69,14 +69,38 @@ shrinks as a string grows, and a held block comes up the moment stun ends.
 |---|---|---|
 | Ki blast | tap Ki | 15 |
 | Kamehameha | hold Ki to charge, release to fire | 30 |
-| Laser eyes | jump + Ki, or Ki in the air | 25 |
+| Laser eyes | hold jump + Ki, or Ki in the air | 10 to start, then 30 a second |
+| Volcano Beam | jump + Ki, or Ki in the air, with a full meter | all |
 | Power up | hold block + Ki | refills |
 | Spirit Bomb | away + Ki with a full meter, release to throw | all |
+
+**Laser eyes** fire for as long as the keys that started them are held and there
+is Ki left. The beam follows its target slowly, so jumping can get out of it,
+does 3 damage a hit and gives the user no Ki. A tap still fires briefly.
+
+**Volcano Beam:** after a cutscene, the floor on the foe's side glows for half a
+second and then everything there erupts for 34 damage. Blocking cuts that to 8.
+Getting within 90 of the caster, or behind, avoids it, and hitting the caster
+during the warning stops it.
 
 **Beam clash:** if both players fire a Kamehameha together, or one fires while the
 other is still charging, the beams collide. Both pay the usual 30 Ki, and whoever
 has more Ki left wins. If that is equal the fuller charge wins, and if that is
 equal too, both are thrown back unhurt.
+
+### Recovering, parrying and Overdrive
+
+**Air recovery:** tap jump just as you are launched to flip out. You are
+untouchable only for a moment, so the attacker can chase you. It does not work
+out of a throw or out of the 7-hit knock-away.
+
+**Perfect parry:** press block in the last 3 ticks before the hit. On top of the
+usual parry it gives 20 more Ki (25 shadow for the Ninja), and for a short while
+a single tap left or right dashes.
+
+**Overdrive:** once a match, at 30% health or less, you move faster for 5 s. Ki
+powers and the combo breaker cost half (not Spirit Bomb or Volcano Beam). The
+Ninja's gauge fills twice as fast and Substitution recharges twice as fast.
 
 ## Fighters
 
