@@ -3,6 +3,7 @@ extends Node2D
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Clash := preload("res://scripts/sim/clash.gd")
+const Powers := preload("res://scripts/sim/powers.gd")
 const AI := preload("res://scripts/ai.gd")
 const Anim := preload("res://scripts/anim.gd")
 const FX := preload("res://scripts/fx.gd")
@@ -227,6 +228,9 @@ func _power_drama() -> void:
 			last_move[i] = p.move
 		if p.move in ["kame_charge", "bomb_charge"]:
 			wanted = maxf(wanted, 0.2 + 0.3 * p.charge)
+		elif p.move == "laser":
+			wanted = maxf(wanted, 0.3)
+			shake = maxf(shake, 2.0)
 		elif p.move == "kame_fire":
 			wanted = 0.5
 			shake = maxf(shake, 3.0 + 4.0 * p.charge)
@@ -814,10 +818,9 @@ func _world_fx() -> void:
 		var d := Vector2(signf(b.vx), 0.0)
 		draw_line(at - d * 46.0, at - d * 16.0, Color(1, 1, 1, 0.35), 2.0)
 		_kunai(at, d, 1.2)
-	if not sim.laser.is_empty():
-		var a := Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y)
-		var b := Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y)
-		FX.laser(self, a, b, sim.laser.ttl, sim.tick)
+	for p in sim.fighters:
+		if _lasering(p):
+			FX.optic(self, _eyes(p), _beam_end(p), sim.tick)
 	if not sim.bomb.is_empty():
 		FX.bomb(self, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
 	for p in sim.fighters:
@@ -852,13 +855,22 @@ func _draw_glow() -> void:
 	for b in sim.projectiles:
 		var c: Color = [Color("2f8dff"), Color("ff2f55")][b.owner]
 		FX.blast_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
-	if not sim.laser.is_empty():
-		FX.laser_glow(glow, Vector2(sim.laser.a.x, Sim.FLOOR - sim.laser.a.y),
-			Vector2(sim.laser.b.x, Sim.FLOOR - sim.laser.b.y), sim.laser.ttl, sim.tick)
+	for p in sim.fighters:
+		if _lasering(p):
+			FX.optic_glow(glow, _eyes(p), _beam_end(p), sim.tick)
 	if not sim.bomb.is_empty():
 		FX.bomb_glow(glow, Vector2(sim.bomb.x, Sim.FLOOR - sim.bomb.y), 48, sim.tick)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		FX.explosion_glow(glow, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
+
+func _lasering(p) -> bool:
+	return p.move == "laser" and p.t >= Powers.LASER_FIRST
+
+func _eyes(p) -> Vector2:
+	return Vector2(p.x + p.face * 14.0, Sim.FLOOR - p.y - Powers.EYES)
+
+func _beam_end(p) -> Vector2:
+	return Vector2(p.beam_to.x, Sim.FLOOR - p.beam_to.y)
 
 func _hands(p) -> Vector2:
 	return Vector2(p.x + p.face * 52, Sim.FLOOR - p.y - 68)
