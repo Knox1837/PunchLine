@@ -259,7 +259,7 @@ func _apply_hit(hit: Dictionary) -> void:
 		})
 		return
 	if blocked:
-		foe.hp = maxi(0, foe.hp - BLOCK_CHIP)
+		foe.hp = maxi(0, foe.hp - int(mv.get("chip", BLOCK_CHIP)))
 		foe.vx = dir * float(mv.kb) * 0.6
 		foe.state = "blockstun"
 		foe.stun = BLOCKSTUN

@@ -162,6 +162,20 @@ const MOVES := {
 		"launch": Vector2(3.0, -12.0), "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "DIVE CUT!",
 		"air": true, "sword": true,
 	},
+	# The Ninja's Rasengan, formed beforehand and driven in with the free hand
+	# (see ninja.gd). "orb" uses it up; "chip" is what gets through a block.
+	"rasengan": {
+		"startup": 8, "hold": 6, "recovery": 18,
+		"reach": 80.0, "dmg": 16, "kb": 0.0, "lunge": 1.0, "stop": 12, "stun": 0,
+		"launch": Vector2(9.0, 6.0), "next": {}, "limb": "h2", "low": false, "max_h": 110.0, "name": "RASENGAN!",
+		"advance": 5.0, "orb": true, "chip": 4,
+	},
+	"air_rasengan": {
+		"startup": 6, "hold": 8, "recovery": 10,
+		"reach": 86.0, "dmg": 16, "kb": 0.0, "lunge": 0.0, "stop": 12, "stun": 0,
+		"launch": Vector2(6.0, -9.0), "next": {}, "limb": "h2", "low": false, "max_h": 140.0, "name": "RASENGAN!",
+		"air": true, "orb": true, "chip": 4,
+	},
 }
 
 static func is_air(move: String) -> bool:

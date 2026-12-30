@@ -95,6 +95,13 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _keys(["ki"])
 		return plan
 
+	# A Rasengan in hand: drive it in once the foe is within reach, or on arriving beside it.
+	if me.rasengan > 0 and not foe.invulnerable() and not plan.punch \
+			and (me.state in ["normal", "air"] or me.move == "warp") \
+			and absf(foe.x - me.x) < 100.0 and absf(foe.y - me.y) < 80.0 and randf() < cfg.aggression:
+		plan = _keys(["punch"])
+		return plan
+
 	# A kunai landed: follow it in some of the time, one roll each.
 	if me.warp == 0:
 		rolled_warp = false
@@ -223,7 +230,7 @@ func _decide(me, foe, sim) -> Dictionary:
 		return plan
 
 	# A full shadow gauge: cast the clone from out of reach, or while the foe is off its feet.
-	if me.shadow >= Ninja.FULL and not pincer and (dist > CLONE_SAFE or foe.state in ["launched", "down"]):
+	if me.shadow >= Ninja.FULL and me.rasengan == 0 and not pincer and (dist > CLONE_SAFE or foe.state in ["launched", "down"]):
 		plan = _keys([away, "ki"])
 		return plan
 
@@ -290,6 +297,10 @@ func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: 
 	if me.kit.sword:
 		# Cut a foe that is busy with a power, or one standing unguarded at range.
 		var busy: bool = foe.state == "power"
+		if me.rasengan > 0:
+			return null
+		if me.shadow >= Ninja.RASEN_COST and me.shadow < Ninja.FULL and dist > POWER_SAFE and randf() < cfg.aggression * 0.2:
+			return _tap(["block", "ki"])
 		if me.shadow >= Ninja.FLASH_COST and open and not foe.blocking and dist < FLASH_FAR \
 				and (dist > FLASH_NEAR or busy) and randf() < cfg.aggression * (0.6 if busy else 0.12):
 			return _tap([toward, "ki"])

@@ -185,6 +185,10 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		"substitute":
 			if f.t >= Ninja.SUB_TICKS:
 				_end(f)
+		"rasengan_form":
+			if f.t >= Ninja.RASEN_FORM:
+				Ninja.form(f, sim)
+				_end(f)
 		"warp":
 			if f.t >= Ninja.WARP_TICKS:
 				_end(f)
