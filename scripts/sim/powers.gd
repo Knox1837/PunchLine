@@ -18,6 +18,15 @@ const LASER_TRACK := 3.0       # how fast the beam can follow the foe up or down
 const LASER_WIDE := 55.0       # further than this above or below the chest, it misses
 const EYES := 108.0
 
+# Volcano Beam: the eye beam on a full meter. A cutscene, a short warning while
+# the world runs again, then everything on the foe's side erupts.
+const VOLCANO_CUT := 96     # ticks of cutscene, with the fight held still
+const VOLCANO_WARN := 30    # then ticks of warning
+const VOLCANO_FIRE := 90    # ticks the beam burns
+const VOLCANO_END := 20
+const VOLCANO_DMG := 34
+const VOLCANO_SAFE := 90.0  # nearer than this, or behind, is out of its way
+
 const BLAST_TICK := 8  # the blast leaves the hands
 const HOLD_TICKS := 6  # Ki still held this long past then means Kamehameha
 
@@ -30,6 +39,8 @@ static func press(f, inp: Dictionary, sim) -> void:
 	elif grounded and back and f.ki >= COST.bomb:
 		f.ki = 0.0
 		_begin(f, "bomb_charge")
+	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= COST.bomb:
+		_volcano(f, sim)
 	elif (f.state != "normal" or inp.get("jump", false)) and f.ki >= f.cost(COST.laser):
 		_laser(f, inp)
 	elif grounded and f.ki >= f.cost(COST.blast):
@@ -61,6 +72,23 @@ static func _tick_laser(f, inp: Dictionary, foe, sim) -> void:
 		# A light hit-stop, and no meter back, or it would feed itself.
 		sim.power_hit(f, foe, LASER_DMG, Vector2.ZERO, 0.25, 2, false)
 
+static func _volcano(f, sim) -> void:
+	f.ki = 0.0
+	_begin(f, "volcano")
+	sim.cine = {"t": 0, "owner": sim.idx_of(f)}
+	sim.projectiles = []
+	sim.emit({"type": "volcano_cast", "i": sim.idx_of(f)})
+
+static func _tick_volcano(f, foe, sim) -> void:
+	var burning: bool = f.t >= VOLCANO_WARN and f.t < VOLCANO_WARN + VOLCANO_FIRE
+	if f.t == VOLCANO_WARN:
+		sim.emit({"type": "volcano_fire", "i": sim.idx_of(f)})
+	if burning and not f.hit_done and not foe.invulnerable() and (foe.x - f.x) * f.face > VOLCANO_SAFE:
+		f.hit_done = true
+		sim.power_hit(f, foe, VOLCANO_DMG, Vector2(6, 12), 0.25, 12, false)
+	if f.t >= VOLCANO_WARN + VOLCANO_FIRE + VOLCANO_END:
+		_end(f)
+
 static func _begin(f, m: String) -> void:
 	f.start_move(m)
 	f.state = "power"
@@ -86,6 +114,9 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 		"blast":
 			# Jump pressed just after Ki still means laser eyes.
+			if f.t <= 4 and inp.get("jump", false) and f.ki + f.cost(COST.blast) >= COST.bomb:
+				_volcano(f, sim)
+				return
 			if f.t <= 4 and inp.get("jump", false) and f.ki + f.cost(COST.blast) >= f.cost(COST.laser):
 				f.ki += f.cost(COST.blast)
 				_laser(f, inp)
@@ -119,6 +150,8 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 		"laser":
 			_tick_laser(f, inp, foe, sim)
+		"volcano":
+			_tick_volcano(f, foe, sim)
 		"bomb_charge":
 			f.charge = minf(1.0, f.t / 60.0)
 			if not holding and f.t >= 60:

@@ -38,6 +38,7 @@ var tick := 0
 var latched: Array = [{}, {}]
 var projectiles: Array = []
 var bomb: Dictionary = {}
+var cine: Dictionary = {}   # set while a Volcano Beam's cutscene plays
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 var snowballs: Array = []
@@ -71,6 +72,7 @@ func reset() -> void:
 	tick = 0
 	projectiles = []
 	bomb = {}
+	cine = {}
 	boom = {}
 	clash = {}
 	snowballs = []
@@ -117,6 +119,15 @@ func step(inputs: Array) -> void:
 			fighters[i].held = inputs[i].duplicate()
 			latched[i] = {}
 		_check_ko()
+		return
+	# And so does it during a cutscene.
+	if not cine.is_empty():
+		cine.t += 1
+		for i in 2:
+			fighters[i].held = inputs[i].duplicate()
+			latched[i] = {}
+		if cine.t >= Powers.VOLCANO_CUT:
+			cine = {}
 		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
 	# during the freeze is still an edge on the first unfrozen tick.

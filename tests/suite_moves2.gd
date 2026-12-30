@@ -99,3 +99,30 @@ func test_the_laser_gives_no_ki_back(r) -> void:
 	var before: float = sim.fighters[0].ki
 	H.run(sim, ["jump", "ki"], [], 30)
 	r.check("laser: it cannot feed itself", sim.fighters[0].ki < before, true)
+
+const Powers := preload("res://scripts/sim/powers.gd")
+
+func _erupt(x0: float, x1: float):
+	var sim = H.sim_at(x0, x1)
+	sim.fighters[0].ki = 100.0
+	H.run(sim, ["jump", "ki"], [], 1)
+	return sim
+
+func test_a_full_meter_turns_the_laser_into_a_volcano(r) -> void:
+	var sim = _erupt(200.0, 650.0)
+	r.check("volcano: a cutscene and all the Ki", [sim.fighters[0].move, sim.cine.is_empty(), sim.fighters[0].ki], ["volcano", false, 0.0])
+	var at: int = sim.fighters[0].t
+	H.idle(sim, Powers.VOLCANO_CUT)
+	r.check("volcano: the fight waits for the cutscene", [sim.fighters[0].t, sim.cine.is_empty()], [at, true])
+	H.idle(sim, 60)
+	r.check("volcano: then it burns the far side", sim.fighters[1].hp, 100 - Powers.VOLCANO_DMG)
+
+func test_close_in_is_out_of_the_volcanos_way(r) -> void:
+	var sim = _erupt(400.0, 450.0)
+	H.idle(sim, Powers.VOLCANO_CUT + 200)
+	r.check("volcano: nothing lands under it", [sim.fighters[1].hp, sim.fighters[0].move], [100, ""])
+
+func test_a_block_takes_only_chip_from_the_volcano(r) -> void:
+	var sim = _erupt(200.0, 650.0)
+	H.run(sim, [], ["block"], Powers.VOLCANO_CUT + 80)
+	r.check("volcano: blocked", sim.fighters[1].hp, 100 - int(Powers.VOLCANO_DMG * 0.25))
