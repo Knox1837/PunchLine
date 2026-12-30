@@ -253,6 +253,24 @@ func test_flash_cut_misses_an_invulnerable_foe(r) -> void:
 	var seen := _play(sim, Ninja.FLASH_END + Ninja.FLASH_CUT + 2, {0: ["right", "ki"]})
 	r.check("no damage and no hit event", [sim.fighters[1].hp, _of(seen, "flash_hit").size()], [100, 0])
 
+# How many ticks a bot takes to start `move`, over many tries, or -1 if it never does.
+func _bot_starts(move: String, picks: Array, setup: Callable) -> bool:
+	seed(7)
+	for attempt in 40:
+		var sim = _match(150.0, 600.0 if move != "flash_cut" else 350.0, picks)
+		setup.call(sim)
+		var bot = AI.new()
+		for n in 120:
+			sim.step([bot.read(sim.fighters[0], sim.fighters[1], sim), Sim.no_input()])
+			if sim.fighters[0].move == move:
+				return true
+	return false
+
+func test_the_bot_uses_the_big_moves(r) -> void:
+	r.check("Flash Cut", _bot_starts("flash_cut", ["ninja", "brawler"], func(sim): sim.fighters[0].shadow = 60.0), true)
+	for spec in [["blast", 30.0], ["kame_fire", 40.0], ["laser", 60.0], ["powerup", 10.0], ["volcano", 100.0], ["bomb_throw", 100.0]]:
+		r.check(spec[0], _bot_starts(spec[0], ["brawler", "ninja"], func(sim): sim.fighters[0].ki = spec[1]), true)
+
 func test_the_cast_can_be_stopped(r) -> void:
 	var sim = _match(400.0, 460.0)
 	sim.fighters[0].shadow = Ninja.FULL
