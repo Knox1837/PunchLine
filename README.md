@@ -164,6 +164,17 @@ two kunai, and only the Ninja's own cleave does it in one. It still goes at once
 it is parried, if a Kamehameha reaches it, or if the Ninja is launched or
 knocked down.
 
+**Flash Cut** is toward + Ki with at least 50 shadow (below that Ki still throws a
+kunai). The Ninja drops into an iai crouch with the blade at the hip; a hit in
+those 10 ticks stops the move and keeps the gauge. Then a short cutscene plays,
+which nothing can interrupt: the blade is drawn, raised, and the Ninja dashes up
+to 260 px, cutting the opponent on the way through for 16 and knocking them down.
+The Ninja ends up behind them and sheathes the blade as they fall. It costs 50
+shadow and gives none back. While it dashes it slips past Ki blasts, kunai and
+snowballs, but not a Kamehameha. It is a front attack: a block stops it for 2
+chip damage and leaves the Ninja standing in front, open for longer. Getting
+behind a guard is the clone's job. If the cut misses, for example because the opponent is too far away or high in the air, the Ninja finishes the dash and sheathes the blade. The shadow is still spent.
+
 **The double jump** is the Ninja's alone: press jump again while in the air,
 once per jump. It lifts a little less than the first jump, so the two together go
 about half as high again as one, and it turns the Ninja to face its opponent and

@@ -51,7 +51,7 @@ static func step(sim) -> void:
 		var foe = sim.fighters[1 - b.owner]
 		# Everything the blade passed this tick counts, so it cannot skip through a body.
 		var ahead: float = (foe.x - from) * signf(b.vx)
-		if ahead > -REACH and ahead < SPEED + REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable():
+		if ahead > -REACH and ahead < SPEED + REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable() and not foe.slips():
 			sim.thrown.erase(b)
 			_hit(sim, b, foe)
 		elif b.x < sim.LEFT or b.x > sim.WIDTH:

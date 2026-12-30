@@ -32,7 +32,7 @@ static func step(sim) -> void:
 		b.x += b.vx
 		b.y += b.vy
 		var foe = sim.fighters[1 - b.owner]
-		if absf(b.x - foe.x) < REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable():
+		if absf(b.x - foe.x) < REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable() and not foe.slips():
 			sim.snowballs.erase(b)
 			_hit(sim, b, foe)
 		elif b.y <= 0.0 or b.x < sim.LEFT or b.x > sim.WIDTH:

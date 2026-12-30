@@ -157,6 +157,10 @@ func _tick_overdrive(sim) -> void:
 func can_act() -> bool:
 	return state == "normal"
 
+## A Flash Cut in flight slips past what is thrown or fired at it.
+func slips() -> bool:
+	return state == "power" and move == "flash_cut" and not hit_done and t > Ninja.FLASH_WIND and t <= Ninja.FLASH_WIND + Ninja.FLASH_TRAVEL
+
 func invulnerable() -> bool:
 	if state == "dash" and dash_dir != face and t < BACKDASH_SAFE:
 		return true

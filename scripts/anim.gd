@@ -4,6 +4,7 @@ extends RefCounted
 
 const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
+const Ninja := preload("res://scripts/sim/ninja.gd")
 
 const LYING := -PI / 2.0
 const TRAIL_LIFE := 8
@@ -249,6 +250,14 @@ const BLADES := {
 	"air_cleave": [[0.35, -75.0], [0.75, -115.0], [1.0, 30.0], [2.0, 70.0], [3.0, -70.0]],
 }
 
+# The katana through a power, keyed in the same ticks: [tick, degrees, flat]. Drawn from the
+# hip, held level, raised, brought down through the cut, flicked clean, held upright, then
+# swung back over the shoulder and into the scabbard.
+const POWER_BLADES := {
+	"flash_cut": [[5.0, 175.0, 0.0], [24.0, 178.0, 0.0], [34.0, 40.0, 1.0], [42.0, -5.0, 1.0], [50.0, -115.0, 0.0],
+		[53.0, 25.0, 0.0], [55.0, 50.0, 0.0], [60.0, -70.0, 0.0], [66.0, -95.0, 0.0], [74.0, -185.0, 0.0], [80.0, -185.0, 0.0]],
+}
+
 # Ki powers: same shape, but keyed in ticks (see powers.gd).
 const POWERS := {
 	"blast": [
@@ -305,6 +314,21 @@ const POWERS := {
 		[12.0, [2, -95, 0, -50, 14, -94, 12, -88, 20, 0, -20, 0]],
 		[18.0, [4, -90, 0, -48, 22, -84, 16, -76, 22, 0, -20, 0]],
 		[24.0, "idle"],
+	],
+	# Flash Cut, on one timeline (see _flash_at): the crouch before the cutscene (0-10), the
+	# cutscene itself (10-50: the draw), the dash and the cut (50-56), then the sheathing.
+	"flash_cut": [
+		[5.0, [16, -64, -2, -30, 8, -40, 0, -36, 30, 0, -24, 0]],
+		[14.0, [18, -62, -2, -28, 6, -38, -2, -34, 32, 0, -26, 0]],
+		[30.0, [28, -66, 4, -30, 38, -46, 20, -44, 34, 0, -28, 0]],
+		[42.0, [30, -70, 6, -32, 52, -58, 40, -56, 40, 0, -30, 0]],
+		[50.0, [-4, -92, -2, -47, -4, -112, -10, -104, 22, 0, -20, 0]],
+		[53.0, [14, -86, 4, -46, 40, -66, 30, -68, 30, 0, -24, 0]],
+		[55.0, [16, -82, 4, -44, 34, -46, 26, -50, 30, 0, -24, 0]],
+		[60.0, [10, -88, 0, -46, 26, -96, 16, -84, 26, 0, -22, 0]],
+		[66.0, [6, -90, 0, -47, 20, -78, 10, -70, 24, 0, -20, 0]],
+		[74.0, [8, -84, 0, -44, 8, -46, 2, -44, 24, 0, -20, 0]],
+		[80.0, "idle"],
 	],
 	# Landing out of a Substitution.
 	"substitute": [
@@ -401,6 +425,34 @@ static func blade_at(move: String, t: float, start: Vector2) -> Vector2:
 		prev_at = key[0]
 	return prev
 
+## As blade_at, for a power keyed in ticks.
+static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
+	var prev := start
+	var prev_at := 0.0
+	for key in POWER_BLADES[move]:
+		var next := Vector2(key[1], key[2])
+		if at < key[0]:
+			if prev_at == 0.0:
+				prev.x = next.x + wrapf(prev.x - next.x, -180.0, 180.0)
+			return prev.lerp(next, (at - prev_at) / (key[0] - prev_at))
+		prev = next
+		prev_at = key[0]
+	return prev
+
+## Where a Flash Cut is on its timeline: the cutscene plays between the wind-up and the dash.
+func _flash_at(p, sim) -> float:
+	var c: Dictionary = sim.cine
+	if not c.is_empty() and c.get("kind", "") == "flash" and sim.fighters[c.owner] == p:
+		return float(Ninja.FLASH_WIND + c.t)
+	if p.t > Ninja.FLASH_WIND:
+		return float(Ninja.FLASH_WIND + Ninja.FLASH_CUT + p.t - Ninja.FLASH_WIND)
+	return float(p.t)
+
+## The draw and the cut leave a ribbon behind the blade.
+func _flash_trail(p, at: float) -> void:
+	if (at > 30.0 and at <= 42.0) or (at > 50.0 and at <= 57.0):
+		trail.append({"at": tip(p), "inner": tip(p, pose, blade, flat, 0.3), "life": TRAIL_LIFE, "id": swing + (0.5 if at > 45.0 else 0.0)})
+
 ## Where the katana reaches in a pose, `along` its length from the hand (1 = the point).
 static func point(q: Array, deg: float, squash: float, along := 1.0) -> Vector2:
 	var d := Vector2.from_angle(deg_to_rad(deg))
@@ -478,9 +530,14 @@ func update(p, sim) -> void:
 			swing += 1
 		clip = p.move
 		clip_t = p.t
+		var at: float = _flash_at(p, sim) if p.move == "flash_cut" else float(p.t)
 		rot = lerp_angle(rot, 0.0, 0.5)
 		if BLADES.has(p.move):
 			var b := blade_at(p.move, p.t, blade_from)
+			blade = b.x
+			flat = b.y
+		elif POWER_BLADES.has(p.move):
+			var b := power_blade(p.move, at, blade_from)
 			blade = b.x
 			flat = b.y
 		else:
@@ -493,7 +550,9 @@ func update(p, sim) -> void:
 			_add_trail(p)
 		else:
 			# A held eye beam stays on its glare for as long as it lasts.
-			pose = sample(POWERS[p.move], mini(p.t, 13) if p.move in ["laser", "volcano"] else p.t, from, p.kit.sword)
+			pose = sample(POWERS[p.move], mini(p.t, 13) if p.move in ["laser", "volcano"] else at, from, p.kit.sword)
+			if p.move == "flash_cut":
+				_flash_trail(p, at)
 			if p.move == "kame_fire":
 				_tremble(sim.tick, 1.5)
 		_grip(p)
@@ -533,7 +592,7 @@ func _rest_blade(p) -> void:
 func _grip(p) -> void:
 	if not p.kit.sword:
 		return
-	var both: bool = BLADES.has(p.move) if p.state == "attack" else (p.state in ["normal", "blockstun"] and p.y <= 0.0)
+	var both: bool = BLADES.has(p.move) if p.state == "attack" else (p.move == "flash_cut" or (p.state in ["normal", "blockstun"] and p.y <= 0.0))
 	grip = lerpf(grip, 1.0 if both else 0.0, 0.5)
 	var hilt := point(pose, blade, flat, -HILT / BLADE)
 	pose[6] = lerpf(pose[6], hilt.x, grip)
