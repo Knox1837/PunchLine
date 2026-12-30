@@ -14,6 +14,9 @@ const BLADE := 58.0      # length of the katana, from the hand that holds it
 const GUARD := -38.0     # its angle at rest, in degrees: 0 points at the foe, -90 straight up
 const FLAT := 0.75       # how far a level cut is squashed: the blade swings toward the viewer
 const HILT := 10.0       # how far behind the first hand the second one grips
+const SHEATHED := 175.0  # the blade's angle in the scabbard a Flash Cut is drawn from
+const MOUTH := Vector2(8.0, -7.0)   # where that scabbard opens, from the hip
+const SCABBARD := 56.0   # and how long it is
 const ARMED := {"idle": "ready", "block": "ward"}   # what a sword does to a stance
 const SPIN := 20         # ticks a somersault takes
 
@@ -250,12 +253,15 @@ const BLADES := {
 	"air_cleave": [[0.35, -75.0], [0.75, -115.0], [1.0, 30.0], [2.0, 70.0], [3.0, -70.0]],
 }
 
-# The katana through a power, keyed in the same ticks: [tick, degrees, flat]. Drawn from the
-# hip, held level, raised, brought down through the cut, flicked clean, held upright, then
-# swung back over the shoulder and into the scabbard.
+# The katana through a power, keyed in the same ticks: [tick, degrees, flat]. In the scabbard
+# at the hip until the dash, whipped level through the cut and held there, flicked clean, then
+# swung back over the shoulder to lie along the scabbard as it slides home. A guard that stops
+# the cut throws it up and back instead, and it comes down to rest still drawn.
 const POWER_BLADES := {
-	"flash_cut": [[5.0, 175.0, 0.0], [24.0, 178.0, 0.0], [34.0, 40.0, 1.0], [42.0, -5.0, 1.0], [50.0, -115.0, 0.0],
-		[53.0, 25.0, 0.0], [55.0, 50.0, 0.0], [60.0, -70.0, 0.0], [66.0, -95.0, 0.0], [74.0, -185.0, 0.0], [80.0, -185.0, 0.0]],
+	"flash_cut": [[5.0, SHEATHED, 0.0], [50.0, SHEATHED, 0.0], [53.0, -5.0, 1.0], [55.0, -30.0, 1.0],
+		[66.0, -36.0, 1.0], [72.0, 45.0, 0.0], [82.0, -185.0, 0.0], [110.0, -185.0, 0.0]],
+	"flash_blocked": [[3.0, -46.0, 0.3], [10.0, -52.0, 0.3], [17.0, -118.0, 0.0], [28.0, -96.0, 0.0],
+		[42.0, GUARD, 0.0]],
 }
 
 # Ki powers: same shape, but keyed in ticks (see powers.gd).
@@ -316,19 +322,33 @@ const POWERS := {
 		[24.0, "idle"],
 	],
 	# Flash Cut, on one timeline (see _flash_at): the crouch before the cutscene (0-10), the
-	# cutscene itself (10-50: the draw), the dash and the cut (50-56), then the sheathing.
+	# cutscene itself (10-50: the blade slides out of the scabbard, the hip held still under
+	# it), the dash and the cut (50-56), the follow-through held (to 66), the flick (72), and
+	# the sheathing: the point found at the scabbard's mouth (82), the blade slid slowly home
+	# (to 100) and clicked shut (103), the hip held still again.
 	"flash_cut": [
-		[5.0, [16, -64, -2, -30, 8, -40, 0, -36, 30, 0, -24, 0]],
-		[14.0, [18, -62, -2, -28, 6, -38, -2, -34, 32, 0, -26, 0]],
-		[30.0, [28, -66, 4, -30, 38, -46, 20, -44, 34, 0, -28, 0]],
-		[42.0, [30, -70, 6, -32, 52, -58, 40, -56, 40, 0, -30, 0]],
-		[50.0, [-4, -92, -2, -47, -4, -112, -10, -104, 22, 0, -20, 0]],
-		[53.0, [14, -86, 4, -46, 40, -66, 30, -68, 30, 0, -24, 0]],
-		[55.0, [16, -82, 4, -44, 34, -46, 26, -50, 30, 0, -24, 0]],
-		[60.0, [10, -88, 0, -46, 26, -96, 16, -84, 26, 0, -22, 0]],
-		[66.0, [6, -90, 0, -47, 20, -78, 10, -70, 24, 0, -20, 0]],
-		[74.0, [8, -84, 0, -44, 8, -46, 2, -44, 24, 0, -20, 0]],
-		[80.0, "idle"],
+		[5.0, [16, -64, -2, -30, 12, -38, 2, -36, 30, 0, -24, 0]],
+		[10.0, [18, -62, -2, -30, 12, -38, 2, -36, 32, 0, -26, 0]],
+		[18.0, [20, -62, -2, -30, 20, -38, 2, -36, 32, 0, -26, 0]],
+		[44.0, [24, -63, -2, -30, 38, -40, 2, -36, 34, 0, -26, 0]],
+		[50.0, [28, -64, -2, -30, 54, -41, 2, -36, 36, 0, -28, 0]],
+		[53.0, [30, -70, 6, -38, 56, -60, 44, -58, 42, 0, -32, 0]],
+		[55.0, [30, -68, 6, -36, 60, -66, 48, -62, 44, 0, -34, 0]],
+		[66.0, [30, -66, 6, -35, 62, -64, 50, -60, 44, 0, -34, 0]],
+		[72.0, [20, -80, 2, -42, 44, -54, 34, -52, 34, 0, -28, 0]],
+		[82.0, [16, -82, 0, -42, 60, -54, 4, -48, 28, 0, -24, 0]],
+		[100.0, [10, -86, 0, -42, 19, -50, 4, -48, 26, 0, -22, 0]],
+		[103.0, [8, -86, 0, -42, 14, -50, 4, -48, 26, 0, -22, 0]],
+		[110.0, "idle"],
+	],
+	# A Flash Cut stopped by a guard (see Ninja.FLASH_BLOCKED): the blade driven into it and
+	# held there (to 10), thrown back off it (17), and the Ninja finding its feet again.
+	"flash_blocked": [
+		[3.0, [28, -72, 6, -38, 42, -56, 32, -52, 42, 0, -32, 0]],
+		[10.0, [31, -70, 7, -37, 45, -55, 35, -51, 42, 0, -32, 0]],
+		[17.0, [-18, -86, -4, -45, -6, -98, -14, -92, 16, 0, -34, 0]],
+		[28.0, [-10, -90, -4, -47, 8, -82, 0, -80, 18, 0, -28, 0]],
+		[42.0, "idle"],
 	],
 	# Landing out of a Substitution.
 	"substitute": [
@@ -360,6 +380,7 @@ var blade := GUARD       # the katana's angle now, for a fighter that carries on
 var flat := 0.0          # and how level its swing is (see BLADES)
 var blade_from := Vector2(GUARD, 0.0)   # both, when the current clip began
 var grip := 0.0          # 1 with both hands on the hilt
+var scabbard := 0.0      # how solid the scabbard at the hip is: it is there for a Flash Cut
 
 static func phase(mv: Dictionary, t: float) -> float:
 	var s := float(mv.startup)
@@ -444,14 +465,15 @@ func _flash_at(p, sim) -> float:
 	var c: Dictionary = sim.cine
 	if not c.is_empty() and c.get("kind", "") == "flash" and sim.fighters[c.owner] == p:
 		return float(Ninja.FLASH_WIND + c.t)
-	if p.t > Ninja.FLASH_WIND:
-		return float(Ninja.FLASH_WIND + Ninja.FLASH_CUT + p.t - Ninja.FLASH_WIND)
+	# The cutscene starts on the last tick of the wind-up: on that tick without one, it is over.
+	if p.t >= Ninja.FLASH_WIND:
+		return float(Ninja.FLASH_CUT + p.t)
 	return float(p.t)
 
-## The draw and the cut leave a ribbon behind the blade.
+## The cut leaves a ribbon behind the blade.
 func _flash_trail(p, at: float) -> void:
-	if (at > 30.0 and at <= 42.0) or (at > 50.0 and at <= 57.0):
-		trail.append({"at": tip(p), "inner": tip(p, pose, blade, flat, 0.3), "life": TRAIL_LIFE, "id": swing + (0.5 if at > 45.0 else 0.0)})
+	if at > 50.0 and at <= 57.0:
+		trail.append({"at": tip(p), "inner": tip(p, pose, blade, flat, 0.3), "life": TRAIL_LIFE, "id": swing})
 
 ## Where the katana reaches in a pose, `along` its length from the hand (1 = the point).
 static func point(q: Array, deg: float, squash: float, along := 1.0) -> Vector2:
@@ -521,6 +543,7 @@ func update(p, sim) -> void:
 	parry_ttl = maxi(0, parry_ttl - 1)
 	burst_ttl = maxi(0, burst_ttl - 1)
 	spin_ttl = maxi(0, spin_ttl - 1) if p.state == "air" else 0
+	scabbard = move_toward(scabbard, 1.0 if p.state == "power" and POWER_BLADES.has(p.move) else 0.0, 0.2)
 
 	var attacking: bool = p.state == "attack" and ATTACKS.has(p.move)
 	if attacking or (p.state == "power" and POWERS.has(p.move)):
@@ -588,11 +611,13 @@ func _rest_blade(p) -> void:
 	blade = lerpf(rest + wrapf(blade - rest, -180.0, 180.0), rest, 0.3)
 	flat = lerpf(flat, 0.0, 0.3)
 
-## Both hands on the hilt for a cut or a guard; anything else frees the second.
+## Both hands on the hilt for a cut or a guard; anything else frees the second. It holds
+## the scabbard while a Flash Cut's blade lies along it, going out or coming home.
 func _grip(p) -> void:
 	if not p.kit.sword:
 		return
-	var both: bool = BLADES.has(p.move) if p.state == "attack" else (p.move == "flash_cut" or (p.state in ["normal", "blockstun"] and p.y <= 0.0))
+	var drawn: bool = POWER_BLADES.has(p.move) and absf(wrapf(blade - SHEATHED, -180.0, 180.0)) > 1.0
+	var both: bool = BLADES.has(p.move) if p.state == "attack" else (drawn or (p.state in ["normal", "blockstun"] and p.y <= 0.0))
 	grip = lerpf(grip, 1.0 if both else 0.0, 0.5)
 	var hilt := point(pose, blade, flat, -HILT / BLADE)
 	pose[6] = lerpf(pose[6], hilt.x, grip)
