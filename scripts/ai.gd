@@ -6,6 +6,7 @@ const Moves := preload("res://scripts/sim/moves.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
 const Items := preload("res://scripts/sim/items.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Powers := preload("res://scripts/sim/powers.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,
 # chance to attack when able, and the delay between ordinary decisions.
@@ -24,6 +25,12 @@ const SNOW_FAR := 400.0    # a snowball lands before it travels further than thi
 const GUARD_LEAD := 11     # ticks before something thrown lands that the bot starts to guard
 const KUNAI_NEAR := 110.0  # closer than this a jab beats the kunai's wind-up
 const CLONE_SAFE := 150.0  # further than this the foe cannot stop a Shadow Clone being cast
+const RANGED := 220.0      # from here out the Brawler shoots more freely
+const BEAM_NEAR := 130.0   # closer than this a beam's wind-up is easy to punish
+const POWER_SAFE := 260.0  # far enough to wind up something slow
+const FLASH_NEAR := 100.0  # closer than this the foe can jab the Flash Cut's wind-up
+const FLASH_FAR := 290.0   # further than this the dash falls short
+const BOLT_GUARD := 12     # ticks before a Ki blast lands that the bot reacts
 
 var level := "normal"
 var stall := 0
@@ -39,6 +46,9 @@ var will_block := false
 var queue: Array = []      # inputs still to send, one per tick (for double taps)
 var seen_ball = null       # incoming snowball or blade we've already rolled a block decision for
 var guard_ball := false
+var charge_to := 0.6      # how full to charge a Kamehameha before letting go
+var seen_power := ""      # foe's power we've already rolled a defence for
+var guard_power := false
 
 func read(me, foe, sim = null) -> Dictionary:
 	return _mind_hazard(me, sim, _decide(me, foe, sim))
@@ -84,6 +94,11 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _keys(["ki"])
 		return plan
 
+	# Keep holding the keys of a power that needs them held.
+	if me.state == "power":
+		plan = _hold(me, foe, sim, dist)
+		return plan
+
 	# Follow up a hit that landed, or a jump after a launcher
 	var comboing: bool = (me.state == "attack" and me.connected) or (me.state == "air" and me.chasing)
 	if comboing:
@@ -95,9 +110,18 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _keys(["jump"])
 		return plan
 
+	if me.state == "air":
+		plan = _airborne(me, foe, sim, cfg, dist, toward)
+		return plan
+
 	# Can't act while stunned, mid-attack, jumping, knocked down or using a power
 	if not me.can_act():
 		plan = Sim.no_input()
+		return plan
+
+	var guard = _against_power(me, foe, sim, cfg, dist)
+	if guard != null:
+		plan = guard
 		return plan
 
 	# A Volcano Beam is coming: get in under it if that is near, else guard.
@@ -162,6 +186,11 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = _keys(["right" if shade.x > me.x else "left", "punch"])
 		return plan
 
+	var special = _special(me, foe, sim, cfg, dist, toward, away)
+	if special != null:
+		plan = special
+		return plan
+
 	# Head for a pickup that helps, unless the foe is close enough to punish the detour.
 	var item = _wanted_item(me, foe, sim)
 	if item != null and dist > 120.0:
@@ -169,7 +198,7 @@ func _decide(me, foe, sim) -> Dictionary:
 		return plan
 
 	# On snow, lob a ball now and then from where the wind-up is safe.
-	if sim != null and sim.stage.snowballs and dist > SNOW_NEAR and dist < SNOW_FAR and randf() < cfg.aggression * 0.15:
+	if sim != null and sim.stage.snowballs and dist > SNOW_NEAR and dist < SNOW_FAR and not _throwing(me, foe, sim) and randf() < cfg.aggression * 0.15:
 		plan = _keys(["block", "punch"])
 		return plan
 
@@ -186,6 +215,11 @@ func _decide(me, foe, sim) -> Dictionary:
 	# A full shadow gauge: cast the clone from out of reach, or while the foe is off its feet.
 	if me.shadow >= Ninja.FULL and not pincer and (dist > CLONE_SAFE or foe.state in ["launched", "down"]):
 		plan = _keys([away, "ki"])
+		return plan
+
+	# Jump in now and then; the attack is chosen once airborne.
+	if dist > 110.0 and dist < 210.0 and randf() < cfg.aggression * 0.08:
+		plan = _keys([toward, "jump"])
 		return plan
 
 	if foe.y > 40.0 and dist < 100.0 and randf() < cfg.aggression * 0.5:
@@ -224,6 +258,127 @@ func _decide(me, foe, sim) -> Dictionary:
 	elif dist < punch_reach - 15.0 and not cornered:
 		plan[away] = true
 	return plan
+
+## A fresh press: nothing for one tick, so the keys register, then the keys.
+func _tap(keys: Array) -> Dictionary:
+	queue = [_keys(keys)]
+	wait = 0
+	return Sim.no_input()
+
+## Ki powers for the Brawler and Flash Cut for the Ninja, or null for neither.
+func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: String):
+	# Nothing new while something is coming: the bot needs its hands to guard.
+	if _throwing(me, foe, sim):
+		return null
+	# A picked-up blade flies faster than a power can be put away.
+	if foe.weapon != "" and me.kit.ki:
+		return null
+	# A pickup it needs comes first.
+	if dist > 120.0 and _wanted_item(me, foe, sim) != null:
+		return null
+	var open: bool = foe.y < 40.0 and not foe.invulnerable()
+	if me.kit.sword:
+		# Cut a foe that is busy with a power, or one standing unguarded at range.
+		var busy: bool = foe.state == "power"
+		if me.shadow >= Ninja.FLASH_COST and open and not foe.blocking and dist < FLASH_FAR \
+				and (dist > FLASH_NEAR or busy) and randf() < cfg.aggression * (0.6 if busy else 0.12):
+			return _tap([toward, "ki"])
+		return null
+	if not me.kit.ki:
+		return null
+	if me.ki >= Powers.COST.bomb and dist > POWER_SAFE and randf() < cfg.aggression * 0.3:
+		return _tap(["jump", "ki"] if randf() < 0.5 else [away, "ki"])
+	if dist > POWER_SAFE and me.ki < 30.0 and randf() < cfg.aggression * 0.25:
+		return _tap(["block", "ki"])
+	# An opening: the foe is tied up in a power, or recovering from a miss out of reach.
+	var stuck: bool = foe.state == "power" and foe.move != "flash_cut"
+	if foe.state == "attack" and dist > 100.0:
+		stuck = stuck or foe.t > int(Moves.MOVES[foe.move].startup)
+	var odds: float = 0.9 if stuck else (0.6 if dist > RANGED else 0.3)
+	if dist > BEAM_NEAR and foe.y < 90.0 and not foe.invulnerable() and randf() < cfg.aggression * odds:
+		var roll := randf()
+		if roll < 0.35 and me.ki >= me.cost(Powers.COST.kame):
+			charge_to = 0.1 if stuck or dist < RANGED else randf_range(0.2, 0.8)
+			return _tap(["ki"])
+		if roll < 0.7 and me.ki >= 25.0:
+			return _tap(["jump", "ki"])
+		if me.ki >= me.cost(Powers.COST.blast):
+			# Released at once, so this is a tap and not a Kamehameha.
+			charge_to = 0.0
+			return _tap(["ki"])
+	# With Ki to spend and the foe close, backdash now and then to make room for it.
+	var roomy: bool = me.x > Sim.LEFT + 150.0 if toward == "right" else me.x < Sim.WIDTH - 150.0
+	if me.ki >= me.cost(Powers.COST.kame) and dist < BEAM_NEAR and roomy and randf() < cfg.aggression * 0.2:
+		queue = [_keys([away]), Sim.no_input(), _keys([away])]
+		wait = 0
+		return Sim.no_input()
+	return null
+
+## True while the foe is winding up a throw, or has something in the air.
+func _throwing(me, foe, sim) -> bool:
+	if foe.move in ["snowball", "kunai_throw"]:
+		return true
+	return sim != null and (sim.snowballs + sim.thrown).any(func(b): return sim.fighters[b.owner] != me)
+
+## The keys to keep down while a power is running.
+func _hold(me, foe, sim, dist: float) -> Dictionary:
+	var pressed_in: bool = dist < 130.0 or foe.state == "attack" or _throwing(me, foe, sim)
+	match me.move:
+		"powerup":
+			if me.ki < 80.0 and not pressed_in:
+				return _keys(["block", "ki"])
+		"blast":
+			if charge_to > 0.0:
+				return _keys(["ki"])
+		"kame_charge":
+			if me.charge < charge_to and dist > 130.0:
+				return _keys(["ki"])
+		"laser":
+			if foe.y < 90.0 and dist > 90.0:
+				return _keys(["ki", "jump"])
+		"bomb_charge":
+			if me.t < 60:
+				return _keys(["ki"])
+	return Sim.no_input()
+
+## In the air: strike when close, and the Ninja may jump again to close in or get clear.
+func _airborne(me, foe, sim, cfg: Dictionary, dist: float, toward: String) -> Dictionary:
+	var out := Sim.no_input()
+	var last: Dictionary = plan
+	if dist < 85.0 and absf(foe.y - me.y) < 90.0 and not last.punch and not last.kick and randf() < cfg.aggression * 0.5:
+		out["punch" if randf() < 0.6 else "kick"] = true
+		return out
+	if me.kit.air_jumps > 0 and me.vy < 0.0 and not last.jump:
+		var shot: bool = sim != null and _incoming(me, sim) != null
+		if shot or (dist > 140.0 and randf() < cfg.aggression * 0.08):
+			out.jump = true
+	out[toward] = dist > 50.0
+	return out
+
+## Guard or jump a beam, a Ki blast or a Flash Cut: one roll for each.
+func _against_power(me, foe, sim, cfg: Dictionary, dist: float):
+	var threat := ""
+	if foe.state == "power" and foe.move in ["kame_fire", "laser"]:
+		threat = foe.move
+	elif foe.state == "power" and foe.move == "flash_cut" and dist < FLASH_FAR + 40.0:
+		threat = foe.move
+	elif sim != null:
+		for b in sim.projectiles:
+			var ahead: float = (me.x - b.x) * signf(b.vx)
+			if sim.fighters[b.owner] != me and ahead > 0.0 and ahead < absf(b.vx) * BOLT_GUARD:
+				threat = "bolt"
+	if threat == "":
+		seen_power = ""
+		return null
+	if threat != seen_power:
+		seen_power = threat
+		guard_power = randf() < cfg.block
+	if not guard_power:
+		return null
+	# Hop some Ki blasts; guard everything else.
+	if threat == "bolt" and randf() < 0.2:
+		return _keys(["jump"])
+	return _keys(["block"])
 
 ## A pickup worth walking to: it fills a need and the bot is the nearer fighter.
 func _wanted_item(me, foe, sim):
