@@ -35,12 +35,12 @@ const FLASH_COST := 50.0   # shadow it takes
 const FLASH_WIND := 10     # ticks of wind-up; a hit in them stops it and the gauge is kept
 const FLASH_TRAVEL := 6    # ticks of dash after that
 const FLASH_DIST := 260.0  # how far the dash goes if nothing stops it
-const FLASH_END := 40      # the whole move when it connects or misses: time to sheathe the blade
-const FLASH_BLOCKED := 14  # extra ticks of recovery when the cut is guarded
+const FLASH_END := 70      # the whole move when it connects or misses: time to sheathe the blade
+const FLASH_BLOCKED := 42  # ticks the Ninja reels in front of a guard that stopped it: nothing is sheathed
 const FLASH_REACH := 60.0  # the cut lands once the foe is this close ahead
 const FLASH_DMG := 16
 const FLASH_CHIP := 0.17   # share that gets through a block: 2 of 16
-const FLASH_CUT := 40     # ticks of cutscene on the drawn blade, as the dash begins
+const FLASH_CUT := 40     # ticks of cutscene on the blade leaving its scabbard, before the dash
 const FLASH_STOP := 20    # and on the follow-through when the cut lands
 const FLASH_FOLLOW := 15  # tick of the move the follow-through pose sits on
 const FLASH_LAUNCH := Vector2(1.2, -7.0)   # a clean cut knocks the foe down
@@ -99,7 +99,7 @@ static func substitute(f, foe, sim) -> void:
 	sim.emit(ev)
 
 ## Called by powers.gd each tick of a Flash Cut. The gauge is spent as the dash begins.
-## A guarded cut sets the clock back, so the Ninja stands exposed for longer.
+## A guarded cut ends there: the blade is knocked back and the Ninja reels (flash_blocked).
 static func flash(f, foe, sim) -> void:
 	if f.t == FLASH_WIND and not f.hit_done:
 		f.shadow = maxf(0.0, f.shadow - FLASH_COST)
@@ -114,7 +114,8 @@ static func flash(f, foe, sim) -> void:
 			sim.power_hit(f, foe, FLASH_DMG, FLASH_LAUNCH, FLASH_CHIP, FLASH_STOP)
 			sim.emit({"type": "flash_hit", "i": sim.idx_of(f), "x": foe.x, "y": foe.y, "blocked": guarded})
 			if guarded:
-				f.t -= FLASH_BLOCKED
+				f.start_move("flash_blocked")
+				f.state = "power"
 			else:
 				f.x = clampf(foe.x + f.face * FLASH_BEHIND, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
 				f.face = -f.face
