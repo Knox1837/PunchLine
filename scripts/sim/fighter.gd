@@ -16,7 +16,8 @@ const AIR_JUMP_VY := 11.0   # a second jump, made in the air by a kit that has o
 const AIR_TOP := 280.0      # it carries no higher than this, however weak the gravity
 const GRAVITY := 0.7
 const SQUAT_TICKS := 4
-const WIDTH := 900.0
+const LEFT := -300.0   # the stage runs from here
+const WIDTH := 1200.0  # to here, its right-hand wall
 const MARGIN := 25.0
 const BODY_H := 130.0
 
@@ -355,7 +356,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 
 	if chasing and (state == "air" or Moves.is_air(move)):
 		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
-	x = clampf(x + vx, MARGIN, WIDTH - MARGIN)
+	x = clampf(x + vx, LEFT + MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0 and not skid:
 		walk += 0.25
 	held = inp.duplicate()

@@ -152,7 +152,7 @@ func _decide(me, foe, sim) -> Dictionary:
 	plan = Sim.no_input()
 
 	var punch_reach: float = jab.reach
-	var cornered: bool = me.x < 80.0 or me.x > Sim.WIDTH - 80.0
+	var cornered: bool = me.x < Sim.LEFT + 80.0 or me.x > Sim.WIDTH - 80.0
 	# With its own clone out, the Ninja has the foe between two blades.
 	var pincer: bool = sim != null and sim.clone_of(sim.idx_of(me)) != null
 
