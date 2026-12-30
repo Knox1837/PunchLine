@@ -69,7 +69,8 @@ static func _spread(sim) -> Array:
 	if absf(b.x - a.x) >= ROOM:
 		return [a.x, b.x]
 	var edge: float = sim.MARGIN + ROOM * 0.5
-	var mid := clampf((a.x + b.x) * 0.5, edge, sim.WIDTH - edge)
+	var low: float = sim.LEFT + edge
+	var mid := clampf((a.x + b.x) * 0.5, low, sim.WIDTH - edge)
 	return [mid - a.face * ROOM * 0.5, mid - b.face * ROOM * 0.5]
 
 static func _finish(sim) -> void:

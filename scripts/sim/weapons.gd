@@ -54,7 +54,7 @@ static func step(sim) -> void:
 		if ahead > -REACH and ahead < SPEED + REACH and b.y >= foe.y and b.y <= foe.body_top() and not foe.invulnerable():
 			sim.thrown.erase(b)
 			_hit(sim, b, foe)
-		elif b.x < 0.0 or b.x > sim.WIDTH:
+		elif b.x < sim.LEFT or b.x > sim.WIDTH:
 			sim.thrown.erase(b)
 
 ## The weapon falls where its holder was struck, for either fighter to take.
