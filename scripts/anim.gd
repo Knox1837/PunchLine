@@ -265,6 +265,12 @@ const POWERS := {
 		[13.0, "glare"],
 		[20.0, "idle"],
 	],
+	"volcano": [
+		[4.0, [-20, -92, -4, -48, -30, -64, -36, -60, 22, 0, -26, 0]],
+		[5.0, [22, -86, 2, -46, -20, -54, -28, -52, 30, 0, -30, 0]],
+		[13.0, "glare"],
+		[20.0, "idle"],
+	],
 	"kame_fire": [
 		[3.0, [26, -80, 6, -42, 74, -76, 72, -64, 44, 0, -40, 0]],
 		[8.0, "cast"],
@@ -487,7 +493,7 @@ func update(p, sim) -> void:
 			_add_trail(p)
 		else:
 			# A held eye beam stays on its glare for as long as it lasts.
-			pose = sample(POWERS[p.move], mini(p.t, 13) if p.move == "laser" else p.t, from, p.kit.sword)
+			pose = sample(POWERS[p.move], mini(p.t, 13) if p.move in ["laser", "volcano"] else p.t, from, p.kit.sword)
 			if p.move == "kame_fire":
 				_tremble(sim.tick, 1.5)
 		_grip(p)

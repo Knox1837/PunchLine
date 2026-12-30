@@ -100,6 +100,13 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = Sim.no_input()
 		return plan
 
+	# A Volcano Beam is coming: get in under it if that is near, else guard.
+	if foe.move == "volcano":
+		var ahead: float = (me.x - foe.x) * foe.face
+		if ahead > 80.0:
+			plan = _keys([toward] if ahead < 190.0 else ["block"])
+			return plan
+
 	# Something thrown is about to land: guard it if we noticed (one roll each)
 	var ball = _incoming(me, sim)
 	if ball != null:
