@@ -23,6 +23,11 @@ const BODY_H := 130.0
 const PARRY_TICKS := 6      # window after a fresh block press
 const PARRY_COOLDOWN := 24  # ticks before another press can open a window
 
+const PERFECT_TICKS := 3    # blocking this close to the hit is a perfect parry
+const PERFECT_KI := 20.0    # on top of what any parry pays
+const PERFECT_SHADOW := 25.0
+const FREE_DASH := 40       # ticks in which one tap dashes after a perfect parry
+
 const PARRY_STUN := 30      # attacker's stun after being parried
 
 const DOWN_TICKS := 40
@@ -103,6 +108,7 @@ var refills: Array = []   # ticks until each thrown one is replaced
 var sub_cd := 0           # ticks until the Substitution is ready again
 var recover_asked := false   # jump was tapped in time during this launch
 var no_recover := false      # this launch cannot be flipped out of (a throw)
+var free_dash := 0           # ticks left to dash with a single tap
 
 func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0
@@ -175,6 +181,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if calm >= STRING_RESET:
 		chain_hits = 0
 	sub_cd = maxi(0, sub_cd - 1)
+	free_dash = maxi(0, free_dash - 1)
 	Ninja.restock(self)
 
 	if p_ki and state in ["normal", "squat", "air"]:
@@ -406,6 +413,11 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	var shade = sim.shade_against(self) if _dir(inp) * face < 0.0 else null
 	if shade != null and (shade.x - x) * face < 0.0 and absf(shade.x - x) < Ninja.TURN:
 		face = -face
+	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
+	if free_dash > 0 and tapped != 0:
+		free_dash = 0
+		_dash(tapped, sim)
+		return
 	blocking = bool(inp.get("block", false))
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
@@ -440,14 +452,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		t = 0
 		halt()
 		return
-	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
 	if tapped != 0:
 		if tapped == tap_dir and tap_ttl > 0:
-			state = "dash"
-			t = 0
-			dash_dir = tapped
-			tap_ttl = 0
-			sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": tapped})
+			_dash(tapped, sim)
 			return
 		tap_dir = tapped
 		tap_ttl = DASH_TAP
@@ -457,6 +464,14 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		var want := _dir(inp) * WALK
 		skid = vx != 0.0 and want * vx <= 0.0
 		vx = move_toward(vx, want, WALK * grip)
+
+func _dash(dir: int, sim) -> void:
+	state = "dash"
+	t = 0
+	dash_dir = dir
+	tap_ttl = 0
+	blocking = false
+	sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": dir})
 
 func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	t += 1
