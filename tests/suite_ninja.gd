@@ -246,6 +246,13 @@ func test_a_hit_in_the_wind_up_keeps_the_gauge(r) -> void:
 	var seen := _play(sim, 40, {0: ["right", "ki"]}, {0: ["punch"]})
 	r.check("a jab stops it and nothing is spent", [_of(seen, "flash_cut").size(), sim.fighters[0].shadow], [0, Ninja.FULL])
 
+func test_flash_cut_misses_an_invulnerable_foe(r) -> void:
+	var sim = _match(300.0, 500.0)
+	sim.fighters[0].shadow = Ninja.FULL
+	sim.fighters[1].grace = 100
+	var seen := _play(sim, Ninja.FLASH_END + Ninja.FLASH_CUT + 2, {0: ["right", "ki"]})
+	r.check("no damage and no hit event", [sim.fighters[1].hp, _of(seen, "flash_hit").size()], [100, 0])
+
 func test_the_cast_can_be_stopped(r) -> void:
 	var sim = _match(400.0, 460.0)
 	sim.fighters[0].shadow = Ninja.FULL
