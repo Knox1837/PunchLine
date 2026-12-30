@@ -84,4 +84,8 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 		# A strike after the teleport carries this string on.
 		if not blocked:
 			owner.combo = owner.combo + 1 if reeling else 1
+			if owner.rasengan > 0 and foe.hp > 0 and not foe.invulnerable() and owner.state not in Ninja.GONE + ["hitstun"]:
+				# "y" is where on the body it struck.
+				sim.cine = {"t": 0, "owner": b.owner, "kind": "kunai", "len": Ninja.MARK_CUT, "y": b.y - foe.y}
+				sim.freeze = 0   # the cutscene is the pause, and poses must move in it
 	sim.emit({"type": "weapon_hit", "i": 1 - b.owner, "x": foe.x, "y": b.y, "dir": dir, "blocked": blocked})

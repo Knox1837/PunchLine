@@ -39,7 +39,7 @@ var tick := 0
 var latched: Array = [{}, {}]
 var projectiles: Array = []
 var bomb: Dictionary = {}
-var cine: Dictionary = {}   # set while a Volcano Beam's cutscene plays
+var cine: Dictionary = {}   # set while a cutscene plays
 var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 var snowballs: Array = []
@@ -127,8 +127,17 @@ func step(inputs: Array) -> void:
 		for i in 2:
 			fighters[i].held = inputs[i].duplicate()
 			latched[i] = {}
+		var marked: bool = cine.get("kind", "") == "kunai"
+		if marked:
+			Ninja.ambush(self)
 		if cine.t >= cine.get("len", Powers.VOLCANO_CUT):
+			var i: int = cine.owner
 			cine = {}
+			if marked:
+				# The blow the cutscene showed lands as the fight resumes.
+				var p = fighters[i]
+				p.hit_done = true
+				_apply_hit({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y, "shade": null})
 		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
 	# during the freeze is still an edge on the first unfrozen tick.
