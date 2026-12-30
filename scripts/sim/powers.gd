@@ -175,6 +175,10 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				Ninja.summon(f, foe, sim)
 			if f.t >= Ninja.CAST_TICKS:
 				_end(f)
+		"flash_cut":
+			Ninja.flash(f, foe, sim)
+			if f.t >= Ninja.FLASH_END:
+				_end(f)
 		"substitute":
 			if f.t >= Ninja.SUB_TICKS:
 				_end(f)
@@ -186,7 +190,7 @@ static func step_world(sim) -> void:
 		var foe = sim.fighters[1 - p.owner]
 		if p.x < sim.LEFT or p.x > sim.WIDTH:
 			sim.projectiles.erase(p)
-		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable():
+		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable() and not foe.slips():
 			sim.projectiles.erase(p)
 			sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)
 	if sim.bomb.is_empty():

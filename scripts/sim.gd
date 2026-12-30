@@ -127,7 +127,7 @@ func step(inputs: Array) -> void:
 		for i in 2:
 			fighters[i].held = inputs[i].duplicate()
 			latched[i] = {}
-		if cine.t >= Powers.VOLCANO_CUT:
+		if cine.t >= cine.get("len", Powers.VOLCANO_CUT):
 			cine = {}
 		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed

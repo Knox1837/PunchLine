@@ -207,6 +207,45 @@ func test_the_cast_needs_a_full_gauge_and_the_away_key(r) -> void:
 	_play(again, 30, {0: ["left", "ki"]})
 	r.check("there is only ever one clone", [again.clones.size(), again.fighters[0].shadow], [1, Ninja.FULL])
 
+# --- Flash Cut ---------------------------------------------------------------
+
+func test_flash_cut_needs_half_a_gauge_and_the_toward_key(r) -> void:
+	for spec in [[Ninja.FLASH_COST, ["right", "ki"], "flash_cut"], [Ninja.FLASH_COST - 1.0, ["right", "ki"], "kunai_throw"], [Ninja.FLASH_COST, ["ki"], "kunai_throw"], [Ninja.FULL, ["left", "ki"], "clone_cast"]]:
+		var sim = _match(300.0, 500.0)
+		sim.fighters[0].shadow = spec[0]
+		_play(sim, 1, {0: spec[1]})
+		r.check("shadow %d, %s: %s" % [spec[0], "+".join(spec[1]), spec[2]], sim.fighters[0].move, spec[2])
+
+func test_flash_cut_cuts_through_and_comes_out_behind(r) -> void:
+	var sim = _match(300.0, 500.0)
+	var f = sim.fighters[0]
+	f.shadow = Ninja.FULL
+	_play(sim, Ninja.FLASH_END + Ninja.FLASH_CUT + Ninja.FLASH_STOP + 2, {0: ["right", "ki"]})   # the cutscene and the hit each hold everything still
+	r.check("it lands for 16", sim.fighters[1].hp, 100 - Ninja.FLASH_DMG)
+	r.check("half the gauge is spent and the Ninja is behind the foe, facing it", [f.shadow, f.x > sim.fighters[1].x, f.face], [Ninja.FULL - Ninja.FLASH_COST, true, -1])
+	r.check("and free again", f.state, "normal")
+
+func test_flash_cut_slips_what_is_thrown(r) -> void:
+	var sim = _match(300.0, 900.0)
+	var f = sim.fighters[0]
+	f.shadow = Ninja.FULL
+	_play(sim, Ninja.FLASH_WIND + Ninja.FLASH_CUT + 2, {0: ["right", "ki"]})
+	r.check("untouchable by shots only while it travels", [f.slips(), f.invulnerable()], [true, false])
+
+func test_a_guarded_flash_cut_is_chip_and_leaves_the_ninja_open(r) -> void:
+	var sim = _match(300.0, 500.0)
+	var f = sim.fighters[0]
+	f.shadow = Ninja.FULL
+	_play(sim, Ninja.FLASH_END + Ninja.FLASH_CUT, {0: ["right", "ki"]}, {-1: ["block"]})
+	r.check("chip only, and the Ninja stays in front of the guard", [sim.fighters[1].hp, f.x < sim.fighters[1].x], [100 - 2, true])
+	r.check("still recovering when an unguarded cut would be free", f.state, "power")
+
+func test_a_hit_in_the_wind_up_keeps_the_gauge(r) -> void:
+	var sim = _match(400.0, 460.0)
+	sim.fighters[0].shadow = Ninja.FULL
+	var seen := _play(sim, 40, {0: ["right", "ki"]}, {0: ["punch"]})
+	r.check("a jab stops it and nothing is spent", [_of(seen, "flash_cut").size(), sim.fighters[0].shadow], [0, Ninja.FULL])
+
 func test_the_cast_can_be_stopped(r) -> void:
 	var sim = _match(400.0, 460.0)
 	sim.fighters[0].shadow = Ninja.FULL
