@@ -309,6 +309,10 @@ func _effects() -> void:
 	for ev in sim.events:
 		if ev.type == "volcano_fire":
 			flash = 0.9
+		elif ev.type == "mark_impact":
+			flash = 0.8
+		elif ev.type == "mark_strike":
+			flash = 1.0
 	_power_drama()
 	_clash_drama()
 	for i in 2:
@@ -326,6 +330,14 @@ func _effects() -> void:
 			var v := Vector2(way * randf_range(1.0, 4.0), randf_range(-3.0, -0.5))
 			sparks.append({"at": Vector2(p.x + way * 14.0, Sim.FLOOR - 2.0), "v": v, "life": 10, "cool": true})
 	for ev in sim.events:
+		if ev.type == "hit" and ev.move == "air_rasengan" and not ev.blocked:
+			# Coming down from above, it shakes the floor.
+			shake = 22.0
+			var floor_at := Vector2(sim.fighters[1 - ev.i].x, Sim.FLOOR - 6.0)
+			rings.append({"at": floor_at, "life": 14})
+			for n in 14:
+				var v := Vector2((n - 6.5) * 1.6, -randf_range(0.5, 2.5))
+				puffs.append({"at": floor_at, "v": v, "life": 26, "r": 14.0})
 		if ev.type == "tech":
 			var mid := Vector2((sim.fighters[0].x + sim.fighters[1].x) * 0.5, Sim.FLOOR - 80.0)
 			rings.append({"at": mid, "life": 14})
@@ -528,6 +540,8 @@ func _draw() -> void:
 	elif not sim.cine.is_empty():
 		if sim.cine.get("kind", "") == "flash":
 			_flash_cut()
+		elif sim.cine.get("kind", "") == "kunai":
+			_kunai_cut()
 		else:
 			_volcano_cut()
 	else:
@@ -738,13 +752,14 @@ func _shade(c: Dictionary) -> void:
 		draw_rect(bar.grow(1.5), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * c.body.hp / c.body.max_hp, bar.size.y)), SHADOW.lightened(0.4))
 
-func _body(p, anim, color: Color, alpha: float) -> void:
+func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	var body := _skeleton(p, anim)
 	var limbs: Array = body.limbs
 	var neck: Vector2 = body.neck
 	var ink := Color(Color("0a0814"), alpha)
 	color.a = alpha
-	draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3 * alpha))
+	if shadow:
+		draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3 * alpha))
 	var lean := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
@@ -759,9 +774,13 @@ func _body(p, anim, color: Color, alpha: float) -> void:
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
+	# The face and headband turn with the head.
+	var gaze := func(x: float, y: float) -> Vector2:
+		var v := Vector2(x, y).rotated(anim.rot + anim.nod)
+		return Vector2(v.x * p.face, v.y)
 	if p.kit.sword:
-		_headband(body.head, lean, alpha)
-	draw_line(neck + lean.call(8, -20), neck + lean.call(17, -18), Color(1, 1, 1, alpha), 4)
+		_headband(body.head, gaze, alpha)
+	draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
 	if p.kit.sword and not sheathed:
 		var point: Vector2 = anim.tip(p) + body.rattle
 		point.y = minf(point.y, Sim.FLOOR)
@@ -926,7 +945,7 @@ func _draw_glow() -> void:
 		_close_up_glow()
 		return
 	if not sim.cine.is_empty():
-		if sim.cine.get("kind", "") != "flash":
+		if sim.cine.get("kind", "") == "":   # only the Volcano Beam's has a glow
 			_volcano_glow()
 		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
@@ -1024,6 +1043,153 @@ func _flash_cut() -> void:
 	if t > span - 24:
 		var grow := 1.0 + maxf(0.0, (span - 16 - t) / 16.0)
 		_text("FLASH CUT", 0, 456, int(40 * grow), Color("8fe0ff"), 900)
+
+## A kunai striking home while its thrower holds a Rasengan: the one struck in
+## close-up, the blade flying in, then the thrower diving on it from above.
+func _kunai_cut() -> void:
+	var i: int = sim.cine.owner
+	var p = sim.fighters[1 - i]
+	var t: int = sim.cine.t
+	var from: float = p.face   # the side of the screen the blade comes from
+	var since := float(t - Ninja.MARK_IMPACT)
+	if t >= Ninja.MARK_STRIKE:
+		_slam_cut()
+		_bars(t)
+		return
+	var warped := float(t - Ninja.MARK_WARP)
+	var dive := clampf(warped / (Ninja.MARK_STRIKE - Ninja.MARK_WARP), 0.0, 1.0)
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(0, 0, 900, 520), Color(0.03, 0.05, 0.12).lerp(Color(0.0, 0.2, 0.26), dive))
+	# Speed lines run the way the blade flies, then the way the dive falls.
+	var run := Vector2(-from, 0.0) if warped < 0.0 else Vector2(from * 0.6, 0.8).normalized()
+	for n in 40:
+		var start := Vector2(fposmod(n * 263.0, 1300.0) - 200.0, fposmod(n * 97.0, 700.0) - 90.0)
+		start += run * t * 60.0
+		start = Vector2(fposmod(start.x + 200.0, 1300.0) - 200.0, fposmod(start.y + 90.0, 700.0) - 90.0)
+		draw_line(start, start + run * (180.0 + 120.0 * dive), Color(TINTS[i].lerp(Color.WHITE, dive * 0.5), 0.35), 2.0 + 2.0 * dive)
+	# The camera pulls out and tilts up as the Ninja appears, to show the height.
+	var tilt := smoothstep(0.0, 6.0, warped)
+	var size := lerpf(2.4 + 0.3 * minf(1.0, t / float(Ninja.MARK_WARP)), 1.5, tilt)
+	var chest := Vector2(450.0, lerpf(270.0, 385.0, tilt))
+	if since >= 0.0:
+		chest.x += sin(t * 2.6) * maxf(0.0, 10.0 - since * 0.6)
+	var height: float = sim.cine.y
+	var view := Transform2D(0.0, Vector2(size, size), 0.0, chest - Vector2(p.x, Sim.FLOOR - p.y - height) * size)
+	draw_set_transform_matrix(view)
+	_fighter(1 - i)
+	draw_set_transform(Vector2.ZERO)
+	var d := Vector2(-from, 0.0)
+	# The torso, wherever the flinch has put it.
+	var tip: Vector2 = view * anims[1 - i].joint(p, 0).lerp(anims[1 - i].joint(p, 2), 0.4)
+	if since < 0.0:
+		var at := tip - d * (-since * 34.0 + 48.0)
+		draw_line(at - d * 170.0, at - d * 40.0, Color(1, 1, 1, 0.5), 4.0)
+		_kunai(at, d, 3.0)
+	else:
+		_kunai(tip - d * 30.0, d, 3.0)
+		var k := maxf(0.0, 1.0 - since / 16.0)
+		for n in 10:
+			var spoke := Vector2.from_angle(n * TAU / 10.0 + 0.15)
+			var length := 190.0 if n % 2 == 0 else 110.0
+			draw_line(tip + spoke * length * (1.0 - k), tip + spoke * length, Color(1.0, 0.85, 0.4, k), 9.0 * k + 1.0)
+		draw_circle(tip, 46.0 * k, Color(1, 1, 1, k))
+	if warped >= 0.0:
+		# Out of nowhere, high above and behind, falling faster all the way down.
+		var target := tip + Vector2(-from * 20.0, 0.0)
+		var start := target + Vector2(-from * 190.0, -190.0)
+		var smoke := 1.0 - warped / 10.0
+		if smoke > 0.0:
+			for n in 9:
+				var puff := Vector2.from_angle(n * TAU / 9.0) * (25.0 + warped * 9.0)
+				draw_circle(start + Vector2(-from * 30.0, -10.0) + puff, 42.0 * smoke, Color(0.8, 0.78, 0.9, 0.8 * smoke))
+		# Afterimages first, so the Ninja itself is on top.
+		for ghost in [3, 2, 1, 0]:
+			var k: float = maxf(0.0, dive - ghost * 0.11)
+			var at := start.lerp(target, pow(k, 2.2))
+			var orb := _posed(i, "dive", 2.35, 75.0, size, at, [6, 6, 0.0], 1.0 if ghost == 0 else 0.3 - ghost * 0.07)
+			if ghost == 0:
+				draw_line(orb - (target - start) * 0.45 * dive, orb, Color(0.7, 0.95, 1.0, 0.5 * dive), 30.0 * dive)
+				_orb_light(orb, 26.0 + 34.0 * dive)
+				_rasengan(orb, 14.0 + 10.0 * dive)
+	_bars(t)
+
+## The dive arriving: the one struck slammed flat, the Rasengan grinding into its
+## back, and everything bursting outward from there.
+func _slam_cut() -> void:
+	var i: int = sim.cine.owner
+	var t: int = sim.cine.t
+	var from: float = sim.fighters[1 - i].face
+	var struck := float(t - Ninja.MARK_STRIKE)
+	var jolt := Vector2(sin(t * 3.7), cos(t * 4.3)) * maxf(0.0, 16.0 - struck * 0.35)
+	# Both are driven down through the first few ticks.
+	var drop := clampf(struck / 4.0, 0.0, 1.0)
+	var at := Vector2(450.0 - from * 20.0, lerpf(270.0, 340.0, drop)) + jolt
+	var ground := at + Vector2(0.0, 55.0)
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(0, 0, 900, 520), Color(0.0, 0.27, 0.33))
+	for n in 72:
+		var a := n * TAU / 72.0 + fmod(n * 7.3, 1.0) * 0.1
+		var near := 70.0 + fmod(n * 37.0, 110.0) + sin(struck * 0.9 + n * 2.1) * 30.0
+		var wide := 0.008 + fmod(n * 0.618, 1.0) * 0.028
+		var c := Color(0.8, 1.0, 1.0, 0.85) if n % 3 == 0 else Color(0.15, 0.78, 0.76, 0.8)
+		draw_primitive(PackedVector2Array([at + Vector2.from_angle(a) * near, at + Vector2.from_angle(a - wide) * 1100.0, at + Vector2.from_angle(a + wide) * 1100.0]),
+				PackedColorArray([Color(c, 0.0), c, c]), PackedVector2Array())
+	_orb_light(at, 300.0 + 20.0 * sin(struck * 0.8))
+	# Shockwaves race out along the ground.
+	draw_set_transform(ground, 0.0, Vector2(1.0, 0.26))
+	for n in 3:
+		var r := fposmod(struck * 26.0 + n * 190.0, 570.0)
+		if struck * 26.0 + n * 190.0 >= 190.0 * n:
+			draw_arc(Vector2.ZERO, 40.0 + r, 0.0, TAU, 64, Color(1, 1, 1, 0.9 * (1.0 - r / 570.0)), 20.0 * (1.0 - r / 570.0) + 3.0)
+	draw_set_transform(Vector2.ZERO)
+	var dust := maxf(0.0, 1.0 - struck / 44.0)
+	for n in 16:
+		var side := -1.0 if n % 2 == 0 else 1.0
+		var out := 50.0 + (n / 2) * 26.0 + struck * (4.0 + n % 5)
+		draw_circle(ground + Vector2(side * out, -(n % 3) * 12.0), 24.0 + struck * 0.8 + (n % 4) * 7.0, Color(0.85, 0.95, 0.97, 0.55 * dust))
+	var size := 2.1 + 0.1 * clampf(struck / 30.0, 0.0, 1.0)
+	_posed(1 - i, "slammed", PI / 2.0, -90.0, size, at + Vector2(0.0, 24.0), [0, 2, 0.5], 1.0)
+	_posed(i, "dive", 2.35, 75.0, size, at, [6, 6, 0.0], 1.0)
+	_orb_light(at, 62.0)
+	_rasengan(at, 22.0 + 7.0 * clampf(struck / 10.0, 0.0, 1.0) + 2.0 * sin(struck * 2.0))
+	for n in 14:
+		var a := n * TAU / 14.0 + struck * 0.4
+		draw_arc(at, 40.0 + 9.0 * (n % 3), a, a + 0.6, 8, Color(0.92, 0.98, 1.0, 0.9), 3.0)
+	# Chunks of the floor thrown up.
+	for n in 18:
+		var v := Vector2((n - 8.5) * 2.4, -9.0 - (n * 5 % 11))
+		var chunk := ground + v * struck + Vector2(0.0, 0.3 * struck * struck)
+		var spin := n + struck * 0.3
+		var r := 5.0 + (n % 4) * 3.0
+		draw_colored_polygon(PackedVector2Array([chunk + Vector2.from_angle(spin) * r, chunk + Vector2.from_angle(spin + 2.2) * r, chunk + Vector2.from_angle(spin + 4.1) * r]), Color("0a2a33"))
+
+## A fighter in a cutscene's own pose, turned by `turn`, placed so that the point
+## `pin` ([joint, joint, share of the way between]) lands at `at` on screen.
+## Returns where its free hand is.
+func _posed(i: int, pose: String, turn: float, blade: float, size: float, at: Vector2, pin: Array, alpha: float) -> Vector2:
+	var p = sim.fighters[i]
+	var figure := Anim.new()
+	figure.pose = Anim.POSES[pose].duplicate()
+	figure.rot = turn
+	# Diving, the head is raised to keep the eyes on the one below.
+	figure.nod = -PI / 2.0 if pose == "dive" else 0.0
+	figure.blade = blade
+	var held: Vector2 = figure.joint(p, pin[0]).lerp(figure.joint(p, pin[1]), pin[2])
+	var view := Transform2D(0.0, Vector2(size, size), 0.0, at - held * size)
+	draw_set_transform_matrix(view)
+	_body(p, figure, TINTS[i], alpha, false)
+	draw_set_transform(Vector2.ZERO)
+	return view * figure.joint(p, 6)
+
+## A soft white-blue light around the Rasengan.
+func _orb_light(at: Vector2, r: float) -> void:
+	for n in 6:
+		draw_circle(at, r * (1.0 - n * 0.15), Color(0.85, 1.0, 1.0, 0.14))
+
+func _bars(t: int) -> void:
+	var bar := 60.0 * minf(1.0, t / 6.0)
+	draw_rect(Rect2(0, 0, 900, bar), Color.BLACK)
+	draw_rect(Rect2(0, 520.0 - bar, 900, bar), Color.BLACK)
 
 func _volcano_glow() -> void:
 	var p = sim.fighters[sim.cine.owner]
