@@ -33,3 +33,25 @@ func test_no_recovery_from_the_hit_cap(r) -> void:
 	H.tap(sim, 1, "jump")
 	H.idle(sim, 12)
 	r.check("recover: not out of a knock-away", sim.fighters[1].state, "launched")
+
+## Blue jabs; Red presses block `early` ticks before the fist lands.
+func _parry(early: int):
+	var sim = H.sim_at(400.0, 460.0)
+	H.run(sim, ["punch"], [], 1)
+	H.idle(sim, 6 - early)
+	H.run(sim, [], ["block"], early + 1)
+	return sim
+
+func test_a_late_press_is_a_perfect_parry(r) -> void:
+	var red = _parry(1).fighters[1]
+	r.check("parry: perfect pays extra Ki and a dash", [red.ki, red.free_dash > 0], [55.0, true])
+
+func test_an_early_press_is_an_ordinary_parry(r) -> void:
+	var red = _parry(5).fighters[1]
+	r.check("parry: ordinary pays the usual Ki only", [red.ki, red.free_dash], [35.0, 0])
+
+func test_one_tap_dashes_after_a_perfect_parry(r) -> void:
+	var sim = _parry(1)
+	H.idle(sim, 10)
+	H.run(sim, [], ["left"], 1)
+	r.check("parry: a single tap dashes", sim.fighters[1].state, "dash")

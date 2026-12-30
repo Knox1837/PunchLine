@@ -235,12 +235,17 @@ func _apply_hit(hit: Dictionary) -> void:
 			for c in clones.filter(func(c): return c.body == shade):
 				Ninja.dispel(self, c, true)
 			freeze = maxi(freeze, 8)
+		var perfect: bool = foe.parry > Fighter.PARRY_TICKS - Fighter.PERFECT_TICKS
 		if foe.kit.ki:
-			foe.ki = minf(100.0, foe.ki + 10.0)
+			foe.ki = minf(100.0, foe.ki + 10.0 + (Fighter.PERFECT_KI if perfect else 0.0))
+		elif perfect and clone_of(1 - i) == null:
+			foe.shadow = minf(Ninja.FULL, foe.shadow + Fighter.PERFECT_SHADOW)
+		if perfect:
+			foe.free_dash = Fighter.FREE_DASH
 		foe.parry = 0
 		emit({
 			"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-			"blocked": true, "parried": true, "heavy": false, "combo": p.combo, "clone": shade != null,
+			"blocked": true, "parried": true, "perfect": perfect, "heavy": false, "combo": p.combo, "clone": shade != null,
 		})
 		return
 	if blocked:

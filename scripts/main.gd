@@ -342,7 +342,7 @@ func _effects() -> void:
 			_callout("BURNED!", Vector2(ev.x, Sim.FLOOR - ev.y - 150.0), Color("ff6a00"))
 		if ev.type == "hit" and ev.get("parried", false):
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y)
-			_callout("PARRY!", at + Vector2(0, -60), Color(0.7, 1.0, 1.0))
+			_callout("PERFECT PARRY!" if ev.perfect else "PARRY!", at + Vector2(0, -60), Color(0.7, 1.0, 1.0))
 			rings.append({"at": at, "life": 14})
 			for n in 10:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
