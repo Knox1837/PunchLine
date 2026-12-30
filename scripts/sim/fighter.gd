@@ -23,6 +23,11 @@ const BODY_H := 130.0
 const PARRY_TICKS := 6      # window after a fresh block press
 const PARRY_COOLDOWN := 24  # ticks before another press can open a window
 
+const PERFECT_TICKS := 3    # blocking this close to the hit is a perfect parry
+const PERFECT_KI := 20.0    # on top of what any parry pays
+const PERFECT_SHADOW := 25.0
+const FREE_DASH := 40       # ticks in which one tap dashes after a perfect parry
+
 const PARRY_STUN := 30      # attacker's stun after being parried
 
 const DOWN_TICKS := 40
@@ -43,6 +48,17 @@ const DASH_TICKS := 14
 const DASH_SPEED := 11.0
 const BACKDASH_SPEED := 9.0
 const BACKDASH_SAFE := 8    # invulnerable ticks at the start of a backdash
+
+# Air recovery: jump tapped early in a launch flips the victim out.
+const RECOVER_AT := 10      # the flip happens no sooner than this into the launch
+const RECOVER_TO := 18      # the last tick a tap still counts
+const RECOVER_GRACE := 8    # untouchable only this long, so it can be baited
+
+# Overdrive: once a match, low health brings a short burst of power.
+const OVERDRIVE_AT := 0.3     # share of full health that sets it off
+const OVERDRIVE_TICKS := 300  # 5 s
+const OVERDRIVE_SPEED := 1.35
+const OVERDRIVE_COST := 0.5   # share of the usual Ki cost
 
 const THROW_SLOP := 2       # punch and kick this close together count as a throw
 
@@ -96,6 +112,14 @@ var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
 var refills: Array = []   # ticks until each thrown one is replaced
 var sub_cd := 0           # ticks until the Substitution is ready again
+var recover_asked := false   # jump was tapped in time during this launch
+var no_recover := false      # this launch cannot be flipped out of (a throw)
+var free_dash := 0           # ticks left to dash with a single tap
+var overdrive := 0           # ticks of overdrive left
+var overdrive_used := false
+var aim := 0.0              # height the eye beam points at
+var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
+var laser_jump := false     # the eye beam was started with jump held too
 
 func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT) -> void:
 	x = x0
@@ -111,6 +135,23 @@ func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT)
 ## True on the tick a key goes from up to down.
 func pressed(inp: Dictionary, key: String) -> bool:
 	return bool(inp.get(key, false)) and not bool(held.get(key, false))
+
+func speed() -> float:
+	return OVERDRIVE_SPEED if overdrive > 0 else 1.0
+
+## What a Ki power costs right now. Full-meter powers don't use this.
+func cost(ki_cost: float) -> float:
+	return ki_cost * (OVERDRIVE_COST if overdrive > 0 else 1.0)
+
+func _tick_overdrive(sim) -> void:
+	if overdrive > 0:
+		overdrive -= 1
+		if not kit.ki:
+			sub_cd = maxi(0, sub_cd - 1)   # the Substitution comes back twice as fast
+	elif not overdrive_used and hp > 0 and hp <= max_hp * OVERDRIVE_AT:
+		overdrive_used = true
+		overdrive = OVERDRIVE_TICKS
+		sim.emit({"type": "overdrive", "i": sim.idx_of(self), "x": x, "y": y})
 
 func can_act() -> bool:
 	return state == "normal"
@@ -168,7 +209,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if calm >= STRING_RESET:
 		chain_hits = 0
 	sub_cd = maxi(0, sub_cd - 1)
+	free_dash = maxi(0, free_dash - 1)
 	Ninja.restock(self)
+	_tick_overdrive(sim)
 
 	if p_ki and state in ["normal", "squat", "air"]:
 		if kit.ki:
@@ -195,7 +238,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vy = JUMP_VY
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 		"air":
-			vx = _dir(inp) * WALK
+			vx = _dir(inp) * WALK * speed()
 			if p_jump and air_jumps > 0:
 				# A jump off nothing: it turns to face the foe, and is a jump
 				# like any other, so it allows an air string of its own.
@@ -289,7 +332,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				t = 0
 				blocking = guard
 		"launched":
-			_launched_physics(inp, sim)
+			_launched_physics(inp, sim, p_jump)
 		"down":
 			drag(0.9)
 			t += 1
@@ -347,7 +390,7 @@ func _fall() -> void:
 ## A combo breaker: Ki pressed while being hit. It costs Ki, or for a
 ## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
-	var paid: bool = ki >= BURST_COST if kit.ki else sub_cd == 0
+	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
 
 ## Nobody carries two weapons; a pouch takes a kunai only when one is missing.
@@ -355,7 +398,7 @@ func wants_weapon() -> bool:
 	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
-	ki -= BURST_COST
+	ki -= cost(BURST_COST)
 	state = "air" if y > 0.0 else "normal"
 	t = 0
 	stun = 0
@@ -399,6 +442,11 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 	var shade = sim.shade_against(self) if _dir(inp) * face < 0.0 else null
 	if shade != null and (shade.x - x) * face < 0.0 and absf(shade.x - x) < Ninja.TURN:
 		face = -face
+	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
+	if free_dash > 0 and tapped != 0:
+		free_dash = 0
+		_dash(tapped, sim)
+		return
 	blocking = bool(inp.get("block", false))
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
@@ -433,28 +481,31 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		t = 0
 		halt()
 		return
-	var tapped := 1 if pressed(inp, "right") else (-1 if pressed(inp, "left") else 0)
 	if tapped != 0:
 		if tapped == tap_dir and tap_ttl > 0:
-			state = "dash"
-			t = 0
-			dash_dir = tapped
-			tap_ttl = 0
-			sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": tapped})
+			_dash(tapped, sim)
 			return
 		tap_dir = tapped
 		tap_ttl = DASH_TAP
 	if grip >= 1.0:
-		vx = _dir(inp) * WALK
+		vx = _dir(inp) * WALK * speed()
 	else:
-		var want := _dir(inp) * WALK
+		var want := _dir(inp) * WALK * speed()
 		skid = vx != 0.0 and want * vx <= 0.0
 		vx = move_toward(vx, want, WALK * grip)
+
+func _dash(dir: int, sim) -> void:
+	state = "dash"
+	t = 0
+	dash_dir = dir
+	tap_ttl = 0
+	blocking = false
+	sim.emit({"type": "dash", "i": sim.idx_of(self), "dir": dir})
 
 func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 	t += 1
 	var forward := dash_dir == face
-	vx = dash_dir * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
+	vx = dash_dir * speed() * (DASH_SPEED if forward else BACKDASH_SPEED) * (1.0 if t < DASH_TICKS - 4 else 0.5)
 	if forward and (p_punch or p_kick):
 		start_move("throw" if p_punch and p_kick else ("rush" if p_punch else "slide"))
 		vx = dash_dir * 7.0
@@ -467,7 +518,15 @@ func _tick_dash(p_jump: bool, p_punch: bool, p_kick: bool) -> void:
 		t = 0
 		halt()
 
-func _launched_physics(inp: Dictionary, sim) -> void:
+func _launched_physics(_inp: Dictionary, sim, p_jump: bool) -> void:
+	t += 1
+	if t == 1:
+		recover_asked = false
+	if p_jump and t <= RECOVER_TO:
+		recover_asked = true
+	if recover_asked and t >= RECOVER_AT and y > 0.0 and not knocked_away and not no_recover and hp > 0:
+		_recover(sim)
+		return
 	vx *= 0.95
 	vy -= gravity
 	y += vy
@@ -484,7 +543,23 @@ func _launched_physics(inp: Dictionary, sim) -> void:
 			vy = 0.0
 			state = "down"
 			t = 0
+			no_recover = false
 			halt()
+
+## Flip out of a launch: back in the air and free, but with no air attack.
+func _recover(sim) -> void:
+	state = "air"
+	t = 0
+	move = ""
+	vx *= 0.3
+	vy = maxf(vy, 5.0)
+	grace = RECOVER_GRACE
+	juggle = 0
+	bounced = false
+	recover_asked = false
+	air_used = true
+	air_jumps = 0
+	sim.emit({"type": "recover", "i": sim.idx_of(self), "x": x, "y": y})
 
 ## Called by the sim on the attacker when its hit is parried.
 func get_parried(dir: int, sim) -> void:

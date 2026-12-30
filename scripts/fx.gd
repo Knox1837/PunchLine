@@ -62,15 +62,6 @@ static func beam_glow(ci: CanvasItem, from: Vector2, dir: float, length: float, 
 	_sprite(ci, "orb", from, _square(width * 1.8), Color(color, 0.55))
 	_sprite(ci, "star", from, _square(width * 2.6), Color(0.85, 0.96, 1.0, 0.6), tick * 0.09)
 
-static func laser_glow(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
-	var k := clampf(ttl / 10.0, 0.0, 1.0)
-	var eye := a + Vector2(signf(b.x - a.x) * 20.0, 0)
-	var line := b - eye
-	_sprite(ci, "streak", eye + line * 0.5, Vector2(90.0 * k, line.length() * 1.1), Color(1.0, 0.15, 0.15, k), line.angle() + PI / 2.0)
-	_sprite(ci, "star", eye, _square(60.0 * k), Color(1.0, 0.4, 0.4, k))
-	_sprite(ci, "burn", b, _square(100.0 - 30.0 * k), Color(1.0, 0.45, 0.15, k), tick * 0.3)
-	_sprite(ci, "orb", b, _square(70.0 * k), Color(1.0, 0.6, 0.3, k))
-
 static func bomb_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
 	_sprite(ci, "orb", at, _square(r * 4.0), Color(SPIRIT, 0.4))
 	_sprite(ci, "light", at, _square(r * 2.6), Color(0.6, 0.9, 1.0, 0.3), tick * 0.04)
@@ -238,25 +229,6 @@ static func clash_glow(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void
 	_sprite(ci, "star", at, _square(r * 8.0), Color(1, 1, 1, 0.8), tick * 0.03)
 	_sprite(ci, "spark_b", at, _square(r * 6.0), Color(0.9, 0.8, 1.0, 0.8), floorf(tick / 3.0) * 1.7)
 
-## Laser eyes: two searing threads, crackling arcs and a burn where they land.
-static func laser(ci: CanvasItem, a: Vector2, b: Vector2, ttl: int, tick: int) -> void:
-	var k := clampf(ttl / 10.0, 0.0, 1.0)
-	var dir := signf(b.x - a.x)
-	var eye := a + Vector2(dir * 20.0, 0)
-	for n in 2:
-		var start := eye + Vector2(dir * n * 7.0, n * 2.0)
-		var stop := b + Vector2(0, (n * 2 - 1) * 5.0)
-		ci.draw_line(start, stop, Color(1.0, 0.05, 0.1, 0.3 * k), 12.0 * k + 2.0)
-		ci.draw_line(start, stop, Color(1.0, 0.15, 0.15, k), 5.0 * k + 1.0, true)
-		ci.draw_line(start, stop, Color(1.0, 0.92, 0.9, k), 1.5, true)
-		_burst(ci, start, 2.0, 9.0 * k + 3.0, 4, tick * 0.5, tick + n, Color(1.0, 0.5, 0.45, k))
-	_bolt(ci, eye, b, 22.0, tick * 1.9, Color(1.0, 0.35, 0.3, 0.8 * k), 1.5)
-	_burst(ci, b, 7.0, 30.0 * k + 6.0, 9, tick * 0.4, tick, Color(1.0, 0.3, 0.1, 0.85 * k))
-	_burst(ci, b, 4.0, 15.0 * k + 3.0, 6, -tick * 0.6, tick + 5.0, Color(1.0, 0.95, 0.7, k))
-	for n in 6:
-		var spark := Vector2.from_angle(_noise(n * 4.0 + tick) * TAU) * (18.0 + 34.0 * (1.0 - k))
-		ci.draw_line(b + spark * 0.6, b + spark, Color(1.0, 0.7, 0.3, k), 2.0)
-
 ## Spirit Bomb: a churning mass with spiral currents and orbiting rings.
 static func bomb(ci: CanvasItem, at: Vector2, r: float, tick: int) -> void:
 	_gather(ci, at, r * 3.2, 22, Color("d6f4ff"), tick)
@@ -305,3 +277,105 @@ static func explosion(ci: CanvasItem, ground: Vector2, k: float, tick: int) -> v
 			var shard := Vector2.from_angle(n + k * 9.0) * (4.0 + 6.0 * _noise(n * 8.0))
 			ci.draw_colored_polygon(PackedVector2Array([p + shard, p + shard.rotated(2.4), p + shard.rotated(-2.4)]),
 				Color("8d7aa8", minf(1.0, fade * 2.0)))
+
+## The held eye beam: a thick, flat red blast with a hot core, hammering what it meets.
+static func optic(ci: CanvasItem, a: Vector2, b: Vector2, tick: int) -> void:
+	var w := 18.0 + 3.0 * sin(tick * 1.7)
+	ci.draw_line(a, b, Color(0.85, 0.0, 0.05, 0.4), w * 1.6)
+	ci.draw_line(a, b, Color(1.0, 0.08, 0.08), w)
+	ci.draw_line(a, b, Color(1.0, 0.55, 0.45), w * 0.45)
+	ci.draw_line(a, b, Color.WHITE, 2.0)
+	# Rings of force running down the beam.
+	var line := b - a
+	var side := line.normalized().orthogonal()
+	for n in 6:
+		var k := fposmod(tick * 0.06 + n / 6.0, 1.0)
+		var at := a + line * k
+		ci.draw_line(at - side * w * 0.8, at + side * w * 0.8, Color(1.0, 0.75, 0.7, 0.7), 2.0)
+	ci.draw_circle(a, 9.0, Color(1.0, 0.3, 0.25))
+	for n in 10:
+		var d := Vector2.from_angle(n * TAU / 10.0 + tick * 0.4)
+		ci.draw_line(b + d * 8.0, b + d * (24.0 + (n + tick) % 4 * 6.0), Color(1.0, 0.7, 0.4), 3.0)
+	ci.draw_circle(b, w * 0.7, Color(1.0, 0.9, 0.8))
+
+static func optic_glow(ci: CanvasItem, a: Vector2, b: Vector2, tick: int) -> void:
+	var line := b - a
+	_sprite(ci, "streak", a + line * 0.5, Vector2(110.0, line.length() * 1.1), Color(1.0, 0.1, 0.1), line.angle() + PI / 2.0)
+	_sprite(ci, "star", a, _square(75.0), Color(1.0, 0.3, 0.3), tick * 0.1)
+	_sprite(ci, "orb", b, _square(110.0 + 12.0 * sin(tick * 0.9)), Color(1.0, 0.35, 0.2))
+
+## Lava colours, outermost first.
+const LAVA := [Color("7a0a00"), Color("d62800"), Color("ff6a00"), Color("ffc21f"), Color("fff6c8")]
+
+## The floor cracks and glows from `edge` to the wall before the eruption.
+static func volcano_warning(ci: CanvasItem, edge: float, dir: int, floor_y: float, k: float, tick: int) -> void:
+	var far := 920.0 if dir > 0 else -20.0
+	var left := minf(edge, far)
+	var wide := absf(far - edge)
+	var pulse := 0.5 + 0.5 * sin(tick * 0.8)
+	ci.draw_rect(Rect2(left, -20.0, wide, floor_y + 20.0), Color(1.0, 0.25, 0.0, 0.08 + 0.2 * k * pulse))
+	ci.draw_rect(Rect2(left, floor_y, wide, 18.0), Color(1.0, 0.35, 0.0, 0.5 + 0.5 * pulse))
+	ci.draw_line(Vector2(edge, -20.0), Vector2(edge, floor_y), Color(1.0, 0.8, 0.2, 0.9), 4.0)
+
+## The beam from the eyes, and the eruption that fills everything past `edge`.
+static func volcano(ci: CanvasItem, eye: Vector2, edge: float, dir: int, floor_y: float, t: int, tick: int) -> void:
+	var far := 920.0 if dir > 0 else -20.0
+	var grow := minf(1.0, t / 8.0)
+	var fade := minf(1.0, (90 - t) / 12.0)
+	var front := lerpf(edge, far, grow)
+	# A wall of fire in layers, each with its own churning edge.
+	for n in 3:
+		var pts := PackedVector2Array([Vector2(edge, floor_y + 20.0)])
+		for s in 13:
+			var x := lerpf(edge, front, s / 12.0)
+			var y := 40.0 + n * 110.0 + 45.0 * sin(tick * 0.35 + s * 1.7 + n * 2.0)
+			pts.append(Vector2(x, y if s > 0 else floor_y - 100.0 + n * 25.0))
+		pts.append(Vector2(front, floor_y + 20.0))
+		if absf(front - edge) > 4.0:
+			ci.draw_colored_polygon(pts, Color(LAVA[n], 0.75 * fade))
+	# The beam itself, thick and widening from the eyes to the wall.
+	for n in 5:
+		var half := (130.0 - n * 27.0) * grow * fade * (1.0 + 0.08 * sin(tick * 1.3 + n))
+		var end := Vector2(front, floor_y - 90.0)
+		if half > 1.0:
+			ci.draw_colored_polygon(PackedVector2Array([eye + Vector2(0, -half * 0.08), end + Vector2(0, -half),
+				end + Vector2(0, half), eye + Vector2(0, half * 0.08)]), Color(LAVA[n], 0.95 * fade))
+	# Molten rock thrown up out of the floor.
+	for n in 40:
+		var k := fposmod(n * 0.618 + tick * (0.018 + (n % 5) * 0.004), 1.0)
+		var x := lerpf(edge, front, fposmod(n * 0.7548, 1.0)) + sin(n + tick * 0.1) * 14.0
+		var y := floor_y - k * (180.0 + (n % 7) * 45.0)
+		var r := (11.0 - (n % 4) * 2.0) * (1.0 - k) * fade
+		ci.draw_circle(Vector2(x, y), r + 2.0, Color(LAVA[1], fade))
+		ci.draw_circle(Vector2(x, y), r, Color(LAVA[3], fade))
+	ci.draw_rect(Rect2(minf(edge, front), floor_y - 6.0, absf(front - edge), 26.0), Color(LAVA[3], fade))
+
+static func volcano_glow(ci: CanvasItem, eye: Vector2, edge: float, dir: int, floor_y: float, t: int, tick: int) -> void:
+	var far := 900.0 if dir > 0 else 0.0
+	var fade := minf(1.0, (90 - t) / 12.0)
+	_sprite(ci, "star", eye, _square(150.0), Color(1.0, 0.6, 0.2, fade), tick * 0.2)
+	for n in 6:
+		var x := lerpf(edge, far, n / 5.0)
+		var at := Vector2(x, floor_y - 40.0 - 20.0 * sin(tick * 0.4 + n))
+		_sprite(ci, "burn", at, _square(230.0), Color(1.0, 0.4, 0.05, 0.6 * fade), tick * 0.15 + n)
+		_sprite(ci, "orb", at, _square(160.0), Color(1.0, 0.55, 0.1, 0.5 * fade))
+
+## Behind the caster in the cutscene: dark red, rays closing in, embers rising.
+static func volcano_backdrop(ci: CanvasItem, t: int, k: float) -> void:
+	ci.draw_rect(Rect2(0, 0, 900, 520), Color(0.09 + 0.2 * k, 0.01, 0.0))
+	var mid := Vector2(450, 260)
+	for n in 28:
+		var d := Vector2.from_angle(n * TAU / 28.0 + t * 0.004)
+		var from := 150.0 + fposmod(n * 97.0 - t * 9.0, 260.0)
+		ci.draw_line(mid + d * from, mid + d * (from + 190.0), Color(LAVA[1 + n % 3], 0.3 + 0.4 * k), 3.0 + n % 3 * 2.0)
+	for n in 50:
+		var y := 540.0 - fposmod(n * 71.0 + t * (3.0 + n % 4), 580.0)
+		var x := fposmod(n * 0.7548777, 1.0) * 900.0 + sin(t * 0.08 + n) * 12.0
+		ci.draw_circle(Vector2(x, y), 2.0 + n % 3, Color(LAVA[2 + n % 2], 0.8))
+
+## The eyes charging up, on the additive layer.
+static func volcano_eyes(ci: CanvasItem, at: Vector2, dir: int, k: float, t: int) -> void:
+	var r := 60.0 + 200.0 * k * k
+	_sprite(ci, "orb", at, _square(r), Color(1.0, 0.35, 0.05, 0.8))
+	_sprite(ci, "star", at, _square(r * 1.3), Color(1.0, 0.75, 0.3), t * 0.12)
+	_sprite(ci, "streak", at + Vector2(dir * r * 0.5, 0), Vector2(30.0 + 30.0 * k, r * 2.4), Color(1.0, 0.5, 0.1, k), PI / 2.0)
