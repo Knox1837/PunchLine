@@ -179,6 +179,9 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			Ninja.flash(f, foe, sim)
 			if f.t >= Ninja.FLASH_END:
 				_end(f)
+		"flash_blocked":
+			if f.t >= Ninja.FLASH_BLOCKED:
+				_end(f)
 		"substitute":
 			if f.t >= Ninja.SUB_TICKS:
 				_end(f)

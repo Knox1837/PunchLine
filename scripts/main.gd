@@ -595,6 +595,13 @@ func _katana(hand: Vector2, point: Vector2, alpha := 1.0) -> void:
 	draw_line(hand + d * 6.0, point, Color(STEEL, alpha), 3.5)
 	draw_line(hand + d * 8.0, point - d * 3.0, Color(1, 1, 1, alpha), 1.0)
 
+## The scabbard, from its mouth back along d.
+func _scabbard(mouth: Vector2, d: Vector2, alpha := 1.0) -> void:
+	var end := mouth + d * Anim.SCABBARD
+	draw_line(mouth, end, Color(Color("0a0814"), alpha), 10.0)
+	draw_line(mouth + d, end - d, Color(Color("3a3340"), alpha), 6.0)
+	draw_line(mouth + d, mouth + d * 5.0, Color(Color("d9b24a"), alpha), 6.0)
+
 ## The Ninja's mask and headband, its tails streaming behind.
 func _headband(head: Vector2, lean: Callable, alpha: float) -> void:
 	var cloth := Color(Color("1b1430"), alpha)
@@ -722,7 +729,7 @@ func _body(p, anim, color: Color, alpha: float) -> void:
 		var v := Vector2(x, y).rotated(anim.rot)
 		return Vector2(v.x * p.face, v.y)
 	# The katana rides on the back while the hands are busy with a power.
-	var sheathed: bool = p.kit.sword and p.state == "power" and p.move != "flash_cut"
+	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
 	if sheathed:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
 	# Dark outline first, then the colour.
@@ -739,6 +746,11 @@ func _body(p, anim, color: Color, alpha: float) -> void:
 		var point: Vector2 = anim.tip(p) + body.rattle
 		point.y = minf(point.y, Sim.FLOOR)
 		_katana(limbs[3][2], point, alpha)
+	if anim.scabbard > 0.0:
+		# A Flash Cut's scabbard, at the hip, over as much of the blade as is still in it.
+		var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
+		var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
+		_scabbard(mouth, lean.call(back.x, back.y), alpha * anim.scabbard)
 	if anim.striking(p) and not Anim.BLADES.has(p.move):
 		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
 
@@ -949,7 +961,8 @@ func _volcano_cut() -> void:
 		_text("VOLCANO BEAM", 0, 440, int(58 * grow), Color("ffb01f"), 900)
 	_text("%s HAS FULL KI" % sim.fighters[i].title.to_upper(), 0, 40, 20, TINTS[i], 900)
 
-## Flash Cut: the Ninja in close-up over speed lines, then a slash across the screen.
+## Flash Cut: the Ninja in close-up over speed lines, sliding the blade from its scabbard.
+## The cut itself is left for the stage.
 func _flash_cut() -> void:
 	var i: int = sim.cine.owner
 	var p = sim.fighters[i]
@@ -962,16 +975,18 @@ func _flash_cut() -> void:
 		var a := n * TAU / 28.0 + 0.1
 		var near := 120.0 + 60.0 * fmod(n * 7.0, 5.0) + t * 6.0
 		draw_line(Vector2(450, 270) + Vector2.from_angle(a) * near, Vector2(450, 270) + Vector2.from_angle(a) * (near + 260.0), Color(TINTS[i], 0.35), 2.0)
-	if t > span - 8:
-		# The slash across the screen, behind the Ninja.
-		var s := (t - (span - 8)) / 8.0
-		var from := Vector2(450.0 - p.face * 420.0, 110.0)
-		draw_line(from, from + Vector2(p.face * 840.0, 300.0 * s), Color(1, 1, 1, 1.0 - 0.4 * s), 8.0 * (1.0 - s) + 2.0)
-	# The whole figure and its blade fit between the bars: crouch, draw and raise.
-	var size := 2.0 + 0.2 * k
-	var at := Vector2(450.0 - p.face * 50.0, 260.0)
-	draw_set_transform_matrix(Transform2D(0.0, Vector2(size, size), 0.0, at - Vector2(p.x, Sim.FLOOR - p.y - 82.0) * size))
+	# The crouched figure and its scabbard fill the space between the bars.
+	var size := 2.5 + 0.4 * k
+	var at := Vector2(450.0 - p.face * 30.0, 252.0)
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(size, size), 0.0, at - Vector2(p.x, Sim.FLOOR - p.y - 52.0) * size))
 	_fighter(i)
+	# The steel catches the light as it first shows.
+	var glint := 1.0 - absf(t - 10.0) / 6.0
+	if glint > 0.0:
+		var mouth: Vector2 = anims[i].joint(p, 2) + Vector2(p.face * (Anim.MOUTH.x + 4.0), Anim.MOUTH.y)
+		for spoke in [Vector2(11, 0), Vector2(0, 11), Vector2(3, 3), Vector2(3, -3)]:
+			draw_line(mouth - spoke * glint, mouth + spoke * glint, Color(1, 1, 1, glint), 1.0)
+		draw_circle(mouth, 2.0 * glint, Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
 	var bar := 60.0 * minf(1.0, t / 8.0)
 	draw_rect(Rect2(0, 0, 900, bar), Color.BLACK)
