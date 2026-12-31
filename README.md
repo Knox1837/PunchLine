@@ -20,12 +20,33 @@ Or from a terminal (use the path to your Godot program):
 `P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and
 `1` / `2` switch Blue's / Red's fighter.
 
+## Phones
+
+On Android and iOS the game shows touch controls: a direction pad on the left
+(up jumps, down blocks) and Punch, Kick, Ki and Throw on the right. `MENU`
+replaces the keyboard shortcuts. An offline match pauses while the menu or the
+online panel is open. A phone plays against the CPU or a friend online.
+
+To try this layout on a computer, with the mouse as one finger:
+
+    godot --path . -- --touch
+
+There is no Android or iOS export preset yet.
+
 ## Playing online
 
 Both players need the same version of the game. Press `M`.
 
 1. One player presses **Host a match** and sends the friend the invite code (an IP address).
 2. The friend pastes it into the box and presses **Join**.
+
+On the same Wi-Fi or hotspot the friend can press **Find a nearby game** instead,
+with no code to type.
+
+**Two phones, no router:** one player turns on the phone's personal hotspot and
+the other connects to it in Wi-Fi settings. Then one presses **Host a match** and
+the other **Find a nearby game**. The game cannot switch the hotspot on itself. If
+the joining phone cannot find the host, turn off its mobile data and try again.
 
 The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space`,
 `F` `G` `H`). `1` changes your own fighter; `R` restarts and `N` changes stage.
