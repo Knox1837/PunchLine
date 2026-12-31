@@ -124,6 +124,7 @@ var free_dash := 0           # ticks left to dash with a single tap
 var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
 var mark := 0                # ticks left on the Mark Volt has put on this fighter
+var rushed := false           # already Chain Rushed in the current string
 var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
@@ -223,6 +224,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
 	if calm >= STRING_RESET:
 		chain_hits = 0
+	if chain_hits == 0:
+		rushed = false
 	sub_cd = maxi(0, sub_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
 	warp = maxi(0, warp - 1)
@@ -234,7 +237,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
 
-	if p_ki and can_warp():
+	if p_ki and Volt.can_rush(self, foe):
+		Volt.rush(self, foe, sim)
+	elif p_ki and can_warp():
 		Ninja.warp(self, foe, sim)
 	elif p_ki and state in ["normal", "squat", "air"]:
 		if Volt.is_volt(self):

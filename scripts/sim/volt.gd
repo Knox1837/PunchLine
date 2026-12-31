@@ -20,6 +20,11 @@ const ARC_MISS := 40        # and left open this long when it does not
 const ARC_REACH := 90.0
 const ARC_TOP := 230.0
 
+const RUSH_COST := 40.0
+const RUSH_DMG := 6         # three times over
+const RUSH_HITS := [4, 12, 20]
+const RUSH_TICKS := 32
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
@@ -67,6 +72,12 @@ static func tick(f, foe, sim) -> void:
 				sim.power_hit(f, foe, ARC_DMG, Vector2(1.0, 12.0), 0.25, 8, false)
 		if f.t >= (ARC_TICKS if f.hit_done else ARC_MISS):
 			_end(f)
+	elif f.move == "chain_rush":
+		var n: int = RUSH_HITS.find(f.t)
+		if n >= 0:
+			_rush_hit(f, foe, sim, n)
+		if f.t >= RUSH_TICKS:
+			_end(f)
 	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
 			sim.projectiles.append({
@@ -91,6 +102,29 @@ static func _step(f, foe, sim) -> void:
 	f.face = 1 if foe.x >= f.x else -1
 	sim.emit({"type": "dash", "i": sim.idx_of(f), "dir": 1 if f.x >= from_x else -1})
 
+## Ki in the middle of a string, on a Marked foe that is still reeling.
+static func can_rush(f, foe) -> bool:
+	var free: bool = f.state == "normal" or (f.state == "attack" and f.connected)
+	return is_volt(f) and free and f.y <= 0.0 and foe.mark > 0 and not foe.rushed \
+			and foe.state in ["hitstun", "launched"] and not foe.knocked_away and f.ki >= f.cost(RUSH_COST)
+
+static func rush(f, foe, _sim) -> void:
+	f.ki -= f.cost(RUSH_COST)
+	foe.mark = 0
+	foe.rushed = true
+	_begin(f, "chain_rush")
+
+## One zigzag: cross to the other side of the foe and strike.
+static func _rush_hit(f, foe, sim, n: int) -> void:
+	if foe.invulnerable() or not foe.state in ["hitstun", "launched"]:
+		return   # it broke out, or the string cap knocked it away
+	var side := 1.0 if f.x < foe.x else -1.0
+	f.x = clampf(foe.x + side * 45.0, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	f.y = foe.y
+	f.face = 1 if foe.x >= f.x else -1
+	var launch := Vector2(4.0, 10.0) if n == RUSH_HITS.size() - 1 else Vector2.ZERO
+	sim.power_hit(f, foe, RUSH_DMG, launch, 0.25, 4, false)
+
 ## Only one Spark Shot may be on screen for each player.
 static func _spark_out(sim, i: int) -> bool:
 	return sim.projectiles.any(func(p): return p.owner == i and p.get("spark", false))
@@ -101,6 +135,6 @@ static func _begin(f, m: String) -> void:
 	f.ki_hold = 0
 
 static func _end(f) -> void:
-	f.state = "normal"
+	f.state = "air" if f.y > 0.0 else "normal"
 	f.move = ""
 	f.t = 0
