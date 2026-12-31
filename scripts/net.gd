@@ -5,7 +5,7 @@ extends Node
 
 const Sim := preload("res://scripts/sim.gd")
 const PORT := 8910
-const PROTOCOL := 1       # raise this when a change makes old copies disagree
+const PROTOCOL := 3       # raise this when a change makes old copies disagree
 const CHECK_EVERY := 60   # ticks between checks that both games still agree
 const ACTIONS := ["left", "right", "jump", "block", "punch", "kick", "ki"]
 const FIND_PORT := 8911   # where a host answers "is anyone there?"
@@ -323,7 +323,8 @@ func _compare(tick: int) -> void:
 		their_sums.erase(tick)
 
 func checksum() -> int:
-	var state: Array = [game.sim.tick, game.sim.winner]
+	var r = game.rounds
+	var state: Array = [game.sim.tick, game.sim.winner, r.number, r.wins, r.intro, r.since_ko]
 	for f in game.sim.fighters:
 		state.append_array([f.x, f.y, f.hp, f.ki, f.shadow, f.state, f.move])
 	return hash(state)

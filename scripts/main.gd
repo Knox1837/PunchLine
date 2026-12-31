@@ -18,6 +18,9 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Net := preload("res://scripts/net.gd")
 const Touch := preload("res://scripts/touch.gd")
+const Rounds := preload("res://scripts/sim/rounds.gd")
+const Menu := preload("res://scripts/menu.gd")
+const Announcer := preload("res://scripts/announcer.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -33,6 +36,10 @@ const STEEL := Color("c9d3e0")
 const KI_KEYS := ["H", ";"]   # what each side's Ki key (see KEYS) is called on screen
 
 var sim := Sim.new()
+var rounds := Rounds.new()
+var on_title := false   # the intro screen is up
+var menu: Menu
+var announcer: Announcer
 var bot := AI.new()
 var use_ai := false
 var anims: Array = [Anim.new(), Anim.new()]
@@ -80,6 +87,8 @@ func _ready() -> void:
 	add_child(glow)
 	add_child(voice)
 	add_child(sfx)
+	announcer = Announcer.new()
+	add_child(announcer)
 	net.name = "Net"   # the same path on both computers, for RPCs
 	net.game = self
 	if mobile:
@@ -88,9 +97,14 @@ func _ready() -> void:
 		touch = Touch.new()
 		touch.game = self
 		add_child(touch)
+	# Added before Net, like the touch layer, so the online panel draws over it.
+	menu = Menu.new()
+	menu.game = self
+	add_child(menu)
 	add_child(net)
 	# Redraw the layer whenever the stage is redrawn.
 	draw.connect(glow.queue_redraw)
+	show_title()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
@@ -102,20 +116,73 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func command(code: int) -> void:
 	if net.handle_key(code):
 		return
-	if code == KEY_R:
+	if on_title:
+		_title_key(code)
+	elif code == KEY_ESCAPE:
+		show_title()
+	elif code == KEY_R:
 		_restart()
 	elif code == KEY_N:
-		sim.stage_id = Stage.next_id(sim.stage_id)
-		_restart()
+		choose_stage(Stage.next_id(sim.stage_id))
 	elif code == KEY_P:
 		use_ai = not use_ai
 	elif code in [KEY_1, KEY_2]:
 		var i := 0 if code == KEY_1 else 1
-		sim.picks[i] = Roster.next_id(sim.picks[i])
-		_restart()
+		cycle_fighter(i, 1)
 
+# --- The intro screen ---
+
+func show_title() -> void:
+	if net.online():
+		return   # leave an online game from its own panel
+	on_title = true
+	_restart()
+
+func start_fight() -> void:
+	on_title = false
+	_restart()
+
+func choose_stage(id: String) -> void:
+	sim.stage_id = id
+	_restart()
+
+func cycle_fighter(i: int, way: int) -> void:
+	var order: Array = Roster.ORDER
+	sim.picks[i] = order[posmod(order.find(sim.picks[i]) + way, order.size())]
+	_restart()
+
+func _title_key(code: int) -> void:
+	if code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		start_fight()
+	elif code == KEY_N:
+		choose_stage(Stage.next_id(sim.stage_id))
+	elif code == KEY_P:
+		use_ai = mobile or not use_ai
+		_refresh_menu()
+	elif code in [KEY_A, KEY_D, KEY_1]:
+		cycle_fighter(0, -1 if code == KEY_A else 1)
+	elif code in [KEY_LEFT, KEY_RIGHT, KEY_2]:
+		cycle_fighter(1, -1 if code == KEY_LEFT else 1)
+
+func _refresh_menu() -> void:
+	if menu != null:
+		menu.refresh()
+
+## A new match: the score goes back to nothing.
 func _restart() -> void:
+	rounds = Rounds.new()
+	if announcer != null:
+		announcer.stop()
+	_new_round()
+	_refresh_menu()
+
+## Puts the fighters back and clears the screen. The score is kept.
+func _new_round() -> void:
 	sim.reset()
+	if on_title:
+		# Stand them further apart, one under each side's plate.
+		sim.fighters[0].x = 250.0
+		sim.fighters[1].x = 650.0
 	anims = [Anim.new(), Anim.new()]
 	shades = {}
 	puffs = []
@@ -126,6 +193,13 @@ func _restart() -> void:
 	impacts = []
 	ghosts = []
 	callouts = []
+	sparks = []
+	rings = []
+	pop = [0.0, 0.0]
+	last_move = ["", ""]
+	shake = 0.0
+	flash = 0.0
+	dim = 0.0
 	slowmo = 0
 	zoom = 1.0
 	_camera(true)
@@ -134,10 +208,18 @@ func _restart() -> void:
 ## start from exactly the same state.
 func start_match(stage_id: String, picks: Array) -> void:
 	sim = Sim.new(stage_id, picks)
+	on_title = false
 	use_ai = mobile and not net.online()   # a phone has no second player
 	_restart()
 
 func _physics_process(_delta: float) -> void:
+	if on_title:
+		# Only the poses and the scenery move; no rules run.
+		sim.tick += 1
+		for i in 2:
+			anims[i].update(sim.fighters[i], sim)
+		queue_redraw()
+		return
 	# The knockout plays out at a third of the speed.
 	if slowmo > 0:
 		slowmo -= 1
@@ -154,12 +236,19 @@ func _physics_process(_delta: float) -> void:
 ## both players' inputs.
 func tick(inputs: Array = []) -> void:
 	var frozen := sim.freeze > 0
+	if rounds.locked():
+		inputs = [Sim.no_input(), Sim.no_input()]
 	sim.step(inputs if not inputs.is_empty() else [_input_for(0), _input_for(1)])
 	if not frozen:
 		_animate()
 	_effects()
 	voice.update(sim.fighters)
 	sfx.update(sim)
+	var over := rounds.step(sim)
+	if announcer != null:
+		announcer.update(rounds)
+	if over:
+		_new_round()
 
 func _input_for(i: int) -> Dictionary:
 	if i == 1 and use_ai:
@@ -548,7 +637,8 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
-	_prompts()
+	if not on_title:
+		_prompts()
 	for c in callouts:
 		var rise: float = (40 - c.life) * 0.6
 		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
@@ -562,7 +652,7 @@ func _draw() -> void:
 			_kunai_cut()
 		else:
 			_volcano_cut()
-	else:
+	elif not on_title:
 		_hud()
 	if flash > 0.01:
 		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
@@ -1383,14 +1473,61 @@ func _hud() -> void:
 	_text(sim.stage.name, 0, 90, 16, Color.WHITE, 900)
 	if sim.stage.tip != "":
 		_text(sim.stage.tip, 0, 108, 13, Color(1, 1, 1, 0.8), 900)
-	var help := "A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage   M: online     Arrows, K L ;"
+	var help := "A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage   M: online   Esc: menu     Arrows, K L ;"
 	if net.online():
 		help = "A D S, Space, F G H     1: your fighter   R: restart   N: stage   M: online"
 	if not mobile:
 		_text(help, 0, 505, 13, Color.WHITE, 900)
-	if sim.winner != "":
-		var again := "MENU to restart" if mobile else "Press R"
-		_text("K.O.  " + sim.winner + "!  " + again, 0, 200, 46, Color("ffd23f"), 900)
+	_round_marks()
+	_announce()
+
+## Rounds won, at the inner end of each health bar: one pip per round needed.
+func _round_marks() -> void:
+	for i in 2:
+		for n in Rounds.NEEDED:
+			var inset := 12.0 + n * 20.0
+			var at := Vector2(510.0 + inset if i == 1 else 390.0 - inset, 9.0)
+			# The newest pip swells as it is won.
+			var fresh: bool = i == rounds.taker and n == rounds.wins[i] - 1 and rounds.since_ko >= 0
+			var grow: float = 1.0 + (maxf(0.0, 1.0 - rounds.since_ko / 20.0) if fresh else 0.0)
+			draw_circle(at, 8.0 * grow, Color(0, 0, 0, 0.6))
+			if n < rounds.wins[i]:
+				draw_circle(at, 6.0 * grow, TINTS[i])
+				draw_circle(at, 2.5 * grow, Color.WHITE)
+			else:
+				draw_arc(at, 5.0, 0.0, TAU, 16, Color(1, 1, 1, 0.6), 1.5)
+	_text(rounds.title(), 0, 70, 14, Color("ffd23f"), 900)
+
+## The big words: the round's number, "FIGHT!", and who took it.
+func _announce() -> void:
+	var gold := Color("ffd23f")
+	# The screen says "Perfect" when the announcer does.
+	var flawless: bool = rounds.perfect and rounds.since_ko >= Announcer.PERFECT_AT
+	if rounds.locked():
+		_banner(rounds.title(), 200, 56, gold)
+	elif sim.winner == "":
+		if rounds.age < Rounds.SHOUT:
+			_banner("FIGHT!", 200, 64, Color.WHITE)
+	elif rounds.champion >= 0:
+		var name: String = ["BLUE", "RED"][rounds.champion]
+		var score := "%d - %d" % [rounds.wins[rounds.champion], rounds.wins[1 - rounds.champion]]
+		var again := "MENU to play again" if mobile else ("R: rematch" if net.online() else "R: rematch     Esc: character select")
+		_banner("%s WINS THE MATCH" % name, 190, 48, TINTS[rounds.champion])
+		_banner(score, 232, 30, gold)
+		if flawless:
+			_banner("PERFECT!  FLAWLESS VICTORY", 140, 30, gold)
+		_banner(again, 264, 18, Color.WHITE)
+	else:
+		_banner("PERFECT!" if flawless else "K.O.", 190, 64, gold)
+		if rounds.taker >= 0:
+			var line := "%s takes round %d" % [["Blue", "Red"][rounds.taker], rounds.number]
+			_banner("Flawless victory. " + line if flawless else line, 228, 24, TINTS[rounds.taker])
+		else:
+			_banner("Draw. The round is fought again", 228, 24, Color.WHITE)
+
+func _banner(text: String, y: float, size: int, color: Color) -> void:
+	draw_string_outline(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 900, size, maxi(4, size / 6), Color(0.04, 0.03, 0.08, 0.85))
+	_text(text, 0, y, size, color, 900)
 
 func _text(text: String, x: float, y: float, size: int, color: Color, width: float) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, width, size, color)
