@@ -147,3 +147,13 @@ func test_overload(r) -> void:
 	H.tap(sim, 0, "punch")
 	H.idle(sim, 20)
 	r.check("Overload adds 3 to a punch", sim.fighters[1].hp, 93)
+
+func test_volt_strikes(r) -> void:
+	var sim = volt_at(300.0, 370.0)
+	H.run(sim, ["right", "punch"], [], 1)
+	H.idle(sim, 25)
+	r.check("toward + punch is a Thunder Fist for 8", sim.fighters[1].hp, 92)
+
+	sim = volt_at(300.0, 360.0)
+	sim.fighters[0].start_move("uppercut")
+	r.check("Volt's uppercut is the Lightning Uppercut", sim.fighters[0].move, "volt_upper")

@@ -1010,6 +1010,11 @@ func _volt_effects() -> void:
 			_zap("pillar", foot, foot - Vector2(0, Volt.ARC_TOP + 40.0), 16)
 			shake = maxf(shake, 9.0)
 	for ev in sim.events:
+		if ev.type == "hit" and ev.move in ["thunder_fist", "volt_upper"] and not ev.blocked:
+			var hit_at := Vector2(ev.x, Sim.FLOOR - ev.y)
+			_zap("discharge", hit_at, hit_at, 12)
+			shake = maxf(shake, 9.0)
+	for ev in sim.events:
 		if ev.type == "burst" and Volt.is_volt(sim.fighters[ev.i]):
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
