@@ -259,16 +259,21 @@ static func rush(f, foe, _sim) -> void:
 	foe.rushed = true
 	_begin(f, "barrage" if overloaded(f) else "chain_rush")
 
-## One zigzag: cross to the other side of the foe and strike.
-static func _rush_hit(f, foe, sim, n: int) -> void:
+## Cross to the other side of the foe, ready to strike. False if the foe broke
+## out, or the string cap knocked it away.
+static func _zigzag(f, foe) -> bool:
 	if foe.invulnerable() or not foe.state in ["hitstun", "launched"]:
-		return   # it broke out, or the string cap knocked it away
+		return false
 	var side := 1.0 if f.x < foe.x else -1.0
 	f.x = clampf(foe.x + side * 45.0, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
 	f.y = foe.y
 	f.face = 1 if foe.x >= f.x else -1
-	var launch := Vector2(4.0, 10.0) if n == RUSH_HITS.size() - 1 else Vector2.ZERO
-	sim.power_hit(f, foe, RUSH_DMG, launch, 0.25, 4, false)
+	return true
+
+static func _rush_hit(f, foe, sim, n: int) -> void:
+	if _zigzag(f, foe):
+		var launch := Vector2(4.0, 10.0) if n == RUSH_HITS.size() - 1 else Vector2.ZERO
+		sim.power_hit(f, foe, RUSH_DMG, launch, 0.25, 4, false)
 
 static func gone(f) -> bool:
 	return f.state == "power" and f.move == "thunder_drop" and f.t >= DROP_GONE and f.t < DROP_LAND
@@ -287,15 +292,10 @@ static func _drop(f, foe, sim) -> void:
 		sim.power_hit(f, foe, DROP_DMG, Vector2(4.0, 11.0), DROP_CHIP, 12, false)
 
 static func _barrage_hit(f, foe, sim, n: int) -> void:
-	if foe.invulnerable() or not foe.state in ["hitstun", "launched"]:
-		return   # it broke out, or the string cap knocked it away
-	var side := 1.0 if f.x < foe.x else -1.0
-	f.x = clampf(foe.x + side * 45.0, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
-	f.y = foe.y
-	f.face = 1 if foe.x >= f.x else -1
-	var last: bool = n == BARRAGE_HITS.size() - 1
-	var launch := Vector2(5.0, -9.0) if last else Vector2.ZERO
-	sim.power_hit(f, foe, BARRAGE_LAST if last else BARRAGE_DMG, launch, 0.25, 8 if last else 2, false)
+	if _zigzag(f, foe):
+		var last: bool = n == BARRAGE_HITS.size() - 1
+		var launch := Vector2(5.0, -9.0) if last else Vector2.ZERO
+		sim.power_hit(f, foe, BARRAGE_LAST if last else BARRAGE_DMG, launch, 0.25, 8 if last else 2, false)
 
 ## Block + kick on the ground: both fists to the floor, and a shockwave that
 ## knocks back anyone close by.
