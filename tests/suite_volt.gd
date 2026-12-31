@@ -77,7 +77,7 @@ func test_rising_arc(r) -> void:
 
 func test_chain_rush(r) -> void:
 	var sim = volt_at(300.0, 360.0)
-	sim.fighters[0].ki = 100.0
+	sim.fighters[0].ki = 80.0
 	H.tap(sim, 0, "kick")
 	H.idle(sim, 16)
 	var before: int = sim.fighters[1].hp
@@ -157,3 +157,15 @@ func test_volt_strikes(r) -> void:
 	sim = volt_at(300.0, 360.0)
 	sim.fighters[0].start_move("uppercut")
 	r.check("Volt's uppercut is the Lightning Uppercut", sim.fighters[0].move, "volt_upper")
+
+func test_barrage(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	H.tap(sim, 0, "kick")
+	H.idle(sim, 16)
+	var before: int = sim.fighters[1].hp
+	H.tap(sim, 0, "ki")
+	r.check("overloaded, Chain Rush becomes Lightning Barrage", sim.fighters[0].move, "barrage")
+	H.idle(sim, 90)
+	r.check("Lightning Barrage does 23", before - sim.fighters[1].hp, 23)
