@@ -3,6 +3,11 @@ extends RefCounted
 
 const Touch := preload("res://scripts/touch.gd")
 const Main := preload("res://scripts/main.gd")
+const Net := preload("res://scripts/net.gd")
+
+func test_nearby_targets(t) -> void:
+	var found: Array = Net.find_targets(PackedStringArray(["127.0.0.1", "fe80::1", "172.20.10.3"]))
+	t.check("a search calls everyone and the hotspot's own phone", found, ["255.255.255.255", "172.20.10.1", "172.20.10.255"])
 
 static func _down(keys: Dictionary) -> Array:
 	var out: Array = keys.keys().filter(func(k): return keys[k])
