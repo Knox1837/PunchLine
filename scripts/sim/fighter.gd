@@ -9,6 +9,7 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -122,6 +123,7 @@ var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
 var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
+var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
 var laser_jump := false     # the eye beam was started with jump held too
@@ -226,6 +228,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
+	if Volt.is_volt(self):
+		Volt.update(self)
 	if rasengan > 0:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
