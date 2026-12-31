@@ -24,7 +24,7 @@ const KITS := {
 		"ki": true,       # its meter is Static, kept where Ki is
 		"static": true,   # filled only by landing hits, and drains when it backs off
 		"sword": false,
-		"swap": {},
+		"swap": {"elbow": "thunder_fist", "uppercut": "volt_upper"},
 		"pouch": 0,
 		"refill": 0,
 		"pouch_dmg": 0,
