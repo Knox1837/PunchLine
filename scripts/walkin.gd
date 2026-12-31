@@ -14,20 +14,16 @@ const WAIT := 165     # the Ninja lets the other fighter finish first
 const DIP := 4        # ticks of bent knees before each warm-up hop
 const HOPS := [[0, 13, 20.0], [17, 13, 24.0], [34, 16, 30.0], [54, 20, 52.0]]
 const HOPS_END := 126
-const EYES := 134     # then the Brawler's eyes light up
-const STARE := 30     # extra ticks for a Brawler's stare, before anyone else moves on
+const EYES := 26      # the Brawler's eyes light up as he skids out of his crater
+const EYES_OUT := 76
 
 ## Ticks the Ninja holds back. His fog fills the screen, so he goes second.
 static func _wait(picks: Array) -> int:
-	return WAIT + _stare(picks) if picks.count("ninja") == 1 else 0
-
-static func _stare(picks: Array) -> int:
-	return STARE if "brawler" in picks else 0
+	return WAIT if picks.count("ninja") == 1 else 0
 
 static func step(game) -> void:
 	game.walkin += 1
-	var picks: Array = game.sim.picks
-	if game.walkin >= END + (_wait(picks) if _wait(picks) > 0 else _stare(picks)):
+	if game.walkin >= END + _wait(game.sim.picks):
 		game._restart()   # ends the entrance; "ROUND 1" follows
 		return
 	var sim = game.sim
@@ -63,7 +59,7 @@ static func _pose(game, i: int, t: int) -> void:
 		_:
 			_brawler(game, f, anim, t, mark)
 
-## Crashes in at an angle, hops to loosen up, then stares with his eyes burning.
+## Crashes in at an angle with his eyes burning, then hops to loosen up.
 static func _brawler(game, f, anim, t: int, mark: float) -> void:
 	var fall := clampf(t / 22.0, 0.0, 1.0)
 	var slide := 1.0 - pow(1.0 - clampf((t - 22) / 18.0, 0.0, 1.0), 2.0)
@@ -79,10 +75,8 @@ static func _brawler(game, f, anim, t: int, mark: float) -> void:
 		anim.forced = "stand"
 	elif t < HOPS_END:
 		_hops(game, f, anim, t - 46)
-	elif t < EYES - 6:
-		anim.forced = "stand"
 	else:
-		anim.forced = "glare"   # the stance he fires his lasers from
+		anim.forced = "stand"
 	if t == 22:
 		_slam(game, f.x, 26.0)
 		_sound(game, "ko")
@@ -114,7 +108,7 @@ static func _hops(game, f, anim, t: int) -> void:
 			for side in [-1.0, 1.0]:
 				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 3.0 + hop[2] * 0.12)
 
-## The Brawler's eyes, t ticks after they light: a flare, then a steady red burn.
+## The Brawler's eyes, t ticks after they light: a flare, a red burn, then out.
 static func _eyes(game, i: int, t: int) -> void:
 	var f = game.sim.fighters[i]
 	var head: Vector2 = game._skeleton(f, game.anims[i]).head
@@ -122,7 +116,7 @@ static func _eyes(game, i: int, t: int) -> void:
 	var a := head + Vector2(face * 3.0, -4.0)
 	var b := head + Vector2(face * 14.0, -2.0)
 	var mid := (a + b) * 0.5
-	var lit := clampf(t / 6.0, 0.0, 1.0)
+	var lit := clampf(t / 6.0, 0.0, 1.0) * clampf((EYES_OUT - EYES - t) / 8.0, 0.0, 1.0)
 	game.draw_circle(mid, 10.0, Color(1.0, 0.0, 0.05, 0.3 * lit))
 	var way := (b - a).normalized() * 2.0
 	game.draw_line(a - way, b + way, Color(0.08, 0.0, 0.02, lit), 10.0)   # a dark socket, for a red fighter
@@ -297,8 +291,8 @@ static func _moves(f, t: int, list: Array) -> void:
 ## Streaks, craters, blades and leaves. The camera is at rest, so these are
 ## drawn straight in stage coordinates.
 static func _flourishes(game, t: int) -> void:
-	# The stage dims behind a Brawler's stare; the fighters stay lit.
-	var hush := smoothstep(EYES - 8.0, EYES + 4.0, float(t)) * (1.0 - smoothstep(196.0, 210.0, float(t)))
+	# The stage dims while a Brawler's eyes burn; the fighters stay lit.
+	var hush := smoothstep(EYES - 8.0, EYES + 4.0, float(t)) * (1.0 - smoothstep(EYES_OUT - 8.0, EYES_OUT + 4.0, float(t)))
 	if "brawler" in game.sim.picks and hush > 0.0:
 		game.draw_rect(Rect2(0, 0, 900, 520), Color(0.03, 0.0, 0.02, 0.45 * hush))
 		for i in 2:
@@ -337,7 +331,7 @@ static func _flourishes(game, t: int) -> void:
 					var way := Vector2.from_angle(n * TAU / 9.0 + 0.3) * Vector2(1.0, 0.25)
 					var mid := hit + way * 44.0 + Vector2(0, 5 if n % 2 == 0 else -4)
 					game.draw_polyline(PackedVector2Array([hit, mid, hit + way * 84.0]), Color(1.0, 0.6, 0.2, 0.85), 2.5)
-			if t >= EYES and t < 230:
+			if t >= EYES and t < EYES_OUT:
 				_eyes(game, i, t - EYES)
 	var nt: int = t - _wait(game.sim.picks)
 	var first: int = game.sim.picks.find("ninja")

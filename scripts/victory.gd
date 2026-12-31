@@ -21,16 +21,14 @@ const BOW := 176
 const RISE := 262
 const ROOM := 140.0  # how far off the loser he stands to bow
 
-# The Brawler: a jab, a cross, two kicks, a leaping uppercut, then his fist in the air.
+# The Brawler: punch, punch, kick, kick, leaping uppercut in one run, then his fist in the air.
 const ONE_TWO := 30
-const KICKS := 70
-const UPPER := 150
-const LAND := 194
-const PUMP := 214
-const SHOW := 0.7    # the kicks play a little slower than in a fight, to be seen
+const UPPER := 80
+const LAND := 124
+const PUMP := 144
 
-# Each strike: [move, first tick, speed]
-const COMBO := [["jab", ONE_TWO, 1.0], ["cross", 49, 1.0], ["roundhouse", KICKS, SHOW], ["spin", 110, SHOW]]
+# Each strike and the tick it starts: as the one before reaches the end of its hold.
+const COMBO := [["jab", ONE_TWO], ["cross", 40], ["roundhouse", 50], ["spin", 64]]
 
 static func time(game) -> int:
 	var r = game.rounds
@@ -138,12 +136,14 @@ static func _ninja(game, f, foe, anim, t: int) -> void:
 		WalkIn._sound(game, "block")
 
 ## One of the fight's own attacks, `at` ticks in: its pose and the trail it leaves.
-static func _strike(f, anim, id: String, at: float) -> void:
-	anim.pose = Anim.attack_pose(id, at, Data.POSES.idle)
+## It flows out of whatever pose he was in when it started.
+static func _strike(f, anim, id: String, at: int) -> void:
+	if at == 0:
+		anim.from = anim.pose.duplicate()
+		anim.swing += 1
+	anim.pose = Anim.attack_pose(id, at, anim.from)
 	f.move = id
-	f.t = int(at)
-	anim.from = Data.POSES.idle.duplicate()
-	anim.swing = id.hash()
+	f.t = at
 	anim._add_trail(f)
 	f.move = ""
 
@@ -152,22 +152,22 @@ static func _brawler(game, f, anim, t: int) -> void:
 	anim.rot = 0.0
 	anim.forced = "idle"
 	if t >= ONE_TWO and t < UPPER:
-		for hit in COMBO:
-			var m: Dictionary = Moves.MOVES[hit[0]]
-			var at: float = (t - hit[1]) * hit[2]
-			if at < 0.0 or at >= m.startup + m.hold + m.recovery:
-				continue
-			_strike(f, anim, hit[0], at)
-			var contact: int = hit[1] + ceili(m.startup / hit[2])
-			if t == contact:
-				var kick: bool = hit[2] == SHOW
-				var tip: Vector2 = anim.joint(f, Anim.LIMB[m.limb])
-				game.impacts.append({"at": tip, "dir": f.face, "blocked": false, "life": 9, "size": 1.4 if kick else 0.8})
-				game.shake = 12.0 if kick else 6.0
-				WalkIn._sound(game, "heavy" if kick else "punch")
+		var n := COMBO.size() - 1
+		while t < COMBO[n][1]:
+			n -= 1
+		var id: String = COMBO[n][0]
+		var m: Dictionary = Moves.MOVES[id]
+		var at: int = t - COMBO[n][1]
+		_strike(f, anim, id, at)
+		if at == m.startup:
+			var kick: bool = m.limb.begins_with("f")
+			var tip: Vector2 = anim.joint(f, Anim.LIMB[m.limb])
+			game.impacts.append({"at": tip, "dir": f.face, "blocked": false, "life": 9, "size": 1.4 if kick else 0.8})
+			game.shake = 12.0 if kick else 6.0
+			WalkIn._sound(game, "heavy" if kick else "punch")
 	elif t >= UPPER and t < LAND:
 		# The fight's own uppercut, held at full stretch while it carries him up.
-		anim.pose = Anim.attack_pose("uppercut", mini(t - UPPER, 10), Data.POSES.idle)
+		_strike(f, anim, "uppercut", mini(t - UPPER, 10))
 		var k := clampf((t - UPPER - 6) / float(LAND - UPPER - 6), 0.0, 1.0)
 		f.y = 130.0 * 4.0 * k * (1.0 - k)
 		if t == UPPER + 6:
