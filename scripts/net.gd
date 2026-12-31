@@ -5,7 +5,7 @@ extends Node
 
 const Sim := preload("res://scripts/sim.gd")
 const PORT := 8910
-const PROTOCOL := 3       # raise this when a change makes old copies disagree
+const PROTOCOL := 4       # raise this when a change makes old copies disagree
 const CHECK_EVERY := 60   # ticks between checks that both games still agree
 const ACTIONS := ["left", "right", "jump", "block", "punch", "kick", "ki"]
 const FIND_PORT := 8911   # where a host answers "is anyone there?"

@@ -111,6 +111,19 @@ const MOVES := {
 		"launch": Vector2(2.0, 6.0), "next": {}, "limb": "f1", "low": true, "max_h": 0.0, "name": "SLIDE!",
 		"advance": 8.0,
 	},
+	# Volt's own strikes, swung in place of the elbow and the uppercut (see roster.gd).
+	"thunder_fist": {
+		"startup": 7, "hold": 5, "recovery": 14,
+		"reach": 104.0, "dmg": 8, "kb": 9.0, "lunge": 2.0, "stop": 10, "stun": 22,
+		"launch": null, "next": {"punch": "cross", "kick": "knee"}, "limb": "h1", "low": false, "max_h": 90.0,
+		"name": "THUNDER FIST!", "advance": 8.0,
+	},
+	"volt_upper": {
+		"startup": 7, "hold": 5, "recovery": 10,
+		"reach": 112.0, "dmg": 10, "kb": 0.0, "lunge": 2.0, "stop": 11, "stun": 0,
+		"launch": Vector2(0.6, 13.0), "next": {}, "limb": "h2", "low": false, "max_h": 110.0, "name": "LIGHTNING UPPERCUT!",
+		"jump_cancel": true,
+	},
 	# The Ninja's katana, swung in place of each punch (see roster.gd): longer and
 	# heavier than a fist, slower to come out and slower to recover. "next" names
 	# the shared moves; the roster turns those into cuts too.

@@ -35,7 +35,7 @@ timed to these clips, and a test fails if a replacement is too long.
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
 
 `P` hands Red to the CPU, `R` restarts the match, `N` switches to the next stage,
-and `1` / `2` switch Blue's / Red's fighter.
+and `1` / `2` cycle Blue's / Red's fighter.
 
 ## Phones
 
@@ -257,6 +257,26 @@ already taken stays. It is ready again after 12 s; a bar under the health bar
 fills as it comes back, and until then the key over the Ninja's head is greyed
 out with the seconds left. Ki at any other time throws a kunai as usual.
 
+**Volt** has 85 health and a Static meter in place of Ki. Each
+unblocked punch or kick adds 12; after 3 s without one it drains by 5 a second.
+An unblocked kick or Spark Shot **Marks** the opponent for 3 s.
+
+| Power | Input | Static |
+|---|---|---|
+| Spark Shot | tap Ki (one on screen at a time) | 15 |
+| Flash Step | toward + Ki, on the ground | 20 |
+| Rising Arc | block + Ki | 25 |
+| Chain Rush | Ki during a combo, on a Marked foe | 40 |
+| Thunder Drop | away + Ki with a full meter | all |
+| Discharge | Ki while being hit (once every 10 s) | 45 |
+
+Rising Arc launches for 10 damage and leaves Volt open if it misses. Chain Rush
+hits three times for 18, once per string. Thunder Drop strikes where the foe
+stood, half a second after Volt leaves, for 28 (6 blocked).
+
+Flash Step arrives in front of the opponent, or behind a Marked one, which uses
+up the Mark. Volt uses the Brawler's moves for now.
+
 ## Stages
 
 `N` cycles through the stages. Stage rules are data in `scripts/sim/stage.gd`.
@@ -324,5 +344,7 @@ Sound effects in `assets/audio/sfx` are edited from these CC0 packs:
 [37 hits/punches](https://opengameart.org/content/37-hitspunches) by Independent.nu,
 [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack), and
 [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) by Kenney.
+
+Volt's zap and thunder sounds were synthesised for this game.
 
 The Kamehameha voice lines in `assets/audio` are an original recording made for this game.

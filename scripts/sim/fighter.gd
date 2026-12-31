@@ -9,6 +9,7 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -122,6 +123,11 @@ var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
 var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
+var mark := 0                # ticks left on the Mark Volt has put on this fighter
+var rushed := false           # already Chain Rushed in the current string
+var strike_x := 0.0           # where a Thunder Drop will land
+var overload := 0          # ticks of Electrical Overload left (see volt.gd)
+var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
 var laser_jump := false     # the eye beam was started with jump held too
@@ -142,7 +148,8 @@ func pressed(inp: Dictionary, key: String) -> bool:
 	return bool(inp.get(key, false)) and not bool(held.get(key, false))
 
 func speed() -> float:
-	return OVERDRIVE_SPEED if overdrive > 0 else 1.0
+	var s: float = OVERDRIVE_SPEED if overdrive > 0 else 1.0
+	return s * Volt.OVERLOAD_SPEED if Volt.overloaded(self) else s
 
 ## What a Ki power costs right now. Full-meter powers don't use this.
 func cost(ki_cost: float) -> float:
@@ -220,20 +227,27 @@ func update(inp: Dictionary, foe, sim) -> void:
 	calm = 0 if state in ["hitstun", "blockstun", "launched", "down", "getup"] else calm + 1
 	if calm >= STRING_RESET:
 		chain_hits = 0
+	if chain_hits == 0:
+		rushed = false
 	sub_cd = maxi(0, sub_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
 	warp = maxi(0, warp - 1)
 	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
+	Volt.update(self)
 	if rasengan > 0:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
 
-	if p_ki and can_warp():
+	if p_ki and Volt.can_rush(self, foe):
+		Volt.rush(self, foe, sim)
+	elif p_ki and can_warp():
 		Ninja.warp(self, foe, sim)
 	elif p_ki and state in ["normal", "squat", "air"]:
-		if kit.ki:
+		if Volt.is_volt(self):
+			Volt.press(self, inp, sim)
+		elif kit.ki:
 			Powers.press(self, inp, sim)
 		else:
 			Ninja.press(self, inp, sim)
@@ -417,6 +431,8 @@ func _fall() -> void:
 ## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
 	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
+	if Volt.is_volt(self):
+		paid = ki >= cost(Volt.BURST_COST) and sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
 
 func _thrust() -> void:
@@ -433,7 +449,11 @@ func wants_weapon() -> bool:
 	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
-	ki -= cost(BURST_COST)
+	if Volt.is_volt(self):
+		ki -= cost(Volt.BURST_COST)
+		sub_cd = Volt.BURST_COOLDOWN
+	else:
+		ki -= cost(BURST_COST)
 	state = "air" if y > 0.0 else "normal"
 	t = 0
 	stun = 0
@@ -487,6 +507,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS
 			parry_cd = PARRY_COOLDOWN
+		if p_kick and Volt.can_clap(self):
+			Volt.clap(self)
+			return
 		if p_punch and sim.stage.snowballs:
 			Snow.scoop(self)
 			return
