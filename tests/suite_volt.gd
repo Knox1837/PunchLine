@@ -169,3 +169,13 @@ func test_barrage(r) -> void:
 	r.check("overloaded, Chain Rush becomes Lightning Barrage", sim.fighters[0].move, "barrage")
 	H.idle(sim, 90)
 	r.check("Lightning Barrage does 23", before - sim.fighters[1].hp, 23)
+
+func test_volt_sounds(r) -> void:
+	var sfx = load("res://scripts/sfx.gd").new()
+	var sim = volt_at(300.0, 700.0)
+	var heard: Array = []
+	for n in 20:
+		sim.step([H.inp(["ki"] if n == 0 else []), H.inp([])])
+		heard.append_array(sfx.cues(sim))
+	sfx.free()
+	r.check("Spark Shot zaps once", heard.count("zap"), 1)
