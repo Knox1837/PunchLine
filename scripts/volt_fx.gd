@@ -106,36 +106,121 @@ static func clap(ci: CanvasItem, at: Vector2, radius: float, k: float, tick: int
 		var foot := at + Vector2(cos(a) * r, sin(a) * r * 0.2)
 		bolt(ci, foot, foot + Vector2(0, -(18.0 + 30.0 * fade)), 2.0, s + n * 5.0, fade, 1)
 
-## Four pillars with arcs between them. alpha fades the telegraph in.
-static func cage(ci: CanvasItem, x: float, floor_y: float, tick: int, alpha := 1.0) -> void:
-	var tops: Array = []
-	for side in [-48.0, -18.0, 18.0, 48.0]:
-		var foot := Vector2(x + side, floor_y)
-		var top := foot - Vector2(0, 150.0)
-		bolt(ci, foot, top, 3.0, tick / 2 + side, alpha, 1)
-		tops.append(top)
-	for n in 3:
-		bolt(ci, tops[n], tops[n + 1], 2.0, tick / 2 + n * 13, alpha, 0)
-		var drop := Vector2(0, 40.0 + 80.0 * _noise(floorf(tick / 4.0) + n))
-		bolt(ci, tops[n] + drop, tops[n + 1] + drop, 1.4, tick / 2 + n * 29, alpha * 0.8, 0)
+## Rings of current whipping round a Volt Cyclone.
+static func cyclone(ci: CanvasItem, at: Vector2, tick: int, k: float) -> void:
+	var fade := clampf(minf(k * 6.0, (1.0 - k) * 4.0), 0.0, 1.0)
+	for ring in 3:
+		var centre := at + Vector2(0, -34.0 + ring * 34.0)
+		var rx: float = [62.0, 96.0, 74.0][ring]
+		var head := tick * 0.75 + ring * 2.1
+		for n in 22:   # a comet tail: thick and white at the front, thin and blue behind
+			var a := head - n * 0.2
+			var b := a - 0.22
+			var w := (1.0 - n / 22.0) * fade
+			var from := centre + Vector2(cos(a) * rx, sin(a) * rx * 0.26)
+			var to := centre + Vector2(cos(b) * rx, sin(b) * rx * 0.26)
+			ci.draw_line(from, to, Color(OUTER, 0.45 * w), 22.0 * w, true)
+			ci.draw_line(from, to, Color(MID, w), 9.0 * w, true)
+			ci.draw_line(from, to, Color(CORE, w), 3.5 * w, true)
+		var tip := centre + Vector2(cos(head) * rx, sin(head) * rx * 0.26)
+		bolt(ci, tip, tip + Vector2(cos(head) * 34.0, sin(head) * 14.0 - 12.0), 2.5, tick + ring * 7, fade, 1)
 
-## The Thunder Spear: one long, thin shaft with a bright point.
-static func spear(ci: CanvasItem, at: Vector2, dir: float, tick: int) -> void:
-	var tail := at - Vector2(dir * 190.0, 0)
-	bolt(ci, tail, at, 1.6, tick / 2, 0.7, 3)
-	ci.draw_line(at - Vector2(dir * 90.0, 0), at + Vector2(dir * 26.0, 0), MID, 7.0, true)
-	ci.draw_line(at - Vector2(dir * 70.0, 0), at + Vector2(dir * 30.0, 0), CORE, 3.0, true)
+static func _ring(ci: CanvasItem, at: Vector2, rx: float, from: float, to: float, color: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for n in 25:
+		var a := lerpf(from, to, n / 24.0)
+		pts.append(at + Vector2(cos(a) * rx, sin(a) * rx * 0.28))
+	ci.draw_polyline(pts, color, width, true)
 
-## The Thunder Dragon: a waving body of bolts behind a horned, open-jawed head.
-static func dragon(ci: CanvasItem, at: Vector2, dir: float, tick: int) -> void:
-	var last := at
-	for n in range(1, 8):
-		var next := at + Vector2(-dir * 34.0 * n, sin(tick * 0.35 - n * 0.9) * 24.0)
-		bolt(ci, last, next, 9.0 - n, tick / 2 + n, 1.0, 1)
-		last = next
-	for jaw in [-1.0, 1.0]:
-		bolt(ci, at, at + Vector2(dir * 48.0, jaw * 30.0), 5.0, tick / 2 + jaw * 7, 1.0, 0)
-		bolt(ci, at, at + Vector2(-dir * 30.0, -34.0 + jaw * 9.0), 2.5, tick / 2 + jaw * 19, 1.0, 0)
-	ci.draw_circle(at, 17.0, Color(MID, 0.75))
-	ci.draw_circle(at + Vector2(dir * 6.0, -6.0), 5.0, CORE)
-	crackle(ci, at, 80.0, 70.0, 6, 1.6, tick)
+## The half of the cage behind its prisoner (front = false), or in front of it.
+## alpha below 1 is the telegraph: only the circle on the floor.
+static func cage(ci: CanvasItem, x: float, floor_y: float, tick: int, front: bool, alpha := 1.0) -> void:
+	var foot := Vector2(x, floor_y)
+	var top := foot - Vector2(0, 168.0)
+	var from := 0.0 if front else PI
+	_ring(ci, foot, 62.0, from, from + PI, Color(MID, alpha), 5.0)
+	if alpha < 1.0:
+		_ring(ci, foot, 62.0 * (2.2 - alpha * 3.0), from, from + PI, Color(OUTER, alpha), 3.0)
+		return
+	if not front:
+		ci.draw_colored_polygon(PackedVector2Array([top + Vector2(-62, 0), top + Vector2(62, 0), foot + Vector2(62, 0), foot + Vector2(-62, 0)]), Color(OUTER, 0.16 + 0.05 * sin(tick * 0.5)))
+	_ring(ci, top, 62.0, from, from + PI, Color(OUTER, 0.6), 11.0)
+	_ring(ci, top, 62.0, from, from + PI, CORE, 3.0)
+	for n in 4:
+		var a := from + (n + 0.5) * PI / 4.0
+		var off := Vector2(cos(a) * 62.0, sin(a) * 62.0 * 0.28)
+		var dim := 1.0 if front else 0.45
+		bolt(ci, top + off, foot + off, 4.0 if front else 2.5, tick / 2 + n * 11 + from * 5.0, dim, 0)
+		ci.draw_circle(foot + off, 6.0, Color(MID, dim))
+	if front:
+		for n in 3:
+			var y := floor_y - 30.0 - 120.0 * fposmod(tick * 0.03 + n / 3.0, 1.0)
+			bolt(ci, Vector2(x - 60.0, y), Vector2(x + 60.0, y + 14.0), 1.6, tick / 2 + n * 31, 0.8, 0)
+
+## The Thunder Spear: a solid tapered shaft and a leaf-shaped head. size 0 to 1.
+static func spear(ci: CanvasItem, at: Vector2, dir: float, tick: int, size := 1.0, flying := true) -> void:
+	var f := Vector2(dir, 0)
+	var u := Vector2(0, 1)
+	var long := 70.0 + 80.0 * size
+	for layer in [[2.4, Color(OUTER, 0.4)], [1.4, Color(MID, 0.95)], [0.6, CORE]]:
+		var w: float = layer[0] * (0.6 + 0.6 * size)
+		ci.draw_colored_polygon(PackedVector2Array([at - f * long, at - u * 4.0 * w, at + f * 8.0 - u * 3.0 * w, at + f * 8.0 + u * 3.0 * w, at + u * 4.0 * w]), layer[1])
+		ci.draw_colored_polygon(PackedVector2Array([at + f * (44.0 + 6.0 * w), at + f * 10.0 - u * 9.0 * w, at - f * 6.0, at + f * 10.0 + u * 9.0 * w]), layer[1])
+	bolt(ci, at - f * long, at + f * 30.0, 1.4, tick / 2, 0.8, 3)
+	if flying:
+		for n in 3:   # rings torn off the air behind it
+			var step := fposmod(tick * 0.12 + n / 3.0, 1.0)
+			var centre := at - f * (20.0 + 190.0 * step)
+			var pts := PackedVector2Array()
+			for m in 25:
+				var a := m * TAU / 24.0
+				pts.append(centre + Vector2(cos(a) * (5.0 + 6.0 * step), sin(a) * (14.0 + 30.0 * step)))
+			ci.draw_polyline(pts, Color(MID, 1.0 - step), 3.0, true)
+	else:
+		crackle(ci, at, 70.0 + 50.0 * size, 40.0, 3 + int(6.0 * size), 1.5, tick)
+
+## One thick stretch of the dragon's body.
+static func _limb(ci: CanvasItem, pts: PackedVector2Array, widths: Array, grow: float, color: Color) -> void:
+	for n in pts.size() - 1:
+		var w: float = widths[n] * grow
+		ci.draw_line(pts[n], pts[n + 1], color, w)
+		ci.draw_circle(pts[n + 1], w * 0.5, color)
+
+## A serpent of lightning: a swimming body with a finned spine, behind a horned
+## head with open jaws. travel is how far it has flown, so it uncoils as it goes.
+static func dragon(ci: CanvasItem, at: Vector2, dir: float, tick: int, travel: float) -> void:
+	var body := PackedVector2Array()
+	var widths: Array = []
+	var parts := clampi(int(travel / 13.0) + 2, 2, 24)
+	for n in parts:
+		var sway := sin(tick * 0.3 - n * 0.48) * 30.0 * minf(1.0, n / 5.0)
+		body.append(at + Vector2(-dir * (20.0 + 14.0 * n), sway))
+		widths.append(42.0 * (1.0 - n / 28.0))
+	for n in range(2, parts - 1, 2):   # fins along the back
+		var lean := Vector2(-dir * 22.0, -(widths[n] * 0.5 + 24.0))
+		ci.draw_colored_polygon(PackedVector2Array([body[n] + Vector2(dir * 9, -8), body[n] + lean, body[n] + Vector2(-dir * 9, -8)]), Color(MID, 0.85))
+	_limb(ci, body, widths, 1.5, Color(OUTER, 0.3))
+	_limb(ci, body, widths, 1.0, Color(OUTER, 0.95))
+	_limb(ci, body, widths, 0.62, MID)
+	_limb(ci, body, widths, 0.22, CORE)
+	for n in range(1, parts - 1, 3):
+		bolt(ci, body[n], body[n] + Vector2(-dir * 30.0, 46.0 if n % 2 else -46.0), 2.0, tick / 2 + n, 0.9, 1)
+	# The head, drawn facing right and mirrored by dir.
+	var p := func(x: float, y: float) -> Vector2: return at + Vector2(x * dir, y)
+	var gape := 4.0 * sin(tick * 0.5)
+	var upper := PackedVector2Array([p.call(-30, -20), p.call(-4, -36), p.call(16, -28), p.call(34, -30), p.call(64, -18 - gape), p.call(66, -8 - gape), p.call(14, -2), p.call(-30, 4)])
+	var lower := PackedVector2Array([p.call(-30, 4), p.call(12, 6), p.call(52, 24 + gape), p.call(44, 32 + gape), p.call(4, 26), p.call(-28, 20)])
+	for jaw in [upper, lower]:
+		ci.draw_colored_polygon(jaw, MID)
+		var rim: PackedVector2Array = jaw.duplicate()
+		rim.append(jaw[0])
+		ci.draw_polyline(rim, CORE, 3.0, true)
+	for tooth in [30.0, 44.0, 56.0]:
+		ci.draw_colored_polygon(PackedVector2Array([p.call(tooth - 4, -6 - gape * 0.6), p.call(tooth + 4, -7 - gape * 0.7), p.call(tooth, 6 - gape * 0.6)]), CORE)
+	for horn in [[-6.0, -32.0, -58.0, -62.0], [10.0, -28.0, -30.0, -68.0]]:
+		ci.draw_colored_polygon(PackedVector2Array([p.call(horn[0] - 8, horn[1]), p.call(horn[2], horn[3]), p.call(horn[0] + 8, horn[1])]), CORE)
+	ci.draw_circle(p.call(14, -17), 7.0, Color("0a1a4a"))
+	ci.draw_circle(p.call(16, -17), 3.0, Color("ffd23f"))
+	for side in [-1.0, 1.0]:   # whiskers streaming back
+		bolt(ci, p.call(60, -10 if side < 0 else 24), p.call(-50, side * 66.0 + sin(tick * 0.4) * 10.0), 2.0, tick / 3 + side * 40.0, 0.9, 0)
+	bolt(ci, p.call(48, 6), p.call(100, 6), 2.5, tick / 2 + 3, 0.8, 2)

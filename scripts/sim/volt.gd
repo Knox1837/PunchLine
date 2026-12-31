@@ -185,7 +185,7 @@ static func tick(f, foe, sim, holding := false) -> void:
 		if f.t == DRAGON_AT:
 			sim.projectiles.append({
 				"x": f.x + f.face * 40.0, "y": f.y + 60.0, "vx": f.face * DRAGON_SPEED,
-				"owner": sim.idx_of(f), "dmg": DRAGON_DMG, "dragon": true,
+				"owner": sim.idx_of(f), "dmg": DRAGON_DMG, "dragon": true, "x0": f.x + f.face * 40.0,
 			})
 		if f.t >= DRAGON_TICKS:
 			_end(f)

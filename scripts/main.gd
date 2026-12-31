@@ -632,6 +632,7 @@ func _draw() -> void:
 		draw_primitive(PackedVector2Array([q.from, q.to - up, q.to + up]), PackedColorArray([Color(c, 0.0), c, c]), PackedVector2Array())
 	for c in sim.clones:
 		_shade(c)
+	_cages(false)
 	for i in 2:
 		_fighter(i)
 	for q in puffs:
@@ -1014,7 +1015,7 @@ func _world_fx() -> void:
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
 		if b.get("dragon", false):
-			VoltFX.dragon(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
+			VoltFX.dragon(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick, absf(b.x - b.x0))
 			continue
 		if b.get("spear", false):
 			VoltFX.spear(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
@@ -1024,6 +1025,9 @@ func _world_fx() -> void:
 			continue
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	_draw_lightning()
+	for i in 2:
+		_volt_shapes(i)
+	_cages(true)
 	for i in 2:
 		var p = sim.fighters[i]
 		# The ball being packed, in the throwing hand.
@@ -1098,6 +1102,9 @@ func _volt_effects() -> void:
 			_zap("strike", foot, foot, 24)
 			shake = 24.0
 			flash = maxf(flash, 0.5)
+		if p.move == "thunder_dragon" and p.t >= Volt.DRAGON_AT and was.t < Volt.DRAGON_AT:
+			shake = maxf(shake, 18.0)
+			flash = maxf(flash, 0.4)
 		if p.move == "thunderclap" and p.t == Volt.CLAP_TICK and was.t != Volt.CLAP_TICK:
 			_zap("clap", Vector2(p.x, Sim.FLOOR), Vector2(p.x, Sim.FLOOR), 18)
 			shake = maxf(shake, 14.0)
@@ -1126,13 +1133,35 @@ func _volt_effects() -> void:
 func _zap(kind: String, at: Vector2, to: Vector2, life: int) -> void:
 	zaps.append({"kind": kind, "at": at, "to": to, "life": life, "max": life})
 
+## Electric Cage: where it will close, then the cage itself.
+func _cages(front: bool) -> void:
+	for p in sim.fighters:
+		if p.state == "power" and p.move == "electric_cage" and p.t < Volt.CAGE_AT:
+			VoltFX.cage(self, p.strike_x, Sim.FLOOR, sim.tick, front, 0.2 + 0.4 * p.t / Volt.CAGE_AT)
+		elif p.caged > 0:
+			VoltFX.cage(self, p.x, Sim.FLOOR - p.y, sim.tick, front)
+
+## The new powers' shapes that sit on Volt himself.
+func _volt_shapes(i: int) -> void:
+	var p = sim.fighters[i]
+	if p.state != "power":
+		return
+	if p.move == "volt_cyclone":
+		VoltFX.cyclone(self, Vector2(p.x, Sim.FLOOR - p.y - 55.0), sim.tick, float(p.t) / Volt.CYCLONE_TICKS)
+	elif p.move == "spear_charge":
+		VoltFX.spear(self, anims[i].joint(p, 4), p.face, sim.tick, p.charge, false)
+	elif p.move == "thunder_dragon" and p.t < Volt.DRAGON_AT:
+		var hands: Vector2 = anims[i].joint(p, 4)
+		var k := float(p.t) / Volt.DRAGON_AT
+		for n in 8:   # current drawn in from all round
+			var way := Vector2.from_angle(n * TAU / 8.0 + sim.tick * 0.12)
+			VoltFX.bolt(self, hands + way * (130.0 - 90.0 * k), hands, 2.0, sim.tick / 2 + n, k, 0)
+		draw_circle(hands, 8.0 + 16.0 * k, Color(VoltFX.MID, 0.8))
+		draw_circle(hands, 4.0 + 8.0 * k, VoltFX.CORE)
+
 func _draw_lightning() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
-		if p.caged > 0:
-			VoltFX.cage(self, p.x, Sim.FLOOR - p.y, sim.tick)
-		if p.state == "power" and p.move == "electric_cage" and p.t < Volt.CAGE_AT:
-			VoltFX.cage(self, p.strike_x, Sim.FLOOR, sim.tick, 0.15 + 0.35 * p.t / Volt.CAGE_AT)
 		if p.mark > 0:
 			var body := Vector2(p.x, Sim.FLOOR - p.y - 65.0)
 			VoltFX.crackle(self, body, 50.0, 110.0, 3, 1.2, sim.tick, i * 100.0)
@@ -1178,7 +1207,7 @@ func _volt_glow() -> void:
 			FX.aura_glow(glow, Vector2(p.x, Sim.FLOOR - p.y), VoltFX.OUTER, 1.0 if Volt.overloaded(p) else p.ki / 250.0, sim.tick)
 	for b in sim.projectiles:
 		if b.get("dragon", false):
-			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 46.0, sim.tick)
+			FX.charge_glow(glow, Vector2(b.x - signf(b.vx) * 46.0, Sim.FLOOR - b.y), 15.0, sim.tick)
 		elif b.get("spark", false):
 			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 14.0, sim.tick)
 	for z in zaps:
