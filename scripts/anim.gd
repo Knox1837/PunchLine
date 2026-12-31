@@ -157,6 +157,8 @@ static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
 
 ## Where a Flash Cut is on its timeline: the cutscene plays between the wind-up and the dash.
 var forced := ""   # a pose the entrance holds, whatever the fighter is doing
+var stowed := false   # the katana is back in its scabbard
+var bow := 0.0        # how far the head follows a bow, on top of rot
 
 func _flash_at(p, sim) -> float:
 	var c: Dictionary = sim.cine

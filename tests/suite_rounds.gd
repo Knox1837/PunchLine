@@ -135,6 +135,21 @@ func test_rounds_in_game(t) -> void:
 	game.rounds.since_ko = 300
 	game.Victory.step(game)
 	t.check("the champion celebrates", game.anims[0].forced != "", true)
+	# A knockout against the wall: stop the Ninja and the Brawler, and keep them in view.
+	for kit in ["ninja", "brawler"]:
+		game.sim.picks = [kit, "brawler"]
+		game._restart()
+		var winner = game.sim.fighters[0]
+		winner.x = 1175.0
+		game.sim.fighters[1].x = 1170.0
+		game.rounds.champion = 0
+		for n in 320:
+			game.rounds.since_ko = game.Victory.AT + n
+			game.Victory.step(game)
+		t.check(kit + " stays on screen at the wall", absf(winner.x - game.cam_x) <= 450.0, true)
+		t.check(kit + " stands clear of the loser", absf(winner.x - game.sim.fighters[1].x) >= 130.0, true)
+		if kit == "ninja":
+			t.check("the Ninja ends with his blade sheathed", game.anims[0].stowed, true)
 	game._restart()
 	t.check("and a rematch ends it", [game.Victory.time(game), game.anims[0].forced], [-1, ""])
 	for node in [game.glow, game.voice, game.sfx, game.net.panel, game.net, game]:

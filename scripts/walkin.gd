@@ -11,6 +11,9 @@ const CARD := 90      # ticks of black with the names
 const ARRIVE := 90    # ticks to reach the mark
 const END := 270      # 4.5 s, plus the Ninja's turn if he has to wait for it
 const WAIT := 165     # the Ninja lets the other fighter finish first
+const DIP := 4        # ticks of bent knees before each warm-up hop
+const HOPS := [[0, 13, 20.0], [17, 13, 24.0], [34, 16, 30.0], [54, 20, 52.0]]
+const HOPS_END := 126
 
 ## Ticks the Ninja holds back. His fog fills the screen, so he goes second.
 static func _wait(picks: Array) -> int:
@@ -54,42 +57,61 @@ static func _pose(game, i: int, t: int) -> void:
 		_:
 			_brawler(game, f, anim, t, mark)
 
-## Crashes in at an angle, dusts himself off, cracks his neck and knuckles.
+## Crashes in at an angle, hops to loosen up, cracks his neck and knuckles.
 static func _brawler(game, f, anim, t: int, mark: float) -> void:
 	var fall := clampf(t / 22.0, 0.0, 1.0)
-	var slide := 1.0 - pow(1.0 - clampf((t - 22) / 20.0, 0.0, 1.0), 2.0)
+	var slide := 1.0 - pow(1.0 - clampf((t - 22) / 18.0, 0.0, 1.0), 2.0)
 	f.x = mark - f.face * (lerpf(360.0, 90.0, fall) if t < 22 else 90.0 * (1.0 - slide))
 	f.y = 420.0 * (1.0 - fall * fall)
 	if t < 22:
 		anim.forced = "meteor"
-	elif t < 44:
+	elif t < 40:
 		anim.forced = "skid"
 		if t % 3 == 0:
 			_dust(game, Vector2(f.x + f.face * 30.0, Sim.FLOOR - 4.0), Vector2(f.face * 3.0, -1.0), 13.0)
-	elif t < 62:
+	elif t < 46:
 		anim.forced = "stand"
-	elif t < 104:   # flick, flick: dust off one shoulder
-		var out := (t - 62) % 14 >= 7
-		anim.forced = "brush_out" if out else "brush_in"
-		if (t - 62) % 14 == 7:
-			for n in 4:
-				_dust(game, Vector2(f.x - f.face * 12.0, Sim.FLOOR - 88.0), Vector2(f.face * (1.0 + n), -1.5 + n * 0.6), 5.0)
-			_sound(game, "swish")
-	elif t < 134:
-		anim.forced = "neck_crack" if t >= 118 else "neck_hold"
-	elif t < 162:
-		anim.forced = "knuckle" if (t - 134) % 14 < 7 else "knuckle_crush"
+	elif t < HOPS_END:
+		_hops(game, f, anim, t - 46)
+	elif t < 142:
+		anim.forced = "neck_crack" if t >= 132 else "neck_hold"
+	elif t < 164:
+		anim.forced = "knuckle" if (t - 142) % 12 < 6 else "knuckle_crush"
 	else:
 		anim.forced = "flex"
-	if t in [118, 141, 155]:
+	if t in [132, 148, 160]:
 		_sound(game, "block")
 		game.shake = maxf(game.shake, 4.0)
 	if t == 22:
 		_slam(game, f.x, 26.0)
 		_sound(game, "ko")
-	if t == 163:
+	if t == 165:
 		_slam(game, mark, 18.0)
 		_sound(game, "heavy")
+
+## Light bounces on the spot: two easy ones, one shaking out the arms, one big.
+static func _hops(game, f, anim, t: int) -> void:
+	for hop in HOPS:   # [first tick, ticks in the air, height]
+		var at: int = t - hop[0]
+		if at < 0 or at >= DIP + hop[1]:
+			continue
+		if at < DIP:
+			anim.forced = "hop_dip"
+			return
+		var k: float = (at - DIP) / float(hop[1])
+		f.y = hop[2] * 4.0 * k * (1.0 - k)
+		anim.forced = "hop_air"
+		if hop == HOPS[2]:
+			anim.forced = "hop_shake_a" if (at / 4) % 2 == 0 else "hop_shake_b"
+		if at == DIP:
+			_sound(game, "jump")
+		return
+	anim.forced = "hop_dip"
+	for hop in HOPS:
+		if t == hop[0] + DIP + hop[1]:
+			_sound(game, "land")
+			for side in [-1.0, 1.0]:
+				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 3.0 + hop[2] * 0.12)
 
 ## Night falls on his side, crows gather, two eyes open, and one cut ends it.
 static func _ninja(game, f, anim, t: int, mark: float, from: float) -> void:
@@ -176,6 +198,18 @@ static func _shadow(game, i: int, t: int) -> void:
 	var x: float = [300.0, 600.0][i]
 	var face := 1.0 if i == 0 else -1.0
 	var tint: Color = game.TINTS[i]
+	# A blood moon rises in the dark, and there he is against it.
+	var moon := smoothstep(58.0, 96.0, float(t)) * (1.0 - smoothstep(152.0, 166.0, float(t)))
+	if moon > 0.0:
+		var disc := Vector2(x, Sim.FLOOR - 62.0 - 24.0 * smoothstep(58.0, 110.0, float(t)))
+		for n in 4:
+			game.draw_circle(disc, 112.0 - n * 11.0, Color(0.9, 0.05, 0.12, 0.07 * moon))
+		game.draw_circle(disc, 72.0, Color(0.72, 0.05, 0.1, moon))
+		game.draw_circle(disc + Vector2(-8, -10), 56.0, Color(0.86, 0.12, 0.14, moon))
+		for crater in [[-28, -18, 11], [20, 24, 14], [34, -26, 7]]:
+			game.draw_circle(disc + Vector2(crater[0], crater[1]), crater[2], Color(0.62, 0.03, 0.09, 0.6 * moon))
+	if t >= 96 and t < 152:
+		game._body(game.sim.fighters[i], game.anims[i], Color(0.03, 0.0, 0.06), clampf((t - 96) / 14.0, 0.0, 1.0), false)
 	for n in 16:   # crows close in from all round, then burst away
 		var age := t - 42 - n * 2
 		if age < 0 or t > 128:
@@ -185,10 +219,11 @@ static func _shadow(game, i: int, t: int) -> void:
 		if t > 96:
 			r = 14.0 + (t - 96) * 13.0
 		var at := centre + Vector2.from_angle(n * 2.4 + t * 0.07) * Vector2(r, r * 0.6)
-		var flap := sin(t * 0.8 + n) * 8.0
-		var wings := PackedVector2Array([at + Vector2(-13, -flap), at, at + Vector2(13, -flap)])
-		game.draw_polyline(wings, Color(0.55, 0.3, 0.75), 6.0)
-		game.draw_polyline(wings, Color.BLACK, 3.0)
+		var flap := sin(t * 0.8 + n) * 11.0
+		var wings := PackedVector2Array([at + Vector2(-21, -flap), at, at + Vector2(21, -flap)])
+		game.draw_polyline(wings, Color(0.75, 0.45, 1.0), 9.0)
+		game.draw_polyline(wings, Color(0.08, 0.02, 0.14), 4.0)
+		game.draw_circle(at, 5.0, Color(0.75, 0.45, 1.0))
 	# Eyes first, long before the rest of him can be seen.
 	if t >= 100 and t < 152 and not (t >= 112 and t < 116):
 		var rise := smoothstep(124.0, 136.0, float(t))
@@ -276,8 +311,8 @@ static func _flourishes(game, t: int) -> void:
 					var way := Vector2.from_angle(n * TAU / 9.0 + 0.3) * Vector2(1.0, 0.25)
 					var mid := hit + way * 44.0 + Vector2(0, 5 if n % 2 == 0 else -4)
 					game.draw_polyline(PackedVector2Array([hit, mid, hit + way * 84.0]), Color(1.0, 0.6, 0.2, 0.85), 2.5)
-			if t >= 104 and t < 134:   # hand on the back of the neck, elbow high
-				var lean := Vector2(face * 11.0, 6.0) if t >= 118 else Vector2.ZERO
+			if t >= HOPS_END and t < 142:   # hand on the back of the neck, elbow high
+				var lean := Vector2(face * 11.0, 6.0) if t >= 132 else Vector2.ZERO
 				var arm := PackedVector2Array([floor_at + Vector2(face * 2.0, -86) + lean * 0.6,
 					floor_at + Vector2(-face * 22.0, -116) + lean * 0.3, floor_at + Vector2(-face * 5.0, -101) + lean])
 				for pass_ in [[Color.BLACK, 11.0], [tint, 7.0]]:
@@ -285,11 +320,11 @@ static func _flourishes(game, t: int) -> void:
 						game.draw_circle(arm[j], pass_[1] * 0.5, pass_[0])
 						if j < 2:
 							game.draw_line(arm[j], arm[j + 1], pass_[0], pass_[1])
-			for crack in [118, 141, 155]:
+			for crack in [132, 148, 160]:
 				if t >= crack and t < crack + 12:
-					var at := floor_at + Vector2(face * (34.0 if crack > 130 else -30.0), -(86.0 if crack > 130 else 124.0) - (t - crack))
+					var at := floor_at + Vector2(face * (34.0 if crack > 140 else -30.0), -(86.0 if crack > 140 else 124.0) - (t - crack))
 					game._text("CRACK!", at.x - 60.0, at.y, 20, Color("ffd23f"), 120)
-			if t >= 163:
+			if t >= 165:
 				for n in 16:
 					var rise := fposmod(t * 7.0 + n * 37.0, 150.0)
 					var from := floor_at + Vector2(sin(n * 2.4) * 48.0, -rise)
