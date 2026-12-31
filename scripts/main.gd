@@ -990,7 +990,7 @@ func _volt_effects() -> void:
 		var from := Vector2(was.x, Sim.FLOOR - was.y - 70.0)
 		var here := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
 		# Flash Step and Chain Rush leave the path they took hanging in the air.
-		if p.move in ["flash_step", "chain_rush"] and absf(p.x - was.x) > 30.0:
+		if p.move in ["flash_step", "chain_rush", "barrage"] and absf(p.x - was.x) > 30.0:
 			_zap("path", from, here, 14)
 			_zap("nova", here, here, 10)
 		if foe.hp < was.foe_hp:
@@ -1045,7 +1045,7 @@ func _draw_lightning() -> void:
 		for n in range(1, trail.size()):
 			if trail[n].id == trail[n - 1].id:
 				VoltFX.bolt(self, trail[n - 1].at, trail[n].at, 2.6, sim.tick / 2 + n, 0.9, 1)
-		if p.state == "power" and p.move in ["spark", "flash_step", "rising_arc", "thunder_drop", "chain_rush"]:
+		if p.state == "power" and p.move in ["spark", "flash_step", "rising_arc", "thunder_drop", "chain_rush", "barrage"]:
 			VoltFX.crackle(self, centre, 70.0, 130.0, 7, 1.8, sim.tick, 80.0 + i)
 	for z in zaps:
 		var k: float = 1.0 - float(z.life) / z.max
