@@ -328,6 +328,8 @@ func _apply_hit(hit: Dictionary) -> void:
 	if not blocked:
 		foe.count_hit(dir, self)
 		_gain(p, foe, mv, shade != null)
+		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
+			foe.mark = Volt.MARK_TICKS
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,
