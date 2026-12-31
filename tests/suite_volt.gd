@@ -60,3 +60,17 @@ func test_flash_step(r) -> void:
 	H.run(sim, ["right", "ki"], [], 1)
 	H.idle(sim, 20)
 	r.check("at the wall it stays in front", sim.fighters[0].x, 1115.0)
+
+func test_rising_arc(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 50.0
+	H.run(sim, ["block", "ki"], [], 1)
+	H.idle(sim, 12)
+	r.check("Rising Arc does 10", sim.fighters[1].hp, 90)
+	r.check("and launches", sim.fighters[1].state, "launched")
+
+	sim = volt_at(300.0, 700.0)
+	sim.fighters[0].ki = 50.0
+	H.run(sim, ["block", "ki"], [], 1)
+	H.idle(sim, 30)
+	r.check("a missed Arc leaves Volt open", sim.fighters[0].move, "rising_arc")
