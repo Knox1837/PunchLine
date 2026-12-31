@@ -13,16 +13,22 @@ static func _noise(n: float) -> float:
 	return fposmod(sin(n * 12.9898) * 43758.5453, 1.0)
 
 ## A forked line: split at the midpoint, push it sideways, and repeat.
+## The 17 points are filled in place, so a bolt allocates one array, not thirty.
 static func _path(a: Vector2, b: Vector2, spread: float, seed_n: float) -> PackedVector2Array:
-	var pts := PackedVector2Array([a, b])
+	var pts := PackedVector2Array()
+	pts.resize(17)
+	pts[0] = a
+	pts[16] = b
+	var step := 16
 	var push := spread
 	for level in 4:
-		var next := PackedVector2Array([pts[0]])
-		for n in pts.size() - 1:
-			var side := (pts[n + 1] - pts[n]).orthogonal().normalized()
-			next.append((pts[n] + pts[n + 1]) * 0.5 + side * (_noise(seed_n + level * 31.7 + n * 7.3) - 0.5) * push)
-			next.append(pts[n + 1])
-		pts = next
+		var half := step / 2
+		for n in 16 / step:
+			var from := pts[n * step]
+			var to := pts[n * step + step]
+			var side := (to - from).orthogonal().normalized()
+			pts[n * step + half] = (from + to) * 0.5 + side * (_noise(seed_n + level * 31.7 + n * 7.3) - 0.5) * push
+		step = half
 		push *= 0.55
 	return pts
 

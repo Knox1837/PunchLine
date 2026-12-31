@@ -1,0 +1,296 @@
+extends "res://scripts/view/base.gd"
+## The stickmen, what they hold, and the scenery pieces drawn with them.
+
+## What hangs in the sky: a plain disc, or the stage's own scene.
+func _sky(st: Dictionary) -> void:
+	var at := Vector2(720, 110)
+	match st.scene:
+		"space":
+			# Stars at fixed, evenly scattered spots, each twinkling at its own pace.
+			for n in 80:
+				var star := Vector2(fposmod(n * 0.7548777, 1.0) * 940.0 - 20.0, fposmod(n * 0.5698403, 1.0) * 330.0 - 20.0)
+				var twinkle: float = 0.6 + 0.4 * sin(sim.tick * 0.05 + n * 1.7)
+				draw_circle(star, 0.8 + (n % 3) * 0.5, Color(1, 1, 1, twinkle))
+			_earth(at, 46.0, st.orb)
+		"snow":
+			# A pale sun behind haze.
+			for n in 3:
+				draw_circle(at, 88.0 - n * 14.0, Color(st.orb, 0.08))
+			draw_circle(at, 46, st.orb)
+		_:
+			draw_circle(at, 46, st.orb)
+
+## The Earth seen from the Moon: sea, land, cloud and a night side.
+func _earth(at: Vector2, r: float, sea: Color) -> void:
+	draw_circle(at, r + 5.0, Color(0.5, 0.75, 1.0, 0.2))
+	draw_circle(at, r, sea)
+	for land in [[-14, -16, 15], [-22, 6, 10], [8, -4, 12], [16, 16, 11], [-4, 24, 8], [20, -22, 7]]:
+		draw_circle(at + Vector2(land[0], land[1]), land[2], Color("3f9b4b"))
+	for cloud in [[30.0, -0.9, -0.2], [22.0, 0.3, 1.1], [36.0, 2.2, 2.9], [14.0, 3.6, 4.6]]:
+		draw_arc(at, cloud[0], cloud[1], cloud[2], 12, Color(1, 1, 1, 0.8), 5.0)
+	# The night side: from the right-hand edge in to a curved terminator.
+	var night := PackedVector2Array()
+	for n in 17:
+		night.append(at + Vector2.from_angle(-PI / 2 + PI * n / 16.0) * r)
+	for n in range(15, 0, -1):
+		var a: float = -PI / 2 + PI * n / 16.0
+		night.append(at + Vector2(cos(a) * r * 0.3, sin(a) * r))
+	draw_colored_polygon(night, Color(0, 0, 0.06, 0.62))
+
+func _ellipse(at: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for n in 24:
+		pts.append(at + Vector2(cos(n * TAU / 24.0) * rx, sin(n * TAU / 24.0) * ry))
+	draw_colored_polygon(pts, color)
+
+func _snowball(at: Vector2, v := Vector2.ZERO) -> void:
+	for n in 3:
+		draw_circle(at - v * (n + 1) * 0.8, 6.0 - n * 1.5, Color(1, 1, 1, 0.3 - n * 0.08))
+	draw_circle(at, 9.0, Color("9fc6e6"))
+	draw_circle(at + Vector2(-1.5, -1.5), 7.0, Color.WHITE)
+
+## The Rasengan: a spinning ball of chakra, r across its core.
+func _rasengan(at: Vector2, r: float) -> void:
+	draw_circle(at, r * 1.6, Color(0.3, 0.65, 1.0, 0.25))
+	draw_circle(at, r, Color("4cb4ff"))
+	draw_circle(at, r * 0.5, Color(1, 1, 1, 0.9))
+	for n in 3:
+		var turn: float = sim.tick * 0.55 + n * TAU / 3.0
+		draw_arc(at, r * (0.7 + 0.3 * n), turn, turn + 2.2, 12, Color(0.85, 0.96, 1.0, 0.9), 1.5)
+
+## A kunai with its point along d: ring, wrapped grip, leaf blade.
+func _kunai(at: Vector2, d: Vector2, s := 1.0) -> void:
+	var n := d.orthogonal() * s
+	d *= s
+	draw_line(at - d * 12.0, at, Color("3a3340"), 4.0 * s)
+	draw_arc(at - d * 15.0, 3.5 * s, 0.0, TAU, 12, STEEL, 1.5 * s)
+	draw_colored_polygon(PackedVector2Array([at + n * 4.5, at + d * 16.0, at - n * 4.5, at - d * 2.0]), STEEL)
+	draw_line(at - d, at + d * 15.0, Color.WHITE, 1.0)
+
+## A katana from the hand that holds it to its point: wrapped grip, guard, blade.
+func _katana(hand: Vector2, point: Vector2, alpha := 1.0) -> void:
+	var d := (point - hand).normalized()
+	var n := d.orthogonal()
+	draw_line(hand - d * 12.0, hand + d * 5.0, Color(Color("3a3340"), alpha), 5.0)
+	draw_line(hand + d * 5.0 - n * 5.0, hand + d * 5.0 + n * 5.0, Color(Color("d9b24a"), alpha), 3.0)
+	draw_line(hand + d * 6.0, point, Color(Color("0a0814"), alpha), 6.0)
+	draw_line(hand + d * 6.0, point, Color(STEEL, alpha), 3.5)
+	draw_line(hand + d * 8.0, point - d * 3.0, Color(1, 1, 1, alpha), 1.0)
+
+## The scabbard, from its mouth back along d.
+func _scabbard(mouth: Vector2, d: Vector2, alpha := 1.0) -> void:
+	var end := mouth + d * Anim.SCABBARD
+	draw_line(mouth, end, Color(Color("0a0814"), alpha), 10.0)
+	draw_line(mouth + d, end - d, Color(Color("3a3340"), alpha), 6.0)
+	draw_line(mouth + d, mouth + d * 5.0, Color(Color("d9b24a"), alpha), 6.0)
+
+## The Ninja's mask and headband, its tails streaming behind.
+func _headband(head: Vector2, lean: Callable, alpha: float) -> void:
+	var cloth := Color(Color("1b1430"), alpha)
+	var mask := PackedVector2Array()
+	for n in 7:
+		var v := Vector2.from_angle(0.1 + n * 0.3) * 11.0
+		mask.append(head + lean.call(v.x, v.y))
+	draw_polyline(mask, cloth, 8.0)
+	var knot: Vector2 = head + lean.call(-13, -8)
+	draw_line(knot, head + lean.call(13, -9), cloth, 5.0)
+	for n in 2:
+		var sway: float = sin(sim.tick * 0.2 + n * 1.3) * 4.0
+		draw_line(knot, knot + lean.call(-17 - n * 3, -3 + n * 8 + sway), cloth, 3.0)
+
+## Smoke where a Ninja or its clone appears or vanishes.
+func _smoke(at: Vector2) -> void:
+	for n in 10:
+		var v := Vector2.from_angle(randf() * TAU) * randf_range(0.5, 3.0) + Vector2(0, -0.8)
+		puffs.append({"at": at + v * 5.0, "v": v, "life": 26, "r": randf_range(10.0, 20.0)})
+
+func _glow(at: Vector2, r: float, color: Color) -> void:
+	r *= 1.0 + 0.12 * sin(sim.tick * 0.7)
+	for n in 4:
+		draw_circle(at, r * (2.0 - n * 0.35), Color(color, 0.12 + n * 0.1))
+	draw_circle(at, r * 0.55, Color.WHITE)
+
+func _bend(a: Vector2, b: Vector2, side: float) -> PackedVector2Array:
+	var d := b - a
+	var mid := a + d * 0.5 + d.orthogonal().normalized() * side * maxf(0.0, 26.0 - d.length() * 0.3)
+	return PackedVector2Array([a, mid, b])
+
+func _trail(pts: Array, color: Color) -> void:
+	for n in range(1, pts.size()):
+		if pts[n].id != pts[n - 1].id:
+			continue
+		var k: float = float(n) / pts.size() * pts[n].life / Anim.TRAIL_LIFE
+		if pts[n].has("inner"):
+			# A blade sweeps a crescent: bright where its point passed, fading toward the hilt.
+			var edge := Color(color.lerp(Color.WHITE, 0.5), 0.8 * k)
+			var none := Color(color, 0.0)
+			draw_primitive(PackedVector2Array([pts[n - 1].inner, pts[n - 1].at, pts[n].at, pts[n].inner]), PackedColorArray([none, edge, edge, none]), PackedVector2Array())
+			draw_line(pts[n - 1].at, pts[n].at, Color(1, 1, 1, 0.9 * k), 3.0 * k + 1.0)
+			continue
+		draw_line(pts[n - 1].at, pts[n].at, Color(color, 0.45 * k), 20.0 * k + 2.0)
+		draw_line(pts[n - 1].at, pts[n].at, Color(1, 1, 1, 0.7 * k), 7.0 * k + 1.0)
+
+func _draw_impact(m: Dictionary) -> void:
+	var k: float = m.life / 9.0
+	if m.blocked:
+		var facing := PI if m.dir > 0 else 0.0
+		draw_arc(m.at, 30.0 - 12.0 * k, facing - 1.0, facing + 1.0, 16, Color(0.7, 0.9, 1.0, k), 5.0 * k + 1.0)
+		return
+	if m.has("cut"):
+		# A blade's hit: a streak along the cut that carries on through and thins out.
+		var d: Vector2 = m.cut * 52.0 * m.size
+		var n: Vector2 = m.cut.orthogonal()
+		var mid: Vector2 = m.at + d * (1.0 - k) * 0.5
+		mid.y = minf(mid.y, Sim.FLOOR - absf(d.y))   # it stops at the floor
+		for pass_no in 2:
+			var w: float = (12.0 if pass_no == 0 else 5.0) * k * m.size
+			var c := Color(1.0, 0.85, 0.4, 0.7 * k) if pass_no == 0 else Color(1, 1, 1, k)
+			draw_primitive(PackedVector2Array([mid - d, mid + n * w, mid + d, mid - n * w]), PackedColorArray([c, c, c, c]), PackedVector2Array())
+		return
+	for n in 8:
+		var spoke: Vector2 = Vector2.from_angle(n * TAU / 8.0 + 0.2) * m.size
+		var length := 34.0 if n % 2 == 0 else 20.0
+		draw_line(m.at + spoke * length * (1.0 - k), m.at + spoke * length, Color(1.0, 0.85, 0.4, k), 6.0 * k + 1.0)
+	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
+
+func _fighter(i: int) -> void:
+	if Volt.gone(sim.fighters[i]):
+		return   # up in the sky
+	var p = sim.fighters[i]
+	# A Ninja lands out of a Substitution or a teleport still half smoke.
+	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
+	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
+	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(ticks), 0.0, 1.0) if landing else 1.0)
+
+## A shadow clone: its owner's figure in violet, flickering as its time runs out,
+## under a bar of the health it has left.
+func _shade(c: Dictionary) -> void:
+	if shades.has(c.owner) and (c.life > 60 or (c.life / 4) % 2 == 0):
+		_body(c.body, shades[c.owner], SHADOW.darkened(0.5), 0.8)
+		# Its health, over its head.
+		var bar := Rect2(c.body.x - 20.0, Sim.FLOOR - c.body.y - 136.0, 40.0, 4.0)
+		draw_rect(bar.grow(1.5), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * c.body.hp / c.body.max_hp, bar.size.y)), SHADOW.lightened(0.4))
+
+func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
+	var body := _skeleton(p, anim)
+	var limbs: Array = body.limbs
+	var neck: Vector2 = body.neck
+	var ink := Color(Color("0a0814"), alpha)
+	color.a = alpha
+	if shadow:
+		draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3 * alpha))
+	var lean := func(x: float, y: float) -> Vector2:
+		var v := Vector2(x, y).rotated(anim.rot)
+		return Vector2(v.x * p.face, v.y)
+	# The katana rides on the back while the hands are busy with a power.
+	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
+	if sheathed:
+		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
+	# Dark outline first, then the colour.
+	for pass_no in 2:
+		for n in limbs.size():
+			var c := ink if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
+			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
+		var head: Vector2 = body.head
+		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
+	# The face and headband turn with the head.
+	var gaze := func(x: float, y: float) -> Vector2:
+		var v := Vector2(x, y).rotated(anim.rot + anim.nod)
+		return Vector2(v.x * p.face, v.y)
+	if p.kit.sword:
+		_headband(body.head, gaze, alpha)
+	draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
+	if p.kit.sword and not sheathed:
+		var point: Vector2 = anim.tip(p) + body.rattle
+		point.y = minf(point.y, Sim.FLOOR)
+		_katana(limbs[3][2], point, alpha)
+	if anim.scabbard > 0.0:
+		# A Flash Cut's scabbard, at the hip, over as much of the blade as is still in it.
+		var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
+		var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
+		_scabbard(mouth, lean.call(back.x, back.y), alpha * anim.scabbard)
+	if anim.striking(p) and not Anim.BLADES.has(p.move):
+		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
+
+## Screen positions of a fighter's limbs and head for its current pose.
+func _skeleton(p, anim) -> Dictionary:
+	# The struck fighter rattles during hit-stop.
+	var rattle := Vector2.ZERO
+	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
+		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
+	var neck: Vector2 = at.call(0)
+	var hip: Vector2 = at.call(2)
+	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
+	for limb in limbs:
+		for n in limb.size():
+			limb[n].y = minf(limb[n].y, Sim.FLOOR)
+	var up := Vector2(4, -16).rotated(anim.rot)
+	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y), "rattle": rattle}
+
+## Fading silhouettes behind dashes, air chases and finishers.
+func _leave_ghosts() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		var finisher: bool = anims[i].striking(p) and Moves.MOVES[p.move].name != ""
+		if (p.state == "dash" or p.chasing or finisher) and sim.tick % 3 == 0:
+			var body := _skeleton(p, anims[i])
+			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
+
+func _draw_ghost(g: Dictionary) -> void:
+	var color := Color(TINTS[g.i], g.life / 30.0)
+	for limb in g.limbs:
+		draw_polyline(limb, color, 8.0)
+	draw_circle(g.head, 15, color)
+
+## A pickup: a green bean, a golden orb or a kunai, bobbing, blinking when about to vanish.
+func _item(it: Dictionary) -> void:
+	if it.ttl < 120 and (it.ttl / 6) % 2 == 0:
+		return
+	var at := Vector2(it.x, Sim.FLOOR - it.y - 14.0 - 3.0 * sin(sim.tick * 0.12))
+	if it.kind == "kunai":
+		# Point down, as if stuck in the ground.
+		_glow(at, 14.0, Color("9db4ff"))
+		_kunai(at + Vector2(-3.0, -6.0), Vector2(0.3, 0.954), 1.3)
+	elif it.kind == "senzu":
+		_glow(at, 16.0, Color("7dff7d"))
+		draw_circle(at, 7.0, Color("4fbf3a"))
+		draw_arc(at, 7.0, 0.0, TAU, 16, Color("d6ffb0"), 2.0)
+	else:
+		_glow(at, 20.0, Color("ffd23f"))
+		draw_circle(at, 9.0, Color("ffe680"))
+		draw_arc(at, 9.0, 0.0, TAU, 16, Color.WHITE, 2.0)
+
+## The geyser's telegraph: the floor glows and pulses faster as the eruption nears.
+func _geyser_warning() -> void:
+	var hz: Dictionary = sim.hazard
+	if hz.is_empty() or Hazards.erupting(hz):
+		return
+	var k: float = float(hz.t) / Hazards.WARN
+	var pulse: float = 0.5 + 0.5 * sin(hz.t * (0.15 + 0.5 * k))
+	var left := Vector2(hz.x - Hazards.REACH, Sim.FLOOR)
+	var wide: float = Hazards.REACH * 2.0
+	# A faint column shows exactly where the lava will rise.
+	draw_rect(Rect2(left.x, -20.0, wide, Sim.FLOOR + 20.0), Color(1.0, 0.4, 0.05, 0.06 + 0.14 * k * pulse))
+	draw_rect(Rect2(left, Vector2(wide, 14.0)), Color(1.0, 0.35, 0.05, 0.45 + 0.5 * pulse))
+	draw_line(left, left + Vector2(wide, 0.0), Color(1.0, 0.85, 0.35, 0.6 + 0.4 * pulse), 5.0)
+	_text("!", hz.x - 50.0, Sim.FLOOR - 200.0, 44, Color(1.0, 0.8, 0.2, 0.5 + 0.5 * pulse), 100)
+	# Embers rise from the crack.
+	for n in 6:
+		var rise: float = fmod(hz.t * 2.0 + n * 23.0, 90.0)
+		var x: float = hz.x + (n - 2.5) * Hazards.REACH * 0.36
+		draw_circle(Vector2(x, Sim.FLOOR - rise), 2.5, Color(1.0, 0.6, 0.1, k * (1.0 - rise / 90.0)))
+
+## The eruption: a column of lava that shoots up, then thins out and fades.
+func _geyser() -> void:
+	var hz: Dictionary = sim.hazard
+	if not Hazards.erupting(hz):
+		return
+	var k: float = float(hz.t - Hazards.WARN) / Hazards.ACTIVE
+	var height: float = 460.0 * minf(1.0, k * 5.0)
+	var fade: float = minf(1.0, (1.0 - k) * 3.0)
+	for layer in [[1.0, Color("c1280a")], [0.7, Color("ff6a00")], [0.4, Color("ffd23f")], [0.15, Color.WHITE]]:
+		var w: float = Hazards.REACH * 2.0 * layer[0] * (1.0 + 0.06 * sin(sim.tick * 0.9 + layer[0] * 7.0))
+		draw_rect(Rect2(hz.x - w * 0.5, Sim.FLOOR - height, w, height), Color(layer[1], fade * 0.85))
