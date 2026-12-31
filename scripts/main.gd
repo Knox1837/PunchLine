@@ -109,6 +109,8 @@ func _refresh_menu() -> void:
 ## A new match: the score goes back to nothing.
 func _restart() -> void:
 	walkin = -1
+	for a in anims:
+		a.forced = ""
 	rounds = Rounds.new()
 	if announcer != null:
 		announcer.stop()
