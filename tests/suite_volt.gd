@@ -132,3 +132,18 @@ func test_thunderclap(r) -> void:
 	H.run(sim, ["block", "kick"], [], 1)
 	H.idle(sim, 14)
 	r.check("Thunderclap misses a foe far away", sim.fighters[1].hp, 100)
+
+func test_overload(r) -> void:
+	var sim = volt_at(300.0, 700.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	r.check("a full meter starts Electrical Overload", sim.fighters[0].overload > 0, true)
+	H.idle(sim, 302)
+	r.check("the surge ends and the meter empties", sim.fighters[0].ki, 0.0)
+
+	sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	H.tap(sim, 0, "punch")
+	H.idle(sim, 20)
+	r.check("Overload adds 3 to a punch", sim.fighters[1].hp, 93)

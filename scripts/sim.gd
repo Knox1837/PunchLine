@@ -287,6 +287,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			p.combo += 1
 			striker.connected = true
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
+			dmg += Volt.overload_bonus(p)
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
 			var l = mv.launch
@@ -309,6 +310,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			else:
 				p.combo = 1
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
+			dmg += Volt.overload_bonus(p)
 			foe.take_hit(striker, mv, dmg, self)
 			striker.connected = true
 			if mv.launch != null:
