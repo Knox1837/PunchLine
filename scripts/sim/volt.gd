@@ -36,6 +36,16 @@ const DROP_WIDE := 70.0
 const BURST_COST := 45.0     # Discharge, Volt's combo breaker
 const BURST_COOLDOWN := 600
 
+const OVERLOAD_TICKS := 300   # 5 s: a full meter surges, then empties
+const OVERLOAD_SPEED := 1.25
+const OVERLOAD_BONUS := 3      # extra damage per melee hit while overloaded
+
+const CLAP_COST := 35.0
+const CLAP_TICK := 10        # the tick the shockwave leaves the ground
+const CLAP_TICKS := 24
+const CLAP_RANGE := 160.0
+const CLAP_DMG := 12
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
@@ -47,8 +57,26 @@ static func is_volt(f) -> bool:
 static func update(f) -> void:
 	f.mark = maxi(0, f.mark - 1)
 	f.idle_ticks += 1
-	if is_volt(f) and f.idle_ticks > DRAIN_AFTER:
+	if not is_volt(f):
+		return
+	if f.overload > 0:
+		# Overloaded: the meter holds full, then empties when the surge ends.
+		f.overload -= 1
+		if f.overload == 0:
+			f.ki = 0.0
+		return
+	if f.ki >= 100.0:
+		f.overload = OVERLOAD_TICKS
+		return
+	if f.idle_ticks > DRAIN_AFTER:
 		f.ki = maxf(0.0, f.ki - DRAIN)
+
+static func overloaded(f) -> bool:
+	return is_volt(f) and f.overload > 0
+
+## Extra damage for each melee hit while overloaded.
+static func overload_bonus(striker) -> int:
+	return OVERLOAD_BONUS if overloaded(striker) else 0
 
 static func landed(f) -> void:
 	f.idle_ticks = 0
@@ -62,6 +90,7 @@ static func press(f, inp: Dictionary, sim) -> void:
 	var away: bool = inp.get("left" if f.face == 1 else "right", false)
 	if away and f.ki >= DROP_COST:
 		f.ki = 0.0
+		f.overload = 0
 		_begin(f, "thunder_drop")
 	elif inp.get("block", false) and f.ki >= f.cost(ARC_COST):
 		f.ki -= f.cost(ARC_COST)
@@ -96,6 +125,11 @@ static func tick(f, foe, sim) -> void:
 	elif f.move == "thunder_drop":
 		_drop(f, foe, sim)
 		if f.t >= DROP_TICKS:
+			_end(f)
+	elif f.move == "thunderclap":
+		if f.t == CLAP_TICK:
+			_clap(f, foe, sim)
+		if f.t >= CLAP_TICKS:
 			_end(f)
 	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
@@ -159,6 +193,19 @@ static func _drop(f, foe, sim) -> void:
 	if absf(foe.x - f.strike_x) < DROP_WIDE and foe.y < 90.0 and not foe.invulnerable():
 		f.face = 1 if foe.x >= f.x else -1
 		sim.power_hit(f, foe, DROP_DMG, Vector2(4.0, 11.0), DROP_CHIP, 12, false)
+
+## Block + kick on the ground: both fists to the floor, and a shockwave that
+## knocks back anyone close by.
+static func can_clap(f) -> bool:
+	return is_volt(f) and f.state == "normal" and f.y <= 0.0 and f.ki >= f.cost(CLAP_COST)
+
+static func clap(f) -> void:
+	f.ki -= f.cost(CLAP_COST)
+	_begin(f, "thunderclap")
+
+static func _clap(f, foe, sim) -> void:
+	if absf(foe.x - f.x) < CLAP_RANGE and foe.y < 90.0 and not foe.invulnerable():
+		sim.power_hit(f, foe, CLAP_DMG, Vector2(1.5, 9.0), 0.25, 10, false)
 
 ## Only one Spark Shot may be on screen for each player.
 static func _spark_out(sim, i: int) -> bool:
