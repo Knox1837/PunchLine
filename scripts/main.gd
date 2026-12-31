@@ -2,6 +2,7 @@ extends "res://scripts/view/feedback.gd"
 ## The game itself: menus, input, the tick and the order things are drawn in.
 
 const WalkIn := preload("res://scripts/walkin.gd")
+const Victory := preload("res://scripts/victory.gd")
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
@@ -192,6 +193,7 @@ func tick(inputs: Array = []) -> void:
 	voice.update(sim.fighters)
 	sfx.update(sim)
 	var over := rounds.step(sim)
+	Victory.step(self)
 	if announcer != null:
 		announcer.update(rounds)
 	if over:
@@ -271,7 +273,7 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
-	if not on_title and walkin < 0:
+	if not on_title and walkin < 0 and Victory.time(self) < 0:
 		_prompts()
 	for c in callouts:
 		var rise: float = (40 - c.life) * 0.6
@@ -286,9 +288,11 @@ func _draw() -> void:
 			_kunai_cut()
 		else:
 			_volcano_cut()
-	elif not on_title and walkin < 0:
+	elif not on_title and walkin < 0 and Victory.time(self) < 0:
 		_hud()
 	if flash > 0.01:
 		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
 	if walkin >= 0:
 		WalkIn.draw(self)
+	elif not on_title and Victory.time(self) >= 0:
+		Victory.draw(self)
