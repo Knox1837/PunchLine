@@ -20,6 +20,7 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -327,6 +328,8 @@ func _apply_hit(hit: Dictionary) -> void:
 	if not blocked:
 		foe.count_hit(dir, self)
 		_gain(p, foe, mv, shade != null)
+		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
+			foe.mark = Volt.MARK_TICKS
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,
@@ -337,11 +340,13 @@ func _apply_hit(hit: Dictionary) -> void:
 func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 	if by_clone:
 		pass
+	elif Volt.is_volt(att):
+		Volt.landed(att)
 	elif att.kit.ki:
 		att.ki = minf(100.0, att.ki + 6.0)
 	else:
 		Ninja.gain(att, mv, self)
-	if foe.kit.ki:
+	if foe.kit.ki and not Volt.is_volt(foe):
 		foe.ki = minf(100.0, foe.ki + 4.0)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
