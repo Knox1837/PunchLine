@@ -36,6 +36,10 @@ const DROP_WIDE := 70.0
 const BURST_COST := 45.0     # Discharge, Volt's combo breaker
 const BURST_COOLDOWN := 600
 
+const OVERLOAD_TICKS := 300   # 5 s: a full meter surges, then empties
+const OVERLOAD_SPEED := 1.25
+const OVERLOAD_BONUS := 3      # extra damage per melee hit while overloaded
+
 const CLAP_COST := 35.0
 const CLAP_TICK := 10        # the tick the shockwave leaves the ground
 const CLAP_TICKS := 24
@@ -53,8 +57,26 @@ static func is_volt(f) -> bool:
 static func update(f) -> void:
 	f.mark = maxi(0, f.mark - 1)
 	f.idle_ticks += 1
-	if is_volt(f) and f.idle_ticks > DRAIN_AFTER:
+	if not is_volt(f):
+		return
+	if f.overload > 0:
+		# Overloaded: the meter holds full, then empties when the surge ends.
+		f.overload -= 1
+		if f.overload == 0:
+			f.ki = 0.0
+		return
+	if f.ki >= 100.0:
+		f.overload = OVERLOAD_TICKS
+		return
+	if f.idle_ticks > DRAIN_AFTER:
 		f.ki = maxf(0.0, f.ki - DRAIN)
+
+static func overloaded(f) -> bool:
+	return is_volt(f) and f.overload > 0
+
+## Extra damage for each melee hit while overloaded.
+static func overload_bonus(striker) -> int:
+	return OVERLOAD_BONUS if overloaded(striker) else 0
 
 static func landed(f) -> void:
 	f.idle_ticks = 0
@@ -68,6 +90,7 @@ static func press(f, inp: Dictionary, sim) -> void:
 	var away: bool = inp.get("left" if f.face == 1 else "right", false)
 	if away and f.ki >= DROP_COST:
 		f.ki = 0.0
+		f.overload = 0
 		_begin(f, "thunder_drop")
 	elif inp.get("block", false) and f.ki >= f.cost(ARC_COST):
 		f.ki -= f.cost(ARC_COST)

@@ -126,6 +126,7 @@ var overdrive_used := false
 var mark := 0                # ticks left on the Mark Volt has put on this fighter
 var rushed := false           # already Chain Rushed in the current string
 var strike_x := 0.0           # where a Thunder Drop will land
+var overload := 0          # ticks of Electrical Overload left (see volt.gd)
 var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
@@ -147,7 +148,8 @@ func pressed(inp: Dictionary, key: String) -> bool:
 	return bool(inp.get(key, false)) and not bool(held.get(key, false))
 
 func speed() -> float:
-	return OVERDRIVE_SPEED if overdrive > 0 else 1.0
+	var s: float = OVERDRIVE_SPEED if overdrive > 0 else 1.0
+	return s * Volt.OVERLOAD_SPEED if Volt.overloaded(self) else s
 
 ## What a Ki power costs right now. Full-meter powers don't use this.
 func cost(ki_cost: float) -> float:
