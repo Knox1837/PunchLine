@@ -17,6 +17,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Net := preload("res://scripts/net.gd")
+const Touch := preload("res://scripts/touch.gd")
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
@@ -55,6 +56,8 @@ var glow := Node2D.new()
 var voice := Voice.new()
 var sfx := Sfx.new()
 var net := Net.new()
+var mobile: bool = Touch.wanted()
+var touch: Touch    # only on phones
 var view_offset := Vector2.ZERO
 var view_scale := 1.0
 var cam_x := 450.0   # stage x in the middle of the screen
@@ -68,7 +71,8 @@ func _ready() -> void:
 	var w := get_window()
 	w.content_scale_size = Vector2i(900, 520)
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-	w.size = Vector2i(1350, 780)
+	if not OS.has_feature("mobile"):
+		w.size = Vector2i(1350, 780)
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = additive
@@ -78,6 +82,12 @@ func _ready() -> void:
 	add_child(sfx)
 	net.name = "Net"   # the same path on both computers, for RPCs
 	net.game = self
+	if mobile:
+		use_ai = true
+		# Added before Net so the online panel draws over it.
+		touch = Touch.new()
+		touch.game = self
+		add_child(touch)
 	add_child(net)
 	# Redraw the layer whenever the stage is redrawn.
 	draw.connect(glow.queue_redraw)
@@ -86,17 +96,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
 		return
-	if net.handle_key(key.physical_keycode):
+	command(key.physical_keycode)
+
+## A keyboard shortcut, or the menu button that stands for it on a phone.
+func command(code: int) -> void:
+	if net.handle_key(code):
 		return
-	if key.physical_keycode == KEY_R:
+	if code == KEY_R:
 		_restart()
-	elif key.physical_keycode == KEY_N:
+	elif code == KEY_N:
 		sim.stage_id = Stage.next_id(sim.stage_id)
 		_restart()
-	elif key.physical_keycode == KEY_P:
+	elif code == KEY_P:
 		use_ai = not use_ai
-	elif key.physical_keycode in [KEY_1, KEY_2]:
-		var i := 0 if key.physical_keycode == KEY_1 else 1
+	elif code in [KEY_1, KEY_2]:
+		var i := 0 if code == KEY_1 else 1
 		sim.picks[i] = Roster.next_id(sim.picks[i])
 		_restart()
 
@@ -120,7 +134,7 @@ func _restart() -> void:
 ## start from exactly the same state.
 func start_match(stage_id: String, picks: Array) -> void:
 	sim = Sim.new(stage_id, picks)
-	use_ai = false
+	use_ai = mobile and not net.online()   # a phone has no second player
 	_restart()
 
 func _physics_process(_delta: float) -> void:
@@ -132,7 +146,7 @@ func _physics_process(_delta: float) -> void:
 			return
 	if net.online():
 		net.step()
-	else:
+	elif touch == null or not touch.covered():   # a phone pauses behind its menus
 		tick()
 	queue_redraw()
 
@@ -158,6 +172,10 @@ func read_keys(i: int) -> Dictionary:
 	var out := Sim.no_input()
 	for action in out:
 		out[action] = Input.is_physical_key_pressed(KEYS[i][action])
+	if i == 0 and touch != null:
+		var touched := touch.read()
+		for action in out:
+			out[action] = out[action] or touched[action]
 	return out
 
 func _animate() -> void:
@@ -710,6 +728,8 @@ func _fighter(i: int) -> void:
 
 ## What a side's Ki key is called. Online, each player uses Blue's keys.
 func _ki_key(i: int) -> String:
+	if mobile:
+		return "KI"
 	return KI_KEYS[0] if net.online() else KI_KEYS[i]
 
 ## Over a Ninja's head: the key that gets it out of a combo or teleports it to
@@ -1366,9 +1386,11 @@ func _hud() -> void:
 	var help := "A D S, Space, F G H     1 / 2: fighter   P: CPU   R: restart   N: stage   M: online     Arrows, K L ;"
 	if net.online():
 		help = "A D S, Space, F G H     1: your fighter   R: restart   N: stage   M: online"
-	_text(help, 0, 505, 13, Color.WHITE, 900)
+	if not mobile:
+		_text(help, 0, 505, 13, Color.WHITE, 900)
 	if sim.winner != "":
-		_text("K.O.  " + sim.winner + "!  Press R", 0, 200, 46, Color("ffd23f"), 900)
+		var again := "MENU to restart" if mobile else "Press R"
+		_text("K.O.  " + sim.winner + "!  " + again, 0, 200, 46, Color("ffd23f"), 900)
 
 func _text(text: String, x: float, y: float, size: int, color: Color, width: float) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, width, size, color)

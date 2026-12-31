@@ -265,9 +265,11 @@ static func unpack(bits: int) -> Dictionary:
 # --- Screen ---
 
 func _update_badge() -> void:
-	var text := "ONLINE: you are %s   (M: menu)" % ["BLUE", "RED"][side]
+	var text := "ONLINE: you are %s" % ["BLUE", "RED"][side]
+	if not game.mobile:
+		text += "   (M: menu)"
 	if desynced:
-		text = "OUT OF SYNC: press R to restart"
+		text = "OUT OF SYNC: " + ("restart from MENU" if game.mobile else "press R to restart")
 	elif waiting >= 30:
 		text = "Waiting for your friend..."
 	badge.text = text
@@ -281,16 +283,21 @@ func _build_ui() -> void:
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(badge)
 	panel = PanelContainer.new()
-	panel.position = Vector2(250, 130)
+	# High up on a phone, clear of the on-screen keyboard.
+	panel.position = Vector2(250, 8 if game.mobile else 130)
 	panel.custom_minimum_size = Vector2(400, 0)
 	panel.visible = false
+	if game.mobile:
+		panel.add_theme_stylebox_override("panel", game.Touch.solid_panel())
 	layer.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Play with a friend   (M or Esc closes)"
+	title.text = "Play with a friend" if game.mobile else "Play with a friend   (M or Esc closes)"
 	box.add_child(title)
+	if game.mobile:
+		_button(box, "Close", func(): panel.visible = false)
 	_button(box, "Host a match", host)
 	address = LineEdit.new()
 	address.placeholder_text = "Friend's invite code, e.g. 192.168.1.20"
@@ -309,5 +316,7 @@ func _button(box: Control, text: String, action: Callable) -> void:
 	b.text = text
 	# Space is jump: a focused button must not swallow it.
 	b.focus_mode = Control.FOCUS_NONE
+	if game.mobile:
+		b.custom_minimum_size = Vector2(0, 40)
 	b.pressed.connect(action)
 	box.add_child(b)

@@ -20,6 +20,19 @@ Or from a terminal (use the path to your Godot program):
 `P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and
 `1` / `2` switch Blue's / Red's fighter.
 
+## Phones
+
+On Android and iOS the game shows touch controls: a direction pad on the left
+(up jumps, down blocks) and Punch, Kick, Ki and Throw on the right. `MENU`
+replaces the keyboard shortcuts. An offline match pauses while the menu or the
+online panel is open. A phone plays against the CPU or a friend online.
+
+To try this layout on a computer, with the mouse as one finger:
+
+    godot --path . -- --touch
+
+There is no Android or iOS export preset yet.
+
 ## Playing online
 
 Both players need the same version of the game. Press `M`.
