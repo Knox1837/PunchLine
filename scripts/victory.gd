@@ -20,13 +20,11 @@ const BOW := 176
 const RISE := 262
 const ROOM := 140.0  # how far off the loser he stands to bow
 
-# The Brawler: power up, roar, flurry, high kick, backflip, fist into the floor.
-const ROAR := 34
-const FLURRY := 58
-const KICK := 106
-const LEAP := 128
-const SLAM := 174
-const STAND := 206
+# The Brawler: a jab, a cross, a leaping uppercut, then his fist in the air.
+const ONE_TWO := 30
+const UPPER := 70
+const LAND := 114
+const PUMP := 134
 
 static func time(game) -> int:
 	var r = game.rounds
@@ -54,7 +52,7 @@ static func step(game) -> void:
 			_volt(game, f, game.anims[i], t)
 		_:
 			var foe = game.sim.fighters[1 - i]
-			if t < ROAR:
+			if t < ONE_TWO:
 				_make_room(f, foe)
 			f.face = 1 if foe.x >= f.x else -1
 			_brawler(game, f, game.anims[i], t)
@@ -135,66 +133,33 @@ static func _ninja(game, f, foe, anim, t: int) -> void:
 
 static func _brawler(game, f, anim, t: int) -> void:
 	var feet := Vector2(f.x, Sim.FLOOR)
-	var face := float(f.face)
 	anim.rot = 0.0
-	if t < ROAR:
-		anim.forced = "charge_deep" if t > 8 else "crouch"
-		game.shake = maxf(game.shake, 7.0 * t / ROAR)
-		if t % 5 == 0:
-			WalkIn._dust(game, feet + Vector2(randf_range(-60, 60), -4), Vector2(0, -2.5), 6.0)
-		if t == 6:
-			WalkIn._sound(game, "dash")
-	elif t < FLURRY:
-		anim.forced = "burst"
-		if t == ROAR:
-			WalkIn._slam(game, f.x, 30.0)
-			WalkIn._sound(game, "explosion")
-	elif t < KICK:   # six punches, left, right, left
-		var n := (t - FLURRY) / 8
-		var at := (t - FLURRY) % 8
-		var out := "punch_lead" if n % 2 == 0 else "punch_rear"
-		anim.forced = out if at < 5 else "idle"
-		if at == 1:
-			anim.pose = Data.POSES[out].duplicate()   # snap to full reach
-			var fist := feet + Vector2(face * (70.0 if n % 2 == 0 else 80.0), -90.0 if n % 2 == 0 else -86.0)
-			game.impacts.append({"at": fist, "dir": f.face, "blocked": false, "life": 9, "size": 0.9 + n * 0.1})
-			game.shake = maxf(game.shake, 6.0)
-			WalkIn._sound(game, "punch")
-	elif t < LEAP:
-		anim.forced = "high_kick"
-		if t == KICK + 3:
-			anim.pose = Data.POSES.high_kick.duplicate()
-			game.impacts.append({"at": feet + Vector2(face * 86.0, -92), "dir": f.face, "blocked": false, "life": 9, "size": 1.6})
-			game.shake = 14.0
+	anim.forced = "idle"
+	if t >= ONE_TWO and t < UPPER:
+		WalkIn.shadow_box(game, f, anim, t - ONE_TWO)
+		if t in [ONE_TWO + 6, ONE_TWO + 25]:   # the tick each punch is at full reach
+			var fist: Vector2 = anim.joint(f, 4 if t < ONE_TWO + 19 else 6)
+			game.impacts.append({"at": fist, "dir": f.face, "blocked": false, "life": 9, "size": 0.8})
+			game.shake = 6.0
+	elif t >= UPPER and t < LAND:
+		# The fight's own uppercut, held at full stretch while it carries him up.
+		anim.pose = Anim.attack_pose("uppercut", mini(t - UPPER, 10), Data.POSES.idle)
+		var k := clampf((t - UPPER - 6) / float(LAND - UPPER - 6), 0.0, 1.0)
+		f.y = 130.0 * 4.0 * k * (1.0 - k)
+		if t == UPPER + 6:
 			WalkIn._sound(game, "heavy")
-	elif t < SLAM:
-		var k := (t - LEAP) / float(SLAM - LEAP)
-		# Up fast, hang at the top through a backflip, then drop like a stone.
-		f.y = 210.0 * (sin(minf(k / 0.45, 1.0) * PI / 2.0) if k < 0.7 else 1.0 - pow((k - 0.7) / 0.3, 2.0))
-		var turn := smoothstep(0.08, 0.66, k)
-		anim.forced = "tuck" if k < 0.66 else "dive_fist"
-		anim.rot = wrapf(-TAU * turn, -PI, PI)
-		if t == LEAP:
-			WalkIn._slam(game, f.x, 14.0)
-			WalkIn._sound(game, "jump")
-		if t == LEAP + 32:
-			WalkIn._sound(game, "blade")
-	elif t < STAND:
-		anim.forced = "impact"
-		if t == SLAM:
-			anim.pose = Data.POSES.impact.duplicate()
-			WalkIn._slam(game, f.x, 40.0)
-			game.flash = 0.9
-			WalkIn._sound(game, "ko")
-			WalkIn._sound(game, "explosion")
-	else:
-		anim.forced = "champion"
-		if t == STAND + 8:
+			WalkIn._dust(game, feet, Vector2(0, -1), 14.0)
+	elif t >= LAND and t < PUMP:
+		anim.forced = "squat" if t < LAND + 8 else "stand"
+		if t == LAND:
 			WalkIn._slam(game, f.x, 16.0)
-			WalkIn._sound(game, "burst")
-	if t >= KICK and t < SLAM and t % 3 == 0:
-		var body: Dictionary = game._skeleton(f, anim)
-		game.ghosts.append({"limbs": body.limbs, "head": body.head, "i": game.rounds.champion, "life": 12})
+			game.flash = 0.0
+			WalkIn._sound(game, "ko")
+	elif t >= PUMP:
+		# Two pumps of the fist, and it stays up.
+		anim.forced = "champion" if (t >= PUMP + 10 and t < PUMP + 24) or t >= PUMP + 34 else "pump"
+		if t in [PUMP + 10, PUMP + 34]:
+			WalkIn._sound(game, "block")
 
 static func draw(game) -> void:
 	var t := time(game)
@@ -217,23 +182,20 @@ static func draw(game) -> void:
 				var a := t * 0.12 + n * TAU / 10.0
 				var p := at + Vector2(cos(a) * 62.0, -60.0 + sin(a) * 20.0)
 				game.draw_line(p, p + Vector2.from_angle(a * 3.0) * 14.0, Color("bff0ff"), 3.0)
-		_:
-			game.draw_set_transform(shift)
-			_brawler_fire(game, f, tint, t)
-			game.draw_set_transform(Vector2.ZERO)
-			if t >= SLAM:   # gold confetti
-				for n in 90:
-					var p := Vector2(fposmod(n * 83.0, 900.0), fposmod(n * 41.0 + (t - SLAM) * (3.0 + n % 3), 520.0))
-					game.draw_line(p, p + Vector2.from_angle(n + t * 0.2) * 10.0, Color("ffd23f") if n % 3 else tint, 4.0)
+		_:   # gold confetti, once he's landed
+			if t >= LAND:
+				for n in 60:
+					var p := Vector2(fposmod(n * 83.0, 900.0), fposmod(n * 41.0 + (t - LAND) * (2.0 + n % 3), 520.0))
+					game.draw_line(p, p + Vector2.from_angle(n + t * 0.2) * 9.0, Color("ffd23f") if n % 3 else tint, 4.0)
 	game.draw_set_transform(Vector2.ZERO)
 	var bar := 60.0 * smoothstep(0.0, 20.0, float(t))
 	game.draw_rect(Rect2(0, 0, 900, bar), Color.BLACK)
 	game.draw_rect(Rect2(0, 520 - bar, 900, bar), Color.BLACK)
 	# The Brawler's name lands with his fist.
-	var from := SLAM if f.kit_id != "volt" and f.kit_id != "ninja" else 45
+	var from := LAND if f.kit_id != "volt" and f.kit_id != "ninja" else 45
 	if t >= from:
 		var k := smoothstep(0.0, 14.0, float(t - from))
-		var size := 60 if from == 45 else int(lerpf(120.0, 68.0, k))
+		var size := 60
 		var who: String = Roster.get_kit(f.kit_id).name.to_upper()
 		game._banner("%s WINS" % who, 140, size, Color(tint, k))
 		game._banner("%d - %d" % [game.rounds.wins[i], game.rounds.wins[1 - i]], 185, 28, Color(Color("ffd23f"), k))
@@ -254,47 +216,3 @@ static func _ninja_shine(game, f, at: Vector2, t: int) -> void:
 		var size := 30.0 * sin((t - CLICK) / 16.0 * PI)
 		game.draw_line(g - Vector2(size, 0), g + Vector2(size, 0), Color.WHITE, 2.5)
 		game.draw_line(g - Vector2(0, size), g + Vector2(0, size), Color.WHITE, 2.5)
-
-## Flames of his colour and gold, cracks under the last blow, and rocks thrown up.
-static func _brawler_fire(game, f, tint: Color, t: int) -> void:
-	var feet := Vector2(f.x, Sim.FLOOR)
-	var body := feet - Vector2(0, f.y)
-	var power := smoothstep(0.0, float(ROAR), float(t))
-	var burst := 0.0
-	if t >= ROAR:
-		burst = maxf(0.0, 1.0 - (t - ROAR) / 24.0)
-	if t >= SLAM:
-		burst = maxf(0.0, 1.0 - (t - SLAM) / 30.0)
-	# A pillar of light on the roar and on the slam.
-	if burst > 0.0:
-		for n in 3:
-			var w := (130.0 - n * 38.0) * (0.4 + burst)
-			game.draw_rect(Rect2(f.x - w * 0.5, 0, w, Sim.FLOOR), Color(1.0, 0.75 + n * 0.1, 0.2 + n * 0.2, 0.28 * burst))
-	if t >= SLAM:
-		for n in 13:   # the floor breaks open
-			var way := Vector2.from_angle(n * TAU / 13.0 + 0.2) * Vector2(1.0, 0.22)
-			var far := (150.0 + (n % 3) * 50.0) * smoothstep(0.0, 8.0, float(t - SLAM))
-			var mid := feet + way * far * 0.5 + Vector2(0, 6 if n % 2 == 0 else -5)
-			var line := PackedVector2Array([feet, mid, feet + way * far])
-			game.draw_polyline(line, Color(1.0, 0.45, 0.1, 0.9), 6.0)
-			game.draw_polyline(line, Color(1.0, 0.9, 0.5), 2.0)
-		var age := float(t - SLAM)
-		for n in 18:   # rocks
-			var v := Vector2((n - 8.5) * 1.1, -7.0 - (n * 5 % 7))
-			var rock := feet + v * age + Vector2(0, 0.22 * age * age)
-			if rock.y <= Sim.FLOOR:
-				game.draw_circle(rock, 4.0 + n % 4 * 1.5, Color(0.2, 0.12, 0.14))
-	elif t < ROAR:
-		for n in 14:   # pebbles lift off the floor as he gathers himself
-			var lift := power * (20.0 + (n * 37 % 70))
-			game.draw_circle(feet + Vector2((n - 6.5) * 19.0, -lift - sin(t * 0.3 + n) * 4.0), 3.0 + n % 3, Color(0.25, 0.15, 0.18, power))
-	# A glow, and flames licking up round him.
-	for n in 3:
-		game.draw_circle(body - Vector2(0, 62), (78.0 - n * 18.0) * power * (1.0 + 0.08 * sin(t * 0.4)), Color(1.0, 0.75, 0.2, 0.08 + n * 0.04))
-	for n in 22:
-		var rise := fposmod(t * 6.0 + n * 29.0, 140.0)
-		var from := body + Vector2(sin(n * 2.4 + t * 0.05) * (46.0 - rise * 0.15), -rise + 6.0)
-		var color := Color("ffd23f") if n % 2 else tint
-		game.draw_line(from, from - Vector2(0, 16.0 + 14.0 * power), Color(color, 0.8 * power * (1.0 - rise / 140.0)), 5.0)
-	# Him again, in front of his own fire.
-	game._body(f, game.anims[game.rounds.champion], tint, 1.0, false)

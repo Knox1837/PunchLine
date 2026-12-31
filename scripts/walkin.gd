@@ -6,14 +6,16 @@ const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Data := preload("res://scripts/anim_data.gd")
+const Anim := preload("res://scripts/anim.gd")
 
 const CARD := 90      # ticks of black with the names
 const ARRIVE := 90    # ticks to reach the mark
 const END := 270      # 4.5 s, plus the Ninja's turn if he has to wait for it
 const WAIT := 165     # the Ninja lets the other fighter finish first
-const DIP := 4        # ticks of bent knees before each warm-up hop
-const HOPS := [[0, 13, 20.0], [17, 13, 24.0], [34, 16, 30.0], [54, 20, 52.0]]
-const HOPS_END := 126
+const SKIPS := 46     # when the Brawler starts skipping from foot to foot
+const SKIP := 12      # ticks on each foot
+const HOP := 106      # one big two-footed hop to finish
+const BOX := 130      # then a jab and a cross
 
 ## Ticks the Ninja holds back. His fog fills the screen, so he goes second.
 static func _wait(picks: Array) -> int:
@@ -33,6 +35,9 @@ static func step(game) -> void:
 			_pose(game, i, t)
 	for i in 2:
 		game.anims[i].update(sim.fighters[i], sim)
+		# Punches go on after the update, or it would pull the arm back in.
+		if t >= BOX and sim.fighters[i].kit_id == "brawler":
+			shadow_box(game, sim.fighters[i], game.anims[i], t - BOX)
 	game._effects()
 	game._volt_effects()
 	game.cam_zoom = 1.0   # hold the camera still, so "offstage" stays offstage
@@ -57,7 +62,7 @@ static func _pose(game, i: int, t: int) -> void:
 		_:
 			_brawler(game, f, anim, t, mark)
 
-## Crashes in at an angle, hops to loosen up, cracks his neck and knuckles.
+## Crashes in at an angle, skips from foot to foot to loosen up, then throws a one-two.
 static func _brawler(game, f, anim, t: int, mark: float) -> void:
 	var fall := clampf(t / 22.0, 0.0, 1.0)
 	var slide := 1.0 - pow(1.0 - clampf((t - 22) / 18.0, 0.0, 1.0), 2.0)
@@ -69,49 +74,43 @@ static func _brawler(game, f, anim, t: int, mark: float) -> void:
 		anim.forced = "skid"
 		if t % 3 == 0:
 			_dust(game, Vector2(f.x + f.face * 30.0, Sim.FLOOR - 4.0), Vector2(f.face * 3.0, -1.0), 13.0)
-	elif t < 46:
+	elif t < SKIPS:
 		anim.forced = "stand"
-	elif t < HOPS_END:
-		_hops(game, f, anim, t - 46)
-	elif t < 142:
-		anim.forced = "neck_crack" if t >= 132 else "neck_hold"
-	elif t < 164:
-		anim.forced = "knuckle" if (t - 142) % 12 < 6 else "knuckle_crush"
+	elif t < HOP:
+		var at := (t - SKIPS) % SKIP
+		anim.forced = "skip_a" if ((t - SKIPS) / SKIP) % 2 == 0 else "skip_b"
+		f.y = 12.0 * sin(at / float(SKIP) * PI)
+		if at == 0:
+			_sound(game, "land")
+			_dust(game, Vector2(f.x, Sim.FLOOR - 3.0), Vector2(0, -0.5), 4.0)
+	elif t < BOX:
+		var k := clampf((t - HOP - 4) / 18.0, 0.0, 1.0)
+		anim.forced = "hop_air" if k > 0.0 and k < 1.0 else "hop_dip"
+		f.y = 46.0 * 4.0 * k * (1.0 - k)
+		if t == HOP + 4:
+			_sound(game, "jump")
+		if t == HOP + 22:
+			_sound(game, "land")
+			for side in [-1.0, 1.0]:
+				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 9.0)
 	else:
-		anim.forced = "flex"
-	if t in [132, 148, 160]:
-		_sound(game, "block")
-		game.shake = maxf(game.shake, 4.0)
+		anim.forced = "idle"
 	if t == 22:
 		_slam(game, f.x, 26.0)
 		_sound(game, "ko")
-	if t == 165:
-		_slam(game, mark, 18.0)
-		_sound(game, "heavy")
 
-## Light bounces on the spot: two easy ones, one shaking out the arms, one big.
-static func _hops(game, f, anim, t: int) -> void:
-	for hop in HOPS:   # [first tick, ticks in the air, height]
-		var at: int = t - hop[0]
-		if at < 0 or at >= DIP + hop[1]:
-			continue
-		if at < DIP:
-			anim.forced = "hop_dip"
-			return
-		var k: float = (at - DIP) / float(hop[1])
-		f.y = hop[2] * 4.0 * k * (1.0 - k)
-		anim.forced = "hop_air"
-		if hop == HOPS[2]:
-			anim.forced = "hop_shake_a" if (at / 4) % 2 == 0 else "hop_shake_b"
-		if at == DIP:
-			_sound(game, "jump")
-		return
-	anim.forced = "hop_dip"
-	for hop in HOPS:
-		if t == hop[0] + DIP + hop[1]:
-			_sound(game, "land")
-			for side in [-1.0, 1.0]:
-				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 3.0 + hop[2] * 0.12)
+## A jab and a cross at the air, posed exactly as they are in a fight.
+static func shadow_box(game, f, anim, t: int) -> void:
+	var start := 0
+	for id in ["jab", "cross"]:
+		var m: Dictionary = Moves.MOVES[id]
+		var length: int = m.startup + m.hold + m.recovery
+		var at := t - start
+		if at >= 0 and at < length:
+			anim.pose = Anim.attack_pose(id, at, Data.POSES.idle)
+			if at == m.startup:
+				_sound(game, "swish")
+		start += length
 
 ## Night falls on his side, crows gather, two eyes open, and one cut ends it.
 static func _ninja(game, f, anim, t: int, mark: float, from: float) -> void:
@@ -311,24 +310,6 @@ static func _flourishes(game, t: int) -> void:
 					var way := Vector2.from_angle(n * TAU / 9.0 + 0.3) * Vector2(1.0, 0.25)
 					var mid := hit + way * 44.0 + Vector2(0, 5 if n % 2 == 0 else -4)
 					game.draw_polyline(PackedVector2Array([hit, mid, hit + way * 84.0]), Color(1.0, 0.6, 0.2, 0.85), 2.5)
-			if t >= HOPS_END and t < 142:   # hand on the back of the neck, elbow high
-				var lean := Vector2(face * 11.0, 6.0) if t >= 132 else Vector2.ZERO
-				var arm := PackedVector2Array([floor_at + Vector2(face * 2.0, -86) + lean * 0.6,
-					floor_at + Vector2(-face * 22.0, -116) + lean * 0.3, floor_at + Vector2(-face * 5.0, -101) + lean])
-				for pass_ in [[Color.BLACK, 11.0], [tint, 7.0]]:
-					for j in 3:   # round joints, so the elbow is not a spike
-						game.draw_circle(arm[j], pass_[1] * 0.5, pass_[0])
-						if j < 2:
-							game.draw_line(arm[j], arm[j + 1], pass_[0], pass_[1])
-			for crack in [132, 148, 160]:
-				if t >= crack and t < crack + 12:
-					var at := floor_at + Vector2(face * (34.0 if crack > 140 else -30.0), -(86.0 if crack > 140 else 124.0) - (t - crack))
-					game._text("CRACK!", at.x - 60.0, at.y, 20, Color("ffd23f"), 120)
-			if t >= 165:
-				for n in 16:
-					var rise := fposmod(t * 7.0 + n * 37.0, 150.0)
-					var from := floor_at + Vector2(sin(n * 2.4) * 48.0, -rise)
-					game.draw_line(from, from - Vector2(0, 26), Color(tint, 1.0 - rise / 150.0), 4.0)
 	var nt: int = t - _wait(game.sim.picks)
 	var first: int = game.sim.picks.find("ninja")
 	if first >= 0 and nt >= 0:
