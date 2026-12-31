@@ -126,10 +126,16 @@ func test_rounds_in_game(t) -> void:
 	t.check("and Enter starts the match", [game.on_title, game.sim.fighters[0].x], [false, 300.0])
 	game.command(KEY_ESCAPE)
 	game.start_fight()
-	for i in 300:
+	for i in 600:
 		if game.walkin < 0:
 			break
 		game._physics_process(0.0)
 	t.check("the entrance ends with both on their marks", [game.walkin, game.sim.fighters[0].x, game.sim.fighters[1].x], [-1, 300.0, 600.0])
+	game.rounds.champion = 0
+	game.rounds.since_ko = 300
+	game.Victory.step(game)
+	t.check("the champion celebrates", game.anims[0].forced != "", true)
+	game._restart()
+	t.check("and a rematch ends it", [game.Victory.time(game), game.anims[0].forced], [-1, ""])
 	for node in [game.glow, game.voice, game.sfx, game.net.panel, game.net, game]:
 		node.free()
