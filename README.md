@@ -10,6 +10,23 @@ Or from a terminal (use the path to your Godot program):
 
     godot --path .
 
+## Starting a match
+
+The game opens on an intro screen. Pick each side's fighter and the stage, choose
+whether Red is the CPU or a second player, then press **FIGHT**. Click or tap, or
+use `A` `D` (Blue), left / right (Red), `N` (stage), `P` (CPU) and `Enter`.
+`Esc` during a match returns here.
+
+A match is best of 3 rounds. The pips beside each health bar show rounds won.
+Health, meters, items and hazards start fresh each round. A double knockout
+scores nothing and the round is fought again. Winning a round without losing any
+health is a **Perfect**.
+
+The announcer plays clips from `assets/audio/announcer`, named `round_1`,
+`round_2`, `final_round`, `fight`, `ko` and `perfect` (`.ogg`, `.wav` or `.mp3`).
+A line with no clip is silent. The round intro and the break after a round are
+timed to these clips, and a test fails if a replacement is too long.
+
 ## Controls
 
 | Action | Blue | Red |
@@ -17,8 +34,8 @@ Or from a terminal (use the path to your Godot program):
 | Move / jump / block | `A` `D` / `Space` / `S` | arrows: left, right / up / down |
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
 
-`P` hands Red to the CPU, `R` restarts, `N` switches to the next stage, and
-`1` / `2` cycle Blue's / Red's fighter.
+`P` hands Red to the CPU, `R` restarts the match, `N` switches to the next stage,
+and `1` / `2` cycle Blue's / Red's fighter.
 
 ## Phones
 
@@ -136,7 +153,7 @@ out of a throw or out of the 7-hit knock-away.
 usual parry it gives 20 more Ki (25 shadow for the Ninja), and for a short while
 a single tap left or right dashes.
 
-**Overdrive:** once a match, at 30% health or less, you move faster for 5 s. Ki
+**Overdrive:** once a round, at 30% health or less, you move faster for 5 s. Ki
 powers and the combo breaker cost half (not Spirit Bomb or Volcano Beam). The
 Ninja's gauge fills twice as fast and Substitution recharges twice as fast.
 
