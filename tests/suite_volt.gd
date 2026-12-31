@@ -18,3 +18,25 @@ func test_static_meter(r) -> void:
 	r.check("a landed punch adds 12 Static", v.ki, 37.0)
 	H.idle(sim, 240)
 	r.check("Static drains once Volt stops hitting", v.ki < 37.0, true)
+
+func test_mark_and_spark(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	H.tap(sim, 0, "kick")
+	H.idle(sim, 30)
+	r.check("a landed kick Marks", sim.fighters[1].mark > 0, true)
+	H.idle(sim, 180)
+	r.check("the Mark runs out", sim.fighters[1].mark, 0)
+
+	sim = volt_at(300.0, 700.0)
+	H.tap(sim, 0, "ki")
+	r.check("Spark Shot costs 15", sim.fighters[0].ki, 10.0)
+	H.idle(sim, 60)
+	r.check("Spark Shot does 4", sim.fighters[1].hp, 96)
+	r.check("Spark Shot Marks", sim.fighters[1].mark > 0, true)
+	r.check("and pays no Static back", sim.fighters[0].ki, 10.0)
+
+	sim = volt_at(300.0, 700.0)
+	H.run(sim, [], ["block"], 2)
+	H.run(sim, ["ki"], ["block"], 2)
+	H.run(sim, [], ["block"], 60)
+	r.check("a blocked Spark Shot does not Mark", sim.fighters[1].mark, 0)

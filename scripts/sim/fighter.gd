@@ -123,6 +123,7 @@ var no_recover := false      # this launch cannot be flipped out of (a throw)
 var free_dash := 0           # ticks left to dash with a single tap
 var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
+var mark := 0                # ticks left on the Mark Volt has put on this fighter
 var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
@@ -228,8 +229,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
-	if Volt.is_volt(self):
-		Volt.update(self)
+	Volt.update(self)
 	if rasengan > 0:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
@@ -237,7 +237,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if p_ki and can_warp():
 		Ninja.warp(self, foe, sim)
 	elif p_ki and state in ["normal", "squat", "air"]:
-		if kit.ki:
+		if Volt.is_volt(self):
+			Volt.press(self, inp, sim)
+		elif kit.ki:
 			Powers.press(self, inp, sim)
 		else:
 			Ninja.press(self, inp, sim)

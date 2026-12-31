@@ -912,7 +912,12 @@ func _world_fx() -> void:
 		FX.clash(self, _clash_at(), _clash_size(), sim.tick)
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
+		if b.get("spark", false):
+			c = Color("7df9ff")
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
+	for p in sim.fighters:
+		if p.mark > 0:
+			_mark(Vector2(p.x, Sim.FLOOR - p.y - 150.0))
 	for i in 2:
 		var p = sim.fighters[i]
 		# The ball being packed, in the throwing hand.
@@ -959,6 +964,10 @@ func _world_fx() -> void:
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		FX.explosion(self, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
 
+## A small bolt over a fighter that Volt has Marked.
+func _mark(at: Vector2) -> void:
+	draw_polyline(PackedVector2Array([at + Vector2(5, -14), at + Vector2(-4, 0), at + Vector2(3, 0), at + Vector2(-6, 14)]), Color("7df9ff"), 3.0)
+
 ## Textured light for the powers, drawn on the additive layer.
 func _draw_glow() -> void:
 	if Clash.in_cutscene(sim):
@@ -988,6 +997,8 @@ func _draw_glow() -> void:
 			FX.bomb_glow(glow, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
 	for b in sim.projectiles:
 		var c: Color = [Color("2f8dff"), Color("ff2f55")][b.owner]
+		if b.get("spark", false):
+			c = Color("7df9ff")
 		FX.blast_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	for p in sim.fighters:
 		if p.move == "volcano" and p.t >= Powers.VOLCANO_WARN and p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:
