@@ -505,6 +505,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS
 			parry_cd = PARRY_COOLDOWN
+		if p_kick and Volt.can_clap(self):
+			Volt.clap(self)
+			return
 		if p_punch and sim.stage.snowballs:
 			Snow.scoop(self)
 			return

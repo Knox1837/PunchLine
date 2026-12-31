@@ -89,3 +89,19 @@ static func spark(ci: CanvasItem, at: Vector2, dir: float, tick: int) -> void:
 		bolt(ci, at, tip, 1.8, tick / 2 + n * 9, 0.9, 0)
 	ci.draw_circle(at, 9.0, Color(MID, 0.8))
 	ci.draw_circle(at, 5.0, CORE)
+
+## A ring of bolts racing out across the floor from a Thunderclap. k runs from 0 to 1.
+static func clap(ci: CanvasItem, at: Vector2, radius: float, k: float, tick: int) -> void:
+	var fade := 1.0 - k
+	var r := radius * (0.15 + k)
+	var ring := PackedVector2Array()
+	for n in 49:
+		var a := n * TAU / 48.0
+		ring.append(at + Vector2(cos(a) * r, sin(a) * r * 0.2))
+	ci.draw_polyline(ring, Color(OUTER, 0.5 * fade), 9.0, true)
+	ci.draw_polyline(ring, Color(MID, fade), 3.0, true)
+	var s := floorf(tick / 2.0)
+	for n in 14:
+		var a := n * TAU / 14.0
+		var foot := at + Vector2(cos(a) * r, sin(a) * r * 0.2)
+		bolt(ci, foot, foot + Vector2(0, -(18.0 + 30.0 * fade)), 2.0, s + n * 5.0, fade, 1)
