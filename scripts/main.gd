@@ -16,6 +16,7 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 const Net := preload("res://scripts/net.gd")
 const Touch := preload("res://scripts/touch.gd")
 
@@ -916,6 +917,9 @@ func _world_fx() -> void:
 			c = Color("7df9ff")
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
 	for p in sim.fighters:
+		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and p.t < Volt.ARC_HIT + 10:
+			_lightning(p.x + p.face * 55.0, Sim.FLOOR - Volt.ARC_TOP, Sim.FLOOR)
+	for p in sim.fighters:
 		if p.mark > 0:
 			_mark(Vector2(p.x, Sim.FLOOR - p.y - 150.0))
 	for i in 2:
@@ -963,6 +967,15 @@ func _world_fx() -> void:
 			FX.bomb(self, Vector2(p.x, Sim.FLOOR - 220), 10 + 42 * p.charge, sim.tick)
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		FX.explosion(self, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
+
+## A jagged bolt from top to bottom at stage position x.
+func _lightning(x: float, top: float, bottom: float) -> void:
+	var points := PackedVector2Array()
+	for n in 9:
+		var side := 0.0 if n == 0 or n == 8 else (14.0 if (n + sim.tick / 2) % 2 == 0 else -14.0)
+		points.append(Vector2(x + side, lerpf(top, bottom, n / 8.0)))
+	draw_polyline(points, Color("7df9ff"), 6.0)
+	draw_polyline(points, Color.WHITE, 2.0)
 
 ## A small bolt over a fighter that Volt has Marked.
 func _mark(at: Vector2) -> void:

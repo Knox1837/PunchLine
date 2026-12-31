@@ -12,6 +12,14 @@ const SPARK_SPEED := 16.0
 const SPARK_RELEASE := 6
 const SPARK_TICKS := 18
 
+const ARC_COST := 25.0
+const ARC_DMG := 10
+const ARC_HIT := 8          # the tick the pillar rises
+const ARC_TICKS := 20       # done this soon when it connects
+const ARC_MISS := 40        # and left open this long when it does not
+const ARC_REACH := 90.0
+const ARC_TOP := 230.0
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
@@ -35,7 +43,10 @@ static func press(f, inp: Dictionary, sim) -> void:
 	if f.y > 0.0 or f.state != "normal":
 		return
 	var toward: bool = inp.get("right" if f.face == 1 else "left", false)
-	if toward and f.ki >= f.cost(STEP_COST):
+	if inp.get("block", false) and f.ki >= f.cost(ARC_COST):
+		f.ki -= f.cost(ARC_COST)
+		_begin(f, "rising_arc")
+	elif toward and f.ki >= f.cost(STEP_COST):
 		f.ki -= f.cost(STEP_COST)
 		_begin(f, "flash_step")
 	elif f.ki >= f.cost(SPARK_COST) and not _spark_out(sim, sim.idx_of(f)):
@@ -47,6 +58,14 @@ static func tick(f, foe, sim) -> void:
 		if f.t == STEP_AT:
 			_step(f, foe, sim)
 		if f.t >= STEP_TICKS:
+			_end(f)
+	elif f.move == "rising_arc":
+		if f.t == ARC_HIT:
+			var dx: float = (foe.x - f.x) * f.face
+			if dx > -20.0 and dx < ARC_REACH and foe.y < ARC_TOP and not foe.invulnerable():
+				f.hit_done = true
+				sim.power_hit(f, foe, ARC_DMG, Vector2(1.0, 12.0), 0.25, 8, false)
+		if f.t >= (ARC_TICKS if f.hit_done else ARC_MISS):
 			_end(f)
 	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
