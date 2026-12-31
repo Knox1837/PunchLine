@@ -125,6 +125,7 @@ var overdrive := 0           # ticks of overdrive left
 var overdrive_used := false
 var mark := 0                # ticks left on the Mark Volt has put on this fighter
 var rushed := false           # already Chain Rushed in the current string
+var strike_x := 0.0           # where a Thunder Drop will land
 var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height

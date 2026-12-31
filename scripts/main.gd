@@ -721,6 +721,8 @@ func _draw_impact(m: Dictionary) -> void:
 	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
 
 func _fighter(i: int) -> void:
+	if Volt.gone(sim.fighters[i]):
+		return   # up in the sky
 	var p = sim.fighters[i]
 	# A Ninja lands out of a Substitution or a teleport still half smoke.
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
@@ -919,6 +921,12 @@ func _world_fx() -> void:
 	for p in sim.fighters:
 		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and p.t < Volt.ARC_HIT + 10:
 			_lightning(p.x + p.face * 55.0, Sim.FLOOR - Volt.ARC_TOP, Sim.FLOOR)
+	for p in sim.fighters:
+		if Volt.gone(p):
+			var lit := 0.3 + 0.3 * sin(sim.tick * 0.9)
+			draw_rect(Rect2(p.strike_x - Volt.DROP_WIDE, Sim.FLOOR - 5.0, Volt.DROP_WIDE * 2.0, 8.0), Color(0.49, 0.98, 1.0, 0.4 + lit))
+		elif p.move == "thunder_drop" and p.t >= Volt.DROP_LAND and p.t < Volt.DROP_LAND + 12:
+			_lightning(p.strike_x, 0.0, Sim.FLOOR)
 	for p in sim.fighters:
 		if p.mark > 0:
 			_mark(Vector2(p.x, Sim.FLOOR - p.y - 150.0))
@@ -1369,6 +1377,8 @@ func _hud() -> void:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
 		if p.kit.ki and not p.kit.get("static", false) and p.ki >= 100.0:
 			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
+		if Volt.is_volt(p) and p.ki >= Volt.DROP_COST:
+			_text("THUNDER DROP READY:  AWAY + KI", x, 74, 13, Color("7df9ff"), 370)
 		if p.overdrive > 0:
 			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]
