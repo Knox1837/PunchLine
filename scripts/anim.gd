@@ -156,6 +156,10 @@ static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
 	return prev
 
 ## Where a Flash Cut is on its timeline: the cutscene plays between the wind-up and the dash.
+var forced := ""   # a pose the entrance holds, whatever the fighter is doing
+var stowed := false   # the katana is back in its scabbard
+var bow := 0.0        # how far the head follows a bow, on top of rot
+
 func _flash_at(p, sim) -> float:
 	var c: Dictionary = sim.cine
 	if not c.is_empty() and c.get("kind", "") == "flash" and sim.fighters[c.owner] == p:
@@ -334,6 +338,8 @@ func _named(p, id: String) -> Array:
 	return POSES[ARMED.get(id, id) if p.kit.sword else id]
 
 func _goal(p, sim) -> Dictionary:
+	if forced != "":
+		return {"pose": POSES[forced], "rot": 0.0}
 	if p.state == "launched":
 		var q: Array = POSES.tumble
 		if p.bounced or p.vy < 0.0:

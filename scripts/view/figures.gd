@@ -196,19 +196,21 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
 	# The face and headband turn with the head.
 	var gaze := func(x: float, y: float) -> Vector2:
-		var v := Vector2(x, y).rotated(anim.rot + anim.nod)
+		var v := Vector2(x, y).rotated(anim.rot + anim.nod + anim.bow)
 		return Vector2(v.x * p.face, v.y)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
 	draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
-	if p.kit.sword and not sheathed:
+	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
+	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
+	if p.kit.sword and anim.stowed:
+		_katana(mouth, mouth + lean.call(back.x, back.y) * Anim.BLADE, alpha)
+	elif p.kit.sword and not sheathed:
 		var point: Vector2 = anim.tip(p) + body.rattle
 		point.y = minf(point.y, Sim.FLOOR)
 		_katana(limbs[3][2], point, alpha)
 	if anim.scabbard > 0.0:
-		# A Flash Cut's scabbard, at the hip, over as much of the blade as is still in it.
-		var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
-		var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
+		# The scabbard, at the hip, over as much of the blade as is still in it.
 		_scabbard(mouth, lean.call(back.x, back.y), alpha * anim.scabbard)
 	if anim.striking(p) and not Anim.BLADES.has(p.move):
 		_glow(anim.joint(p, anim.striking_joint(p)), 7, color)
@@ -227,7 +229,7 @@ func _skeleton(p, anim) -> Dictionary:
 	for limb in limbs:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
-	var up := Vector2(4, -16).rotated(anim.rot)
+	var up := Vector2(4, -16).rotated(anim.rot + anim.bow)
 	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y), "rattle": rattle}
 
 ## Fading silhouettes behind dashes, air chases and finishers.
