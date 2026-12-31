@@ -162,11 +162,13 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t >= 26:
 				_end(f)
 		"spark", "flash_step", "thunder_drop", "chain_rush", "rising_arc":
-			Volt.tick(f, foe, sim)
+			Volt.tick(f, foe, sim, holding)
 		"thunderclap":
 			Volt.tick(f, foe, sim)
 		"barrage":
 			Volt.tick(f, foe, sim)
+		"spear_charge", "spear_throw", "volt_cyclone", "electric_cage", "thunder_dragon":
+			Volt.tick(f, foe, sim, holding)
 		"snowball":
 			if f.t == Snow.SCOOP:
 				Snow.throw(f, sim)
@@ -200,6 +202,29 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t >= Ninja.WARP_TICKS:
 				_end(f)
 
+## The Thunder Spear and Dragon pass through: they strike once and fly on.
+static func _piercing(sim, p: Dictionary, owner, foe) -> void:
+	var dragon: bool = p.get("dragon", false)
+	if p.get("done", false) or foe.invulnerable() or foe.slips():
+		return
+	if absf(p.x - foe.x) > (50.0 if dragon else 22.0):
+		return
+	if dragon:
+		if foe.y > Volt.DRAGON_TOP:
+			return
+	elif p.y < foe.y or p.y > foe.body_top():
+		return
+	p.done = true
+	var guarded: bool = foe.blocking and foe.face == -int(signf(p.vx))
+	var before: int = foe.hp
+	# The blow comes from the way the shot flies, whichever way Volt faces now.
+	var face: int = owner.face
+	owner.face = int(signf(p.vx))
+	sim.power_hit(owner, foe, p.dmg, Vector2(7.0, 10.0) if dragon else Vector2.ZERO, 0.25 if dragon else 0.3, 12 if dragon else 7, false)
+	owner.face = face
+	if not dragon and not guarded and foe.hp < before:
+		foe.mark = Volt.MARK_TICKS
+
 static func step_world(sim) -> void:
 	for p in sim.projectiles.duplicate():
 		p.x += p.vx
@@ -207,6 +232,8 @@ static func step_world(sim) -> void:
 		var foe = sim.fighters[1 - p.owner]
 		if p.x < sim.LEFT or p.x > sim.WIDTH:
 			sim.projectiles.erase(p)
+		elif p.get("spear", false) or p.get("dragon", false):
+			_piercing(sim, p, owner, foe)
 		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable() and not foe.slips():
 			sim.projectiles.erase(p)
 			if p.get("spark", false):

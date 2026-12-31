@@ -105,3 +105,37 @@ static func clap(ci: CanvasItem, at: Vector2, radius: float, k: float, tick: int
 		var a := n * TAU / 14.0
 		var foot := at + Vector2(cos(a) * r, sin(a) * r * 0.2)
 		bolt(ci, foot, foot + Vector2(0, -(18.0 + 30.0 * fade)), 2.0, s + n * 5.0, fade, 1)
+
+## Four pillars with arcs between them. alpha fades the telegraph in.
+static func cage(ci: CanvasItem, x: float, floor_y: float, tick: int, alpha := 1.0) -> void:
+	var tops: Array = []
+	for side in [-48.0, -18.0, 18.0, 48.0]:
+		var foot := Vector2(x + side, floor_y)
+		var top := foot - Vector2(0, 150.0)
+		bolt(ci, foot, top, 3.0, tick / 2 + side, alpha, 1)
+		tops.append(top)
+	for n in 3:
+		bolt(ci, tops[n], tops[n + 1], 2.0, tick / 2 + n * 13, alpha, 0)
+		var drop := Vector2(0, 40.0 + 80.0 * _noise(floorf(tick / 4.0) + n))
+		bolt(ci, tops[n] + drop, tops[n + 1] + drop, 1.4, tick / 2 + n * 29, alpha * 0.8, 0)
+
+## The Thunder Spear: one long, thin shaft with a bright point.
+static func spear(ci: CanvasItem, at: Vector2, dir: float, tick: int) -> void:
+	var tail := at - Vector2(dir * 190.0, 0)
+	bolt(ci, tail, at, 1.6, tick / 2, 0.7, 3)
+	ci.draw_line(at - Vector2(dir * 90.0, 0), at + Vector2(dir * 26.0, 0), MID, 7.0, true)
+	ci.draw_line(at - Vector2(dir * 70.0, 0), at + Vector2(dir * 30.0, 0), CORE, 3.0, true)
+
+## The Thunder Dragon: a waving body of bolts behind a horned, open-jawed head.
+static func dragon(ci: CanvasItem, at: Vector2, dir: float, tick: int) -> void:
+	var last := at
+	for n in range(1, 8):
+		var next := at + Vector2(-dir * 34.0 * n, sin(tick * 0.35 - n * 0.9) * 24.0)
+		bolt(ci, last, next, 9.0 - n, tick / 2 + n, 1.0, 1)
+		last = next
+	for jaw in [-1.0, 1.0]:
+		bolt(ci, at, at + Vector2(dir * 48.0, jaw * 30.0), 5.0, tick / 2 + jaw * 7, 1.0, 0)
+		bolt(ci, at, at + Vector2(-dir * 30.0, -34.0 + jaw * 9.0), 2.5, tick / 2 + jaw * 19, 1.0, 0)
+	ci.draw_circle(at, 17.0, Color(MID, 0.75))
+	ci.draw_circle(at + Vector2(dir * 6.0, -6.0), 5.0, CORE)
+	crackle(ci, at, 80.0, 70.0, 6, 1.6, tick)

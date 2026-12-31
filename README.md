@@ -269,13 +269,25 @@ An unblocked kick or Spark Shot **Marks** the opponent for 3 s.
 | Chain Rush | Ki during a combo, on a Marked foe | 40 |
 | Thunder Drop | away + Ki with a full meter | all |
 | Discharge | Ki while being hit (once every 10 s) | 45 |
+| Thunderclap | block + kick | 35 |
+| Volt Cyclone | Ki in the air (once per jump) | 30 |
+| Electric Cage | block + punch (once every 8 s) | 40 |
+| Thunder Spear | hold Ki, release to throw | 30 |
+| Thunder Dragon | block + away + Ki | 60 |
 
 Rising Arc launches for 10 damage and leaves Volt open if it misses. Chain Rush
 hits three times for 18, once per string. Thunder Drop strikes where the foe
 stood, half a second after Volt leaves, for 28 (6 blocked).
 
+Volt Cyclone is a three-hit spinning kick that launches. Electric Cage closes
+where the foe stood and holds them for 1 s; moving or blocking beats it.
+Thunder Spear pierces for 10 to 18, more the longer it is charged. Thunder
+Dragon hits for 22 and can be jumped over. A full meter starts Electrical
+Overload, which turns Chain Rush into Lightning Barrage.
+
 Flash Step arrives in front of the opponent, or behind a Marked one, which uses
-up the Mark. Volt uses the Brawler's moves for now.
+up the Mark. His elbow and uppercut are
+Thunder Fist and Lightning Uppercut.
 
 ## Stages
 

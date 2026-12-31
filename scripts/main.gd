@@ -1013,6 +1013,12 @@ func _world_fx() -> void:
 		FX.clash(self, _clash_at(), _clash_size(), sim.tick)
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
+		if b.get("dragon", false):
+			VoltFX.dragon(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
+			continue
+		if b.get("spear", false):
+			VoltFX.spear(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
+			continue
 		if b.get("spark", false):
 			VoltFX.spark(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
 			continue
@@ -1105,6 +1111,11 @@ func _volt_effects() -> void:
 			_zap("discharge", hit_at, hit_at, 12)
 			shake = maxf(shake, 9.0)
 	for ev in sim.events:
+		if ev.type == "cage":
+			var foot := Vector2(ev.x, Sim.FLOOR)
+			_zap("nova", foot - Vector2(0, 70), foot - Vector2(0, 70), 14)
+			shake = maxf(shake, 8.0)
+	for ev in sim.events:
 		if ev.type == "burst" and Volt.is_volt(sim.fighters[ev.i]):
 			var p = sim.fighters[ev.i]
 			var at := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
@@ -1118,6 +1129,10 @@ func _zap(kind: String, at: Vector2, to: Vector2, life: int) -> void:
 func _draw_lightning() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
+		if p.caged > 0:
+			VoltFX.cage(self, p.x, Sim.FLOOR - p.y, sim.tick)
+		if p.state == "power" and p.move == "electric_cage" and p.t < Volt.CAGE_AT:
+			VoltFX.cage(self, p.strike_x, Sim.FLOOR, sim.tick, 0.15 + 0.35 * p.t / Volt.CAGE_AT)
 		if p.mark > 0:
 			var body := Vector2(p.x, Sim.FLOOR - p.y - 65.0)
 			VoltFX.crackle(self, body, 50.0, 110.0, 3, 1.2, sim.tick, i * 100.0)
@@ -1135,7 +1150,7 @@ func _draw_lightning() -> void:
 		for n in range(1, trail.size()):
 			if trail[n].id == trail[n - 1].id:
 				VoltFX.bolt(self, trail[n - 1].at, trail[n].at, 2.6, sim.tick / 2 + n, 0.9, 1)
-		if p.state == "power" and p.move in ["spark", "flash_step", "rising_arc", "thunder_drop", "chain_rush", "barrage"]:
+		if p.state == "power" and p.move in ["spark", "flash_step", "rising_arc", "thunder_drop", "chain_rush", "barrage", "volt_cyclone", "electric_cage", "spear_charge", "thunder_dragon"]:
 			VoltFX.crackle(self, centre, 70.0, 130.0, 7, 1.8, sim.tick, 80.0 + i)
 	for z in zaps:
 		var k: float = 1.0 - float(z.life) / z.max
@@ -1162,7 +1177,9 @@ func _volt_glow() -> void:
 		if Volt.is_volt(p) and not Volt.gone(p) and p.ki >= 40.0:
 			FX.aura_glow(glow, Vector2(p.x, Sim.FLOOR - p.y), VoltFX.OUTER, 1.0 if Volt.overloaded(p) else p.ki / 250.0, sim.tick)
 	for b in sim.projectiles:
-		if b.get("spark", false):
+		if b.get("dragon", false):
+			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 46.0, sim.tick)
+		elif b.get("spark", false):
 			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 14.0, sim.tick)
 	for z in zaps:
 		var fade: float = float(z.life) / z.max

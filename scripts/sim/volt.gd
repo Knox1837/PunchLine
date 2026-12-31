@@ -51,6 +51,37 @@ const CLAP_TICKS := 24
 const CLAP_RANGE := 160.0
 const CLAP_DMG := 12
 
+const CYCLONE_COST := 30.0    # Ki in the air
+const CYCLONE_HITS := [5, 11, 17]
+const CYCLONE_DMG := [4, 4, 6]  # the last one launches
+const CYCLONE_REACH := 80.0
+const CYCLONE_TICKS := 24
+
+const CAGE_COST := 40.0        # block + punch
+const CAGE_COOLDOWN := 480     # 8 s, so it cannot chain into itself
+const CAGE_AT := 14            # the tick the pillars close
+const CAGE_TICKS := 24
+const CAGE_RANGE := 420.0
+const CAGE_WIDE := 55.0
+const CAGE_DMG := 6
+const CAGE_STUN := 60
+
+const SPEAR_COST := 30.0       # a held Spark Shot; 15 of it is already paid
+const SPEAR_HOLD := 10         # ticks held before a tap becomes a charge
+const SPEAR_MIN := 8
+const SPEAR_FULL := 45
+const SPEAR_DMG := 10
+const SPEAR_EXTRA := 8         # added at full charge
+const SPEAR_SPEED := 22.0
+const SPEAR_TICKS := 14
+
+const DRAGON_COST := 60.0      # block + away + Ki
+const DRAGON_AT := 20
+const DRAGON_TICKS := 42
+const DRAGON_DMG := 22
+const DRAGON_SPEED := 14.0
+const DRAGON_TOP := 100.0      # jump higher than this to clear it
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
@@ -62,6 +93,9 @@ static func is_volt(f) -> bool:
 static func update(f) -> void:
 	f.mark = maxi(0, f.mark - 1)
 	f.idle_ticks += 1
+	f.cage_cd = maxi(0, f.cage_cd - 1)
+	# The cage holds only while its victim is still stunned.
+	f.caged = maxi(0, f.caged - 1) if f.state == "hitstun" else 0
 	if not is_volt(f):
 		return
 	if f.overload > 0:
@@ -89,11 +123,22 @@ static func landed(f) -> void:
 
 ## A fresh Ki press. Like the Ki blast, it needs Volt free on the ground.
 static func press(f, inp: Dictionary, sim) -> void:
+	if f.state == "air":
+		# Once per jump, like an air string.
+		if not f.air_used and f.ki >= f.cost(CYCLONE_COST):
+			f.ki -= f.cost(CYCLONE_COST)
+			f.air_used = true
+			f.vy = maxf(f.vy, 4.0)
+			_begin(f, "volt_cyclone")
+		return
 	if f.y > 0.0 or f.state != "normal":
 		return
 	var toward: bool = inp.get("right" if f.face == 1 else "left", false)
 	var away: bool = inp.get("left" if f.face == 1 else "right", false)
-	if away and f.ki >= DROP_COST:
+	if inp.get("block", false) and away and f.ki >= f.cost(DRAGON_COST):
+		f.ki -= f.cost(DRAGON_COST)
+		_begin(f, "thunder_dragon")
+	elif away and f.ki >= DROP_COST:
 		f.ki = 0.0
 		f.overload = 0
 		_begin(f, "thunder_drop")
@@ -107,8 +152,44 @@ static func press(f, inp: Dictionary, sim) -> void:
 		f.ki -= f.cost(SPARK_COST)
 		_begin(f, "spark")
 
-static func tick(f, foe, sim) -> void:
-	if f.move == "flash_step":
+static func tick(f, foe, sim, holding := false) -> void:
+	if f.move == "spark" and f.t == SPARK_RELEASE and holding and f.ki >= f.cost(SPEAR_COST) - f.cost(SPARK_COST):
+		# Wait in the wind-up until this is clearly a tap or a hold.
+		f.ki_hold += 1
+		if f.ki_hold >= SPEAR_HOLD:
+			f.ki -= f.cost(SPEAR_COST) - f.cost(SPARK_COST)
+			_begin(f, "spear_charge")
+			f.charge = 0.0
+		else:
+			f.t = SPARK_RELEASE - 1
+		return
+	if f.move == "spear_charge":
+		f.charge = minf(1.0, float(f.t) / SPEAR_FULL)
+		if f.t >= SPEAR_FULL or (not holding and f.t >= SPEAR_MIN):
+			_throw_spear(f, sim)
+	elif f.move == "spear_throw":
+		if f.t >= SPEAR_TICKS:
+			_end(f)
+	elif f.move == "volt_cyclone":
+		var n: int = CYCLONE_HITS.find(f.t)
+		if n >= 0:
+			_cyclone_hit(f, foe, sim, n)
+		if f.t >= CYCLONE_TICKS:
+			_end(f)
+	elif f.move == "electric_cage":
+		if f.t == CAGE_AT:
+			_cage(f, foe, sim)
+		if f.t >= CAGE_TICKS:
+			_end(f)
+	elif f.move == "thunder_dragon":
+		if f.t == DRAGON_AT:
+			sim.projectiles.append({
+				"x": f.x + f.face * 40.0, "y": f.y + 60.0, "vx": f.face * DRAGON_SPEED,
+				"owner": sim.idx_of(f), "dmg": DRAGON_DMG, "dragon": true,
+			})
+		if f.t >= DRAGON_TICKS:
+			_end(f)
+	elif f.move == "flash_step":
 		if f.t == STEP_AT:
 			_step(f, foe, sim)
 		if f.t >= STEP_TICKS:
@@ -228,6 +309,46 @@ static func clap(f) -> void:
 static func _clap(f, foe, sim) -> void:
 	if absf(foe.x - f.x) < CLAP_RANGE and foe.y < 90.0 and not foe.invulnerable():
 		sim.power_hit(f, foe, CLAP_DMG, Vector2(1.5, 9.0), 0.25, 10, false)
+
+static func _throw_spear(f, sim) -> void:
+	var power: float = f.charge
+	_begin(f, "spear_throw")
+	sim.projectiles.append({
+		"x": f.x + f.face * 40.0, "y": f.y + 70.0, "vx": f.face * SPEAR_SPEED,
+		"owner": sim.idx_of(f), "dmg": SPEAR_DMG + roundi(SPEAR_EXTRA * power),
+		"spark": true, "spear": true,   # it shares the Spark Shot's one-at-a-time limit
+	})
+
+## A spinning kick that reaches both ways.
+static func _cyclone_hit(f, foe, sim, n: int) -> void:
+	if foe.invulnerable() or absf(foe.x - f.x) > CYCLONE_REACH or absf(foe.y - f.y) > 110.0:
+		return
+	if foe.x != f.x:
+		f.face = 1 if foe.x > f.x else -1
+	var launch := Vector2(3.0, 9.0) if n == CYCLONE_HITS.size() - 1 else Vector2.ZERO
+	sim.power_hit(f, foe, CYCLONE_DMG[n], launch, 0.25, 4, false)
+
+static func can_cage(f) -> bool:
+	return is_volt(f) and f.state == "normal" and f.y <= 0.0 and f.cage_cd == 0 and f.ki >= f.cost(CAGE_COST)
+
+## Aimed where the foe stands now, so walking or jumping away beats it.
+static func cage(f, foe) -> void:
+	f.ki -= f.cost(CAGE_COST)
+	f.cage_cd = CAGE_COOLDOWN
+	f.strike_x = foe.x
+	_begin(f, "electric_cage")
+
+static func _cage(f, foe, sim) -> void:
+	sim.emit({"type": "cage", "i": sim.idx_of(f), "x": f.strike_x})
+	if absf(foe.x - f.strike_x) > CAGE_WIDE or absf(f.strike_x - f.x) > CAGE_RANGE or foe.y >= 90.0 or foe.invulnerable():
+		return
+	var guarded: bool = foe.blocking and foe.face == -f.face
+	sim.power_hit(f, foe, CAGE_DMG, Vector2.ZERO, 0.25, 8, false)
+	# A block stops the stun; the string cap still knocks a foe out of it.
+	if not guarded and foe.state == "hitstun" and not foe.knocked_away:
+		foe.stun = CAGE_STUN
+		foe.caged = CAGE_STUN
+		foe.vx = 0.0
 
 ## Only one Spark Shot may be on screen for each player.
 static func _spark_out(sim, i: int) -> bool:
