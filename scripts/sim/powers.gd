@@ -32,6 +32,8 @@ const HOLD_TICKS := 6  # Ki still held this long past then means Kamehameha
 
 ## Chooses the power for a fresh Ki press.
 static func press(f, inp: Dictionary, sim) -> void:
+	if f.kit.get("static", false):
+		return
 	var grounded: bool = f.y <= 0.0 and f.state == "normal"
 	var back: bool = inp.get("left" if f.face == 1 else "right", false)
 	if grounded and inp.get("block", false):

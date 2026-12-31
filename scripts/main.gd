@@ -1334,7 +1334,7 @@ func _hud() -> void:
 		var clone = sim.clone_of(i)
 		var can_cast: bool = not p.kit.ki and p.shadow >= Ninja.FULL and clone == null
 		if p.kit.ki:
-			draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("ffd23f"))
+			draw_rect(Rect2(x, 44, 3.7 * p.ki, 9), Color("7df9ff") if p.kit.get("static", false) else Color("ffd23f"))
 		else:
 			# The shadow gauge: it flashes once it can buy a clone, and drains
 			# with the clone's time while one is out. Under it, the pouch.
@@ -1343,7 +1343,7 @@ func _hud() -> void:
 			draw_rect(Rect2(x, 44, 3.7 * fill, 9), SHADOW.lightened(lit))
 			for n in p.pouch:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
-		if p.kit.ki and p.ki >= 100.0:
+		if p.kit.ki and not p.kit.get("static", false) and p.ki >= 100.0:
 			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
 		if p.overdrive > 0:
 			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
