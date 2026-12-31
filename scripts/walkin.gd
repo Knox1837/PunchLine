@@ -153,6 +153,17 @@ static func _night(game, face: float, t: int) -> void:
 		dark.a = 1.0 - k
 		if dark.a <= 0.02:
 			return
+		if game.sim.picks.count("ninja") == 2:   # two cuts, four pieces
+			var m := Vector2(450, 260)
+			var d := 260.0 * k * k
+			for piece in [
+					[Vector2(0, -d), Vector2(0, 50), Vector2(900, 50), Vector2(900, 150), m, Vector2(0, 150)],
+					[Vector2(0, d), Vector2(0, 370), m, Vector2(900, 370), Vector2(900, 470), Vector2(0, 470)],
+					[Vector2(-d, 0), Vector2(0, 150), m, Vector2(0, 370)],
+					[Vector2(d, 0), Vector2(900, 150), Vector2(900, 370), m]]:
+				var shift: Vector2 = piece.pop_front()
+				game.draw_colored_polygon(PackedVector2Array(piece.map(func(v): return v + shift)), dark)
+			return
 		var left := 260.0 + face * 110.0
 		var right := 260.0 - face * 110.0
 		var move := Vector2(0, 220.0 * k * k)
