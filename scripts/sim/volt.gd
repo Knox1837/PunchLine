@@ -12,6 +12,11 @@ const SPARK_SPEED := 16.0
 const SPARK_RELEASE := 6
 const SPARK_TICKS := 18
 
+const STEP_COST := 20.0
+const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
+const STEP_TICKS := 14
+const STEP_GAP := 55.0      # how far from the foe it arrives
+
 static func is_volt(f) -> bool:
 	return f.kit.get("static", false)
 
@@ -26,15 +31,24 @@ static func landed(f) -> void:
 	f.ki = minf(100.0, f.ki + GAIN)
 
 ## A fresh Ki press. Like the Ki blast, it needs Volt free on the ground.
-static func press(f, _inp: Dictionary, sim) -> void:
+static func press(f, inp: Dictionary, sim) -> void:
 	if f.y > 0.0 or f.state != "normal":
 		return
-	if f.ki >= f.cost(SPARK_COST) and not _spark_out(sim, sim.idx_of(f)):
+	var toward: bool = inp.get("right" if f.face == 1 else "left", false)
+	if toward and f.ki >= f.cost(STEP_COST):
+		f.ki -= f.cost(STEP_COST)
+		_begin(f, "flash_step")
+	elif f.ki >= f.cost(SPARK_COST) and not _spark_out(sim, sim.idx_of(f)):
 		f.ki -= f.cost(SPARK_COST)
 		_begin(f, "spark")
 
-static func tick(f, sim) -> void:
-	if f.move == "spark":
+static func tick(f, foe, sim) -> void:
+	if f.move == "flash_step":
+		if f.t == STEP_AT:
+			_step(f, foe, sim)
+		if f.t >= STEP_TICKS:
+			_end(f)
+	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
 			sim.projectiles.append({
 				"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * SPARK_SPEED,
@@ -42,6 +56,21 @@ static func tick(f, sim) -> void:
 			})
 		if f.t >= SPARK_TICKS:
 			_end(f)
+
+## Arrive in front of the foe, or behind a Marked one, which spends the Mark.
+## With its back to a wall there is no room behind, so Volt stays in front.
+static func _step(f, foe, sim) -> void:
+	var dir := 1.0 if foe.x >= f.x else -1.0
+	var to: float = foe.x - dir * STEP_GAP
+	if foe.mark > 0:
+		foe.mark = 0
+		var behind: float = foe.x + dir * STEP_GAP
+		if behind >= f.LEFT + f.MARGIN and behind <= f.WIDTH - f.MARGIN:
+			to = behind
+	var from_x: float = f.x
+	f.x = clampf(to, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	f.face = 1 if foe.x >= f.x else -1
+	sim.emit({"type": "dash", "i": sim.idx_of(f), "dir": 1 if f.x >= from_x else -1})
 
 ## Only one Spark Shot may be on screen for each player.
 static func _spark_out(sim, i: int) -> bool:

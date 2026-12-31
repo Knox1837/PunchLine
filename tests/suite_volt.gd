@@ -40,3 +40,23 @@ func test_mark_and_spark(r) -> void:
 	H.run(sim, ["ki"], ["block"], 2)
 	H.run(sim, [], ["block"], 60)
 	r.check("a blocked Spark Shot does not Mark", sim.fighters[1].mark, 0)
+
+func test_flash_step(r) -> void:
+	var sim = volt_at(300.0, 700.0)
+	H.run(sim, ["right", "ki"], [], 1)
+	H.idle(sim, 20)
+	r.check("Flash Step arrives in front", sim.fighters[0].x, 645.0)
+	r.check("and costs 20", sim.fighters[0].ki, 5.0)
+
+	sim = volt_at(300.0, 700.0)
+	sim.fighters[1].mark = 100
+	H.run(sim, ["right", "ki"], [], 1)
+	H.idle(sim, 20)
+	r.check("on a Marked foe it passes behind", sim.fighters[0].x, 755.0)
+	r.check("and spends the Mark", sim.fighters[1].mark, 0)
+
+	sim = volt_at(900.0, 1170.0)
+	sim.fighters[1].mark = 100
+	H.run(sim, ["right", "ki"], [], 1)
+	H.idle(sim, 20)
+	r.check("at the wall it stays in front", sim.fighters[0].x, 1115.0)
