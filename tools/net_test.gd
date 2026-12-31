@@ -36,7 +36,7 @@ func _physics_process(_delta: float) -> bool:
 	var b = games[1].net
 	if frames == 2:
 		a.host()
-		b.join("127.0.0.1")
+		b.find(["127.0.0.1"])
 	# Exercise restarts and changes asked for by either side.
 	if frames == 600:
 		b.request("fighter")
