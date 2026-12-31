@@ -41,6 +41,7 @@ const KI_KEYS := ["H", ";"]   # what each side's Ki key (see KEYS) is called on 
 var sim := Sim.new()
 var rounds := Rounds.new()
 var on_title := false   # the intro screen is up
+var walkin := -1   # ticks into the entrance, -1 when there is none
 var menu: Menu
 var announcer: Announcer
 var bot := AI.new()
