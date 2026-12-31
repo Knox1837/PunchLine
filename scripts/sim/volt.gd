@@ -40,6 +40,11 @@ const OVERLOAD_TICKS := 300   # 5 s: a full meter surges, then empties
 const OVERLOAD_SPEED := 1.25
 const OVERLOAD_BONUS := 3      # extra damage per melee hit while overloaded
 
+const BARRAGE_HITS := [4, 9, 14, 19, 24, 32]   # Chain Rush while overloaded
+const BARRAGE_DMG := 3
+const BARRAGE_LAST := 8        # the last blow, driven downwards
+const BARRAGE_TICKS := 44
+
 const CLAP_COST := 35.0
 const CLAP_TICK := 10        # the tick the shockwave leaves the ground
 const CLAP_TICKS := 24
@@ -131,6 +136,12 @@ static func tick(f, foe, sim) -> void:
 			_clap(f, foe, sim)
 		if f.t >= CLAP_TICKS:
 			_end(f)
+	elif f.move == "barrage":
+		var hit: int = BARRAGE_HITS.find(f.t)
+		if hit >= 0:
+			_barrage_hit(f, foe, sim, hit)
+		if f.t >= BARRAGE_TICKS:
+			_end(f)
 	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
 			sim.projectiles.append({
@@ -165,7 +176,7 @@ static func rush(f, foe, _sim) -> void:
 	f.ki -= f.cost(RUSH_COST)
 	foe.mark = 0
 	foe.rushed = true
-	_begin(f, "chain_rush")
+	_begin(f, "barrage" if overloaded(f) else "chain_rush")
 
 ## One zigzag: cross to the other side of the foe and strike.
 static func _rush_hit(f, foe, sim, n: int) -> void:
@@ -193,6 +204,17 @@ static func _drop(f, foe, sim) -> void:
 	if absf(foe.x - f.strike_x) < DROP_WIDE and foe.y < 90.0 and not foe.invulnerable():
 		f.face = 1 if foe.x >= f.x else -1
 		sim.power_hit(f, foe, DROP_DMG, Vector2(4.0, 11.0), DROP_CHIP, 12, false)
+
+static func _barrage_hit(f, foe, sim, n: int) -> void:
+	if foe.invulnerable() or not foe.state in ["hitstun", "launched"]:
+		return   # it broke out, or the string cap knocked it away
+	var side := 1.0 if f.x < foe.x else -1.0
+	f.x = clampf(foe.x + side * 45.0, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	f.y = foe.y
+	f.face = 1 if foe.x >= f.x else -1
+	var last: bool = n == BARRAGE_HITS.size() - 1
+	var launch := Vector2(5.0, -9.0) if last else Vector2.ZERO
+	sim.power_hit(f, foe, BARRAGE_LAST if last else BARRAGE_DMG, launch, 0.25, 8 if last else 2, false)
 
 ## Block + kick on the ground: both fists to the floor, and a shockwave that
 ## knocks back anyone close by.

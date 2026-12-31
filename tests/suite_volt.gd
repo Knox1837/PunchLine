@@ -77,7 +77,7 @@ func test_rising_arc(r) -> void:
 
 func test_chain_rush(r) -> void:
 	var sim = volt_at(300.0, 360.0)
-	sim.fighters[0].ki = 100.0
+	sim.fighters[0].ki = 80.0
 	H.tap(sim, 0, "kick")
 	H.idle(sim, 16)
 	var before: int = sim.fighters[1].hp
@@ -147,3 +147,35 @@ func test_overload(r) -> void:
 	H.tap(sim, 0, "punch")
 	H.idle(sim, 20)
 	r.check("Overload adds 3 to a punch", sim.fighters[1].hp, 93)
+
+func test_volt_strikes(r) -> void:
+	var sim = volt_at(300.0, 370.0)
+	H.run(sim, ["right", "punch"], [], 1)
+	H.idle(sim, 25)
+	r.check("toward + punch is a Thunder Fist for 8", sim.fighters[1].hp, 92)
+
+	sim = volt_at(300.0, 360.0)
+	sim.fighters[0].start_move("uppercut")
+	r.check("Volt's uppercut is the Lightning Uppercut", sim.fighters[0].move, "volt_upper")
+
+func test_barrage(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	H.tap(sim, 0, "kick")
+	H.idle(sim, 16)
+	var before: int = sim.fighters[1].hp
+	H.tap(sim, 0, "ki")
+	r.check("overloaded, Chain Rush becomes Lightning Barrage", sim.fighters[0].move, "barrage")
+	H.idle(sim, 90)
+	r.check("Lightning Barrage does 23", before - sim.fighters[1].hp, 23)
+
+func test_volt_sounds(r) -> void:
+	var sfx = load("res://scripts/sfx.gd").new()
+	var sim = volt_at(300.0, 700.0)
+	var heard: Array = []
+	for n in 20:
+		sim.step([H.inp(["ki"] if n == 0 else []), H.inp([])])
+		heard.append_array(sfx.cues(sim))
+	sfx.free()
+	r.check("Spark Shot zaps once", heard.count("zap"), 1)
