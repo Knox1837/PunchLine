@@ -6,24 +6,28 @@ const Sim := preload("res://scripts/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Data := preload("res://scripts/anim_data.gd")
-const Anim := preload("res://scripts/anim.gd")
 
 const CARD := 90      # ticks of black with the names
 const ARRIVE := 90    # ticks to reach the mark
 const END := 270      # 4.5 s, plus the Ninja's turn if he has to wait for it
 const WAIT := 165     # the Ninja lets the other fighter finish first
-const SKIPS := 46     # when the Brawler starts skipping from foot to foot
-const SKIP := 12      # ticks on each foot
-const HOP := 106      # one big two-footed hop to finish
-const BOX := 130      # then a jab and a cross
+const DIP := 4        # ticks of bent knees before each warm-up hop
+const HOPS := [[0, 13, 20.0], [17, 13, 24.0], [34, 16, 30.0], [54, 20, 52.0]]
+const HOPS_END := 126
+const EYES := 134     # then the Brawler's eyes light up
+const STARE := 30     # extra ticks for a Brawler's stare, before anyone else moves on
 
 ## Ticks the Ninja holds back. His fog fills the screen, so he goes second.
 static func _wait(picks: Array) -> int:
-	return WAIT if picks.count("ninja") == 1 else 0
+	return WAIT + _stare(picks) if picks.count("ninja") == 1 else 0
+
+static func _stare(picks: Array) -> int:
+	return STARE if "brawler" in picks else 0
 
 static func step(game) -> void:
 	game.walkin += 1
-	if game.walkin >= END + _wait(game.sim.picks):
+	var picks: Array = game.sim.picks
+	if game.walkin >= END + (_wait(picks) if _wait(picks) > 0 else _stare(picks)):
 		game._restart()   # ends the entrance; "ROUND 1" follows
 		return
 	var sim = game.sim
@@ -35,9 +39,6 @@ static func step(game) -> void:
 			_pose(game, i, t)
 	for i in 2:
 		game.anims[i].update(sim.fighters[i], sim)
-		# Punches go on after the update, or it would pull the arm back in.
-		if t >= BOX and sim.fighters[i].kit_id == "brawler":
-			shadow_box(game, sim.fighters[i], game.anims[i], t - BOX)
 	game._effects()
 	game._volt_effects()
 	game.cam_zoom = 1.0   # hold the camera still, so "offstage" stays offstage
@@ -62,7 +63,7 @@ static func _pose(game, i: int, t: int) -> void:
 		_:
 			_brawler(game, f, anim, t, mark)
 
-## Crashes in at an angle, skips from foot to foot to loosen up, then throws a one-two.
+## Crashes in at an angle, hops to loosen up, then stares with his eyes burning.
 static func _brawler(game, f, anim, t: int, mark: float) -> void:
 	var fall := clampf(t / 22.0, 0.0, 1.0)
 	var slide := 1.0 - pow(1.0 - clampf((t - 22) / 18.0, 0.0, 1.0), 2.0)
@@ -74,43 +75,63 @@ static func _brawler(game, f, anim, t: int, mark: float) -> void:
 		anim.forced = "skid"
 		if t % 3 == 0:
 			_dust(game, Vector2(f.x + f.face * 30.0, Sim.FLOOR - 4.0), Vector2(f.face * 3.0, -1.0), 13.0)
-	elif t < SKIPS:
+	elif t < 46:
 		anim.forced = "stand"
-	elif t < HOP:
-		var at := (t - SKIPS) % SKIP
-		anim.forced = "skip_a" if ((t - SKIPS) / SKIP) % 2 == 0 else "skip_b"
-		f.y = 12.0 * sin(at / float(SKIP) * PI)
-		if at == 0:
-			_sound(game, "land")
-			_dust(game, Vector2(f.x, Sim.FLOOR - 3.0), Vector2(0, -0.5), 4.0)
-	elif t < BOX:
-		var k := clampf((t - HOP - 4) / 18.0, 0.0, 1.0)
-		anim.forced = "hop_air" if k > 0.0 and k < 1.0 else "hop_dip"
-		f.y = 46.0 * 4.0 * k * (1.0 - k)
-		if t == HOP + 4:
-			_sound(game, "jump")
-		if t == HOP + 22:
-			_sound(game, "land")
-			for side in [-1.0, 1.0]:
-				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 9.0)
+	elif t < HOPS_END:
+		_hops(game, f, anim, t - 46)
+	elif t < EYES - 6:
+		anim.forced = "stand"
 	else:
-		anim.forced = "idle"
+		anim.forced = "glare"   # the stance he fires his lasers from
 	if t == 22:
 		_slam(game, f.x, 26.0)
 		_sound(game, "ko")
+	if t == EYES:
+		game.shake = maxf(game.shake, 7.0)
+		_sound(game, "laser")
 
-## A jab and a cross at the air, posed exactly as they are in a fight.
-static func shadow_box(game, f, anim, t: int) -> void:
-	var start := 0
-	for id in ["jab", "cross"]:
-		var m: Dictionary = Moves.MOVES[id]
-		var length: int = m.startup + m.hold + m.recovery
-		var at := t - start
-		if at >= 0 and at < length:
-			anim.pose = Anim.attack_pose(id, at, Data.POSES.idle)
-			if at == m.startup:
-				_sound(game, "swish")
-		start += length
+## Light bounces on the spot: two easy ones, one shaking out the arms, one big.
+static func _hops(game, f, anim, t: int) -> void:
+	for hop in HOPS:   # [first tick, ticks in the air, height]
+		var at: int = t - hop[0]
+		if at < 0 or at >= DIP + hop[1]:
+			continue
+		if at < DIP:
+			anim.forced = "hop_dip"
+			return
+		var k: float = (at - DIP) / float(hop[1])
+		f.y = hop[2] * 4.0 * k * (1.0 - k)
+		anim.forced = "hop_air"
+		if hop == HOPS[2]:
+			anim.forced = "hop_shake_a" if (at / 4) % 2 == 0 else "hop_shake_b"
+		if at == DIP:
+			_sound(game, "jump")
+		return
+	anim.forced = "hop_dip"
+	for hop in HOPS:
+		if t == hop[0] + DIP + hop[1]:
+			_sound(game, "land")
+			for side in [-1.0, 1.0]:
+				_dust(game, Vector2(f.x + side * 16.0, Sim.FLOOR - 3.0), Vector2(side * 2.0, -0.5), 3.0 + hop[2] * 0.12)
+
+## The Brawler's eyes, t ticks after they light: a flare, then a steady red burn.
+static func _eyes(game, i: int, t: int) -> void:
+	var f = game.sim.fighters[i]
+	var head: Vector2 = game._skeleton(f, game.anims[i]).head
+	var face := float(f.face)
+	var a := head + Vector2(face * 3.0, -4.0)
+	var b := head + Vector2(face * 14.0, -2.0)
+	var mid := (a + b) * 0.5
+	var lit := clampf(t / 6.0, 0.0, 1.0)
+	game.draw_circle(mid, 10.0, Color(1.0, 0.0, 0.05, 0.3 * lit))
+	var way := (b - a).normalized() * 2.0
+	game.draw_line(a - way, b + way, Color(0.08, 0.0, 0.02, lit), 10.0)   # a dark socket, for a red fighter
+	game.draw_line(a, b, Color(1.0, 0.08, 0.1, lit), 5.0)
+	game.draw_line(a.lerp(b, 0.35), a.lerp(b, 0.75), Color(1.0, 0.75, 0.7, lit), 2.0)
+	if t < 20:   # the flare as they catch
+		var size := 46.0 * sin(t / 20.0 * PI)
+		game.draw_line(mid - Vector2(size, 0), mid + Vector2(size, 0), Color(1.0, 0.25, 0.25), 2.0)
+		game.draw_line(mid - Vector2(0, size * 0.35), mid + Vector2(0, size * 0.35), Color(1.0, 0.25, 0.25), 2.0)
 
 ## Night falls on his side, crows gather, two eyes open, and one cut ends it.
 static func _ninja(game, f, anim, t: int, mark: float, from: float) -> void:
@@ -276,6 +297,12 @@ static func _moves(f, t: int, list: Array) -> void:
 ## Streaks, craters, blades and leaves. The camera is at rest, so these are
 ## drawn straight in stage coordinates.
 static func _flourishes(game, t: int) -> void:
+	# The stage dims behind a Brawler's stare; the fighters stay lit.
+	var hush := smoothstep(EYES - 8.0, EYES + 4.0, float(t)) * (1.0 - smoothstep(196.0, 210.0, float(t)))
+	if "brawler" in game.sim.picks and hush > 0.0:
+		game.draw_rect(Rect2(0, 0, 900, 520), Color(0.03, 0.0, 0.02, 0.45 * hush))
+		for i in 2:
+			game._body(game.sim.fighters[i], game.anims[i], game.TINTS[i], 1.0, false)
 	for i in 2:
 		var kit: String = game.sim.picks[i]
 		var x: float = [300.0, 600.0][i]
@@ -310,6 +337,8 @@ static func _flourishes(game, t: int) -> void:
 					var way := Vector2.from_angle(n * TAU / 9.0 + 0.3) * Vector2(1.0, 0.25)
 					var mid := hit + way * 44.0 + Vector2(0, 5 if n % 2 == 0 else -4)
 					game.draw_polyline(PackedVector2Array([hit, mid, hit + way * 84.0]), Color(1.0, 0.6, 0.2, 0.85), 2.5)
+			if t >= EYES and t < 230:
+				_eyes(game, i, t - EYES)
 	var nt: int = t - _wait(game.sim.picks)
 	var first: int = game.sim.picks.find("ninja")
 	if first >= 0 and nt >= 0:
