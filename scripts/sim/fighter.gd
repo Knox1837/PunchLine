@@ -429,6 +429,8 @@ func _fall() -> void:
 ## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
 	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
+	if Volt.is_volt(self):
+		paid = ki >= cost(Volt.BURST_COST) and sub_cd == 0
 	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
 
 func _thrust() -> void:
@@ -445,7 +447,11 @@ func wants_weapon() -> bool:
 	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
-	ki -= cost(BURST_COST)
+	if Volt.is_volt(self):
+		ki -= cost(Volt.BURST_COST)
+		sub_cd = Volt.BURST_COOLDOWN
+	else:
+		ki -= cost(BURST_COST)
 	state = "air" if y > 0.0 else "normal"
 	t = 0
 	stun = 0
