@@ -2,6 +2,7 @@ extends Node
 ## Sound effects. Works out what to play from the sim; never writes to it.
 
 const Moves := preload("res://scripts/sim/moves.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 
 const DIR := "res://assets/audio/sfx/"
 const VOICES := 16        # sounds that can overlap before the oldest is cut
@@ -9,6 +10,8 @@ const SWISH_LEAD := 4     # ticks before contact that a swing is heard
 
 # cue: [volume in dB, files to pick from, pitch (1 if left out)]
 const CUES := {
+	"zap": [-7.0, ["zap_1", "zap_2"]],
+	"thunder": [-1.0, ["thunder"]],
 	"swish": [-7.0, ["swish_1", "swish_2", "swish_3"]],
 	"punch": [-3.0, ["punch_1", "punch_2", "punch_3", "punch_4"]],
 	"kick": [-4.0, ["kick_1", "kick_2", "kick_3", "kick_4"]],
@@ -44,6 +47,12 @@ const CUES := {
 # Ki move: [cue, tick it is heard on] (see powers.gd).
 const POWERS := {
 	"blast": ["blast", 8],
+	# Volt (see volt.gd).
+	"spark": ["zap", 6],
+	"flash_step": ["zap", 6],
+	"rising_arc": ["zap", 8],
+	"thunderclap": ["thunder", 10],
+	"thunder_drop": ["thunder", 40],
 	"laser": ["laser", 8],
 	"kame_fire": ["beam", 0],
 	"bomb_throw": ["throw_bomb", 0],
@@ -128,6 +137,8 @@ func cues(sim) -> Array[String]:
 		match ev.type:
 			"hit":
 				out.append(_hit_cue(ev))
+				if not ev.blocked and Volt.is_volt(sim.fighters[ev.i]):
+					out.append("zap")
 				struck[1 - ev.i] = true
 			"land":
 				out.append("slam" if ev.hard else "land")

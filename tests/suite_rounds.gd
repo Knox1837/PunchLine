@@ -121,7 +121,7 @@ func test_rounds_in_game(t) -> void:
 	t.check("Esc goes back to the intro screen", game.on_title, true)
 	game.command(KEY_N)
 	game.command(KEY_D)
-	t.check("which picks stage and fighter", [game.sim.stage_id, game.sim.picks[0]], ["ice", "brawler"])
+	t.check("which picks stage and fighter", [game.sim.stage_id, game.sim.picks[0]], ["ice", "volt"])
 	game.command(KEY_ENTER)
 	t.check("and Enter starts the match", [game.on_title, game.sim.fighters[0].x], [false, 300.0])
 	for node in [game.glow, game.voice, game.sfx, game.net.panel, game.net, game]:

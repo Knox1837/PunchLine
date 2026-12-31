@@ -4,6 +4,7 @@ extends RefCounted
 const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Volt := preload("res://scripts/sim/volt.gd")
 
 # The laser's entry is what it takes to start it; the beam itself is paid as it runs.
 const COST := {"blast": 15.0, "laser": 10.0, "kame": 30.0, "bomb": 100.0}
@@ -160,6 +161,12 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		"bomb_throw":
 			if f.t >= 26:
 				_end(f)
+		"spark", "flash_step", "thunder_drop", "chain_rush", "rising_arc":
+			Volt.tick(f, foe, sim)
+		"thunderclap":
+			Volt.tick(f, foe, sim)
+		"barrage":
+			Volt.tick(f, foe, sim)
 		"snowball":
 			if f.t == Snow.SCOOP:
 				Snow.throw(f, sim)
@@ -202,7 +209,15 @@ static func step_world(sim) -> void:
 			sim.projectiles.erase(p)
 		elif absf(p.x - foe.x) < 16.0 and p.y >= foe.y and p.y <= foe.body_top() and not foe.invulnerable() and not foe.slips():
 			sim.projectiles.erase(p)
-			sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)
+			if p.get("spark", false):
+				# No Static back, or it would pay for itself. A block stops the Mark.
+				var before: int = foe.hp
+				var guarded: bool = foe.blocking and foe.face == -owner.face
+				sim.power_hit(owner, foe, p.dmg, Vector2.ZERO, 0.34, 4, false)
+				if not guarded and foe.hp < before:
+					foe.mark = Volt.MARK_TICKS
+			else:
+				sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)
 	if sim.bomb.is_empty():
 		return
 	var b: Dictionary = sim.bomb

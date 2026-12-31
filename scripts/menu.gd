@@ -10,6 +10,7 @@ const GOLD := Color("ffd23f")
 const BLURBS := {
 	"brawler": "Fists and Ki powers",
 	"ninja": "Katana, kunai and double jump",
+	"volt": "Fast hits charge lightning",
 }
 
 var game: Node2D   # main.gd
