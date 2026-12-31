@@ -108,3 +108,13 @@ func test_thunder_drop(r) -> void:
 	drop(sim)
 	H.run(sim, [], ["block"], 80)
 	r.check("blocked, only 6 gets through", sim.fighters[1].hp, 94)
+
+func test_discharge(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	var v = sim.fighters[0]
+	v.ki = 100.0
+	H.tap(sim, 1, "punch")
+	H.idle(sim, 8)
+	H.tap(sim, 0, "ki")
+	r.check("Discharge costs 45", v.ki, 55.0)
+	r.check("and waits 10 s to be ready again", v.sub_cd > 590, true)

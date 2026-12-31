@@ -33,6 +33,9 @@ const DROP_LAND := 40         # tick it comes down, half a second later
 const DROP_TICKS := 62
 const DROP_WIDE := 70.0
 
+const BURST_COST := 45.0     # Discharge, Volt's combo breaker
+const BURST_COOLDOWN := 600
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
