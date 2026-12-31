@@ -328,4 +328,6 @@ Sound effects in `assets/audio/sfx` are edited from these CC0 packs:
 [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack), and
 [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) by Kenney.
 
+Volt's zap and thunder sounds were synthesised for this game.
+
 The Kamehameha voice lines in `assets/audio` are an original recording made for this game.
