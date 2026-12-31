@@ -17,6 +17,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
+const VoltFX := preload("res://scripts/volt_fx.gd")
 const Net := preload("res://scripts/net.gd")
 const Touch := preload("res://scripts/touch.gd")
 
@@ -65,6 +66,8 @@ var cam_x := 450.0   # stage x in the middle of the screen
 var cam_zoom := 1.0  # pulls back as the fighters separate
 var last_hp: Array = [100, 100]
 var shake := 0.0
+var zaps: Array = []   # short-lived lightning: {kind, at, to, life, max}
+var volt_seen: Array = [{}, {}]   # last tick's x, move and time, and the foe's health
 var flash := 0.0
 
 func _ready() -> void:
@@ -125,6 +128,8 @@ func _restart() -> void:
 	found = [0, 0]
 	last_hp = sim.fighters.map(func(f): return f.hp)
 	impacts = []
+	zaps = []
+	volt_seen = [{}, {}]
 	ghosts = []
 	callouts = []
 	slowmo = 0
@@ -159,6 +164,7 @@ func tick(inputs: Array = []) -> void:
 	if not frozen:
 		_animate()
 	_effects()
+	_volt_effects()
 	voice.update(sim.fighters)
 	sfx.update(sim)
 
@@ -515,8 +521,10 @@ func _draw() -> void:
 	# The stage darkens while a big power is in play.
 	if dim > 0.01:
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.05, dim))
+	if sim.fighters.any(func(p): return Volt.gone(p)):
+		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.08, 0.45))
 	for i in 2:
-		_trail(anims[i].trail, TINTS[i])
+		_trail(anims[i].trail, VoltFX.OUTER if Volt.is_volt(sim.fighters[i]) else TINTS[i])
 	for c in sim.clones:
 		if shades.has(c.owner):
 			_trail(shades[c.owner].trail, SHADOW)
@@ -916,20 +924,10 @@ func _world_fx() -> void:
 	for b in sim.projectiles:
 		var c: Color = [Color("38b6ff"), Color("ff4d6d")][b.owner]
 		if b.get("spark", false):
-			c = Color("7df9ff")
+			VoltFX.spark(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), sim.tick)
+			continue
 		FX.blast(self, Vector2(b.x, Sim.FLOOR - b.y), signf(b.vx), c, sim.tick)
-	for p in sim.fighters:
-		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and p.t < Volt.ARC_HIT + 10:
-			_lightning(p.x + p.face * 55.0, Sim.FLOOR - Volt.ARC_TOP, Sim.FLOOR)
-	for p in sim.fighters:
-		if Volt.gone(p):
-			var lit := 0.3 + 0.3 * sin(sim.tick * 0.9)
-			draw_rect(Rect2(p.strike_x - Volt.DROP_WIDE, Sim.FLOOR - 5.0, Volt.DROP_WIDE * 2.0, 8.0), Color(0.49, 0.98, 1.0, 0.4 + lit))
-		elif p.move == "thunder_drop" and p.t >= Volt.DROP_LAND and p.t < Volt.DROP_LAND + 12:
-			_lightning(p.strike_x, 0.0, Sim.FLOOR)
-	for p in sim.fighters:
-		if p.mark > 0:
-			_mark(Vector2(p.x, Sim.FLOOR - p.y - 150.0))
+	_draw_lightning()
 	for i in 2:
 		var p = sim.fighters[i]
 		# The ball being packed, in the throwing hand.
@@ -976,14 +974,101 @@ func _world_fx() -> void:
 	if not sim.boom.is_empty() and sim.boom.ttl > 0:
 		FX.explosion(self, Vector2(sim.boom.x, Sim.FLOOR), 1.0 - sim.boom.ttl / 20.0, sim.tick)
 
-## A jagged bolt from top to bottom at stage position x.
-func _lightning(x: float, top: float, bottom: float) -> void:
-	var points := PackedVector2Array()
-	for n in 9:
-		var side := 0.0 if n == 0 or n == 8 else (14.0 if (n + sim.tick / 2) % 2 == 0 else -14.0)
-		points.append(Vector2(x + side, lerpf(top, bottom, n / 8.0)))
-	draw_polyline(points, Color("7df9ff"), 6.0)
-	draw_polyline(points, Color.WHITE, 2.0)
+## Watches Volt from tick to tick and sets off the lightning for what changed.
+func _volt_effects() -> void:
+	for z in zaps.duplicate():
+		z.life -= 1
+		if z.life <= 0:
+			zaps.erase(z)
+	for i in 2:
+		var p = sim.fighters[i]
+		var foe = sim.fighters[1 - i]
+		var was: Dictionary = volt_seen[i]
+		volt_seen[i] = {"x": p.x, "y": p.y, "move": p.move, "t": p.t, "foe_hp": foe.hp}
+		if not Volt.is_volt(p) or was.is_empty():
+			continue
+		var from := Vector2(was.x, Sim.FLOOR - was.y - 70.0)
+		var here := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
+		# Flash Step and Chain Rush leave the path they took hanging in the air.
+		if p.move in ["flash_step", "chain_rush"] and absf(p.x - was.x) > 30.0:
+			_zap("path", from, here, 14)
+			_zap("nova", here, here, 10)
+		if foe.hp < was.foe_hp:
+			var at := Vector2(foe.x, Sim.FLOOR - foe.y - 70.0)
+			_zap("nova", at, at, 12)
+			shake = maxf(shake, 5.0)
+		if p.move == "thunder_drop" and p.t >= Volt.DROP_LAND and was.t < Volt.DROP_LAND:
+			var foot := Vector2(p.strike_x, Sim.FLOOR)
+			_zap("strike", foot, foot, 24)
+			shake = 24.0
+			flash = maxf(flash, 0.5)
+		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and was.t < Volt.ARC_HIT:
+			var foot := Vector2(p.x + p.face * 55.0, Sim.FLOOR)
+			_zap("pillar", foot, foot - Vector2(0, Volt.ARC_TOP + 40.0), 16)
+			shake = maxf(shake, 9.0)
+	for ev in sim.events:
+		if ev.type == "burst" and Volt.is_volt(sim.fighters[ev.i]):
+			var p = sim.fighters[ev.i]
+			var at := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
+			_zap("discharge", at, at, 20)
+			shake = maxf(shake, 14.0)
+			flash = maxf(flash, 0.35)
+
+func _zap(kind: String, at: Vector2, to: Vector2, life: int) -> void:
+	zaps.append({"kind": kind, "at": at, "to": to, "life": life, "max": life})
+
+func _draw_lightning() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		if p.mark > 0:
+			var body := Vector2(p.x, Sim.FLOOR - p.y - 65.0)
+			VoltFX.crackle(self, body, 50.0, 110.0, 3, 1.2, sim.tick, i * 100.0)
+			_mark(Vector2(p.x, Sim.FLOOR - p.y - 150.0))
+		if not Volt.is_volt(p):
+			continue
+		if Volt.gone(p):
+			VoltFX.warning(self, p.strike_x, Sim.FLOOR, Volt.DROP_WIDE, float(p.t - Volt.DROP_GONE) / (Volt.DROP_LAND - Volt.DROP_GONE), sim.tick)
+			continue
+		var centre := Vector2(p.x, Sim.FLOOR - p.y - 65.0)
+		# The fuller the meter, the more Volt crackles.
+		VoltFX.crackle(self, centre, 40.0, 110.0, int(p.ki / 20.0), 1.0, sim.tick, 40.0 + i)
+		# Every punch and kick drags lightning along the limb's path.
+		var trail: Array = anims[i].trail
+		for n in range(1, trail.size()):
+			if trail[n].id == trail[n - 1].id:
+				VoltFX.bolt(self, trail[n - 1].at, trail[n].at, 2.6, sim.tick / 2 + n, 0.9, 1)
+		if p.state == "power" and p.move in ["spark", "flash_step", "rising_arc", "thunder_drop", "chain_rush"]:
+			VoltFX.crackle(self, centre, 70.0, 130.0, 7, 1.8, sim.tick, 80.0 + i)
+	for z in zaps:
+		var k: float = 1.0 - float(z.life) / z.max
+		match z.kind:
+			"path":
+				VoltFX.bolt(self, z.at, z.to, 5.0 * (1.0 - k) + 1.0, sim.tick / 2, 1.0 - k, 4)
+			"nova":
+				VoltFX.nova(self, z.at, 60.0, 7, 2.2, k, sim.tick)
+			"discharge":
+				VoltFX.nova(self, z.at, 190.0, 14, 4.0, k, sim.tick)
+				draw_arc(z.at, 30.0 + 150.0 * k, 0.0, TAU, 48, Color(VoltFX.MID, 1.0 - k), 4.0, true)
+			"pillar":
+				VoltFX.bolt(self, z.at, z.to, 8.0 * (1.0 - k) + 1.0, sim.tick / 2, 1.0 - k, 4)
+				VoltFX.bolt(self, z.at, z.to + Vector2(30, 20), 3.0, sim.tick / 2 + 9, 1.0 - k, 2)
+				VoltFX.crackle(self, z.at, 110.0, 20.0, 8, 1.6, sim.tick, 7.0, 1.0 - k)
+			"strike":
+				VoltFX.strike(self, z.at.x, z.at.y, k, sim.tick)
+
+## Additive light behind the lightning, on the glow layer.
+func _volt_glow() -> void:
+	for p in sim.fighters:
+		if Volt.is_volt(p) and not Volt.gone(p) and p.ki >= 40.0:
+			FX.aura_glow(glow, Vector2(p.x, Sim.FLOOR - p.y), VoltFX.OUTER, p.ki / 250.0, sim.tick)
+	for b in sim.projectiles:
+		if b.get("spark", false):
+			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 14.0, sim.tick)
+	for z in zaps:
+		var fade: float = float(z.life) / z.max
+		var size := 420.0 if z.kind == "strike" else (260.0 if z.kind in ["discharge", "pillar"] else 110.0)
+		var at: Vector2 = z.to if z.kind == "path" else (z.at + z.to) * 0.5
+		FX._sprite(glow, "orb", at, Vector2(size, size), Color(VoltFX.OUTER, fade))
 
 ## A small bolt over a fighter that Volt has Marked.
 func _mark(at: Vector2) -> void:
@@ -999,6 +1084,7 @@ func _draw_glow() -> void:
 			_volcano_glow()
 		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
+	_volt_glow()
 	if _beams_locked():
 		FX.clash_glow(glow, _clash_at(), _clash_size(), sim.tick)
 	for i in 2:
