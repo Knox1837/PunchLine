@@ -23,6 +23,7 @@ config/features=PackedStringArray("4.8")
 window/size/viewport_width=900
 window/size/viewport_height=520
 window/stretch/mode="canvas_items"
+window/handheld/orientation=4
 
 [rendering]
 
