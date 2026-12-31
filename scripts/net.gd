@@ -8,6 +8,11 @@ const PORT := 8910
 const PROTOCOL := 1       # raise this when a change makes old copies disagree
 const CHECK_EVERY := 60   # ticks between checks that both games still agree
 const ACTIONS := ["left", "right", "jump", "block", "punch", "kick", "ki"]
+const FIND_PORT := 8911   # where a host answers "is anyone there?"
+const FIND_ASK := "PunchLine?"
+const FIND_HERE := "PunchLine!"
+const FIND_EVERY := 0.5   # seconds between calls
+const FIND_FOR := 6.0     # and how long before giving up
 
 var game: Node2D          # main.gd
 var side := 0             # 0 = Blue (host), 1 = Red (guest)
@@ -25,6 +30,11 @@ var desynced := false
 var waiting := 0          # ticks spent waiting for the other side
 var rtt_ms := 100
 var sample: Callable      # reads this player's keys
+var beacon: PacketPeerUDP   # a host listening for players nearby
+var finder: PacketPeerUDP   # a player looking for a host
+var find_at: Array = []     # the addresses being asked
+var find_left := 0.0
+var find_wait := 0.0
 
 var panel: PanelContainer
 var status: Label
@@ -74,10 +84,71 @@ func host() -> void:
 		return
 	multiplayer.multiplayer_peer = enet
 	side = 0
-	var codes := invite_codes()
+	beacon = PacketPeerUDP.new()
+	if beacon.bind(FIND_PORT, "0.0.0.0") != OK:
+		beacon = null   # the invite code still works
+	var codes := invite_codes(game.mobile)
 	if not codes.is_empty():
 		address.text = codes[0]
-	status.text = "Hosting. Send your friend one of these:\n%s\nWaiting for them to join..." % "\n".join(codes)
+	status.text = "Hosting. On the same Wi-Fi or hotspot, your friend can press Find a nearby game. Or send them a code:\n%s\nWaiting..." % ", ".join(codes)
+
+## Looks for a host on this Wi-Fi or hotspot and joins the first to answer.
+func find(targets: Array = []) -> void:
+	leave("")
+	finder = PacketPeerUDP.new()
+	if finder.bind(0, "0.0.0.0") != OK:
+		finder = null
+		status.text = "Could not search. Type the invite code instead."
+		return
+	finder.set_broadcast_enabled(true)
+	find_at = targets if not targets.is_empty() else find_targets(IP.get_local_addresses())
+	find_left = FIND_FOR
+	find_wait = 0.0
+	status.text = "Looking for a nearby game..."
+
+## Where to call: everyone on each network, and its first address, which on a
+## phone's hotspot is the phone itself (some phones drop calls to everyone).
+static func find_targets(addresses: PackedStringArray) -> Array:
+	var out: Array = ["255.255.255.255"]
+	for ip in addresses:
+		if _usable(ip):
+			var net := ip.substr(0, ip.rfind(".") + 1)
+			for target in [net + "1", net + "255"]:
+				if not out.has(target):
+					out.append(target)
+	return out
+
+func _process(delta: float) -> void:
+	_answer_calls()
+	if finder != null:
+		_search(delta)
+
+func _answer_calls() -> void:
+	while beacon != null and beacon.get_available_packet_count() > 0:
+		var asked := beacon.get_packet().get_string_from_utf8()
+		if asked == FIND_ASK and peer_id == 0:
+			beacon.set_dest_address(beacon.get_packet_ip(), beacon.get_packet_port())
+			beacon.put_packet((FIND_HERE + str(PROTOCOL)).to_utf8_buffer())
+
+func _search(delta: float) -> void:
+	while finder.get_available_packet_count() > 0:
+		var answer := finder.get_packet().get_string_from_utf8()
+		if not answer.begins_with(FIND_HERE):
+			continue
+		if answer != FIND_HERE + str(PROTOCOL):
+			leave("You two have different versions of the game.")
+		else:
+			join(finder.get_packet_ip())
+		return
+	find_left -= delta
+	find_wait -= delta
+	if find_left <= 0.0:
+		leave("No game found. Check that you share a Wi-Fi or hotspot and your friend is hosting.")
+	elif find_wait <= 0.0:
+		find_wait = FIND_EVERY
+		for target in find_at:
+			finder.set_dest_address(target, FIND_PORT)
+			finder.put_packet(FIND_ASK.to_utf8_buffer())
 
 func join(code: String) -> void:
 	leave("")
@@ -102,21 +173,29 @@ func leave(message: String = "You left the online game.") -> void:
 	if old is ENetMultiplayerPeer:
 		old.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	beacon = null   # dropping these closes their sockets
+	finder = null
 	status.text = message
 	badge.text = ""
 	if was_running:
 		game.start_match(game.sim.stage_id, game.sim.picks)
 		panel.visible = true
 
-## This computer's IPv4 addresses, the likeliest one first.
-static func invite_codes() -> Array:
+## This device's IPv4 addresses, the likeliest one first.
+static func invite_codes(mobile := false) -> Array:
 	var out: Array = []
 	for ip in IP.get_local_addresses():
-		if ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
+		if _usable(ip):
 			out.append(ip)
-	# 100.x is usually Tailscale, which works over the internet.
-	out.sort_custom(func(a, b): return a.begins_with("100.") and not b.begins_with("100."))
+	# 100.x is usually Tailscale, which works over the internet. A phone also has
+	# mobile data addresses, so there the hotspot or Wi-Fi one goes first.
+	var first: Array = ["192.168.", "172."] if mobile else ["100."]
+	var likely := func(ip: String) -> bool: return first.any(func(start): return ip.begins_with(start))
+	out.sort_custom(func(a, b): return likely.call(a) and not likely.call(b))
 	return out
+
+static func _usable(ip: String) -> bool:
+	return ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254.")
 
 func _on_peer_connected(id: int) -> void:
 	peer_id = id
@@ -299,13 +378,18 @@ func _build_ui() -> void:
 	if game.mobile:
 		_button(box, "Close", func(): panel.visible = false)
 	_button(box, "Host a match", host)
+	_button(box, "Find a nearby game", func(): find())
 	address = LineEdit.new()
 	address.placeholder_text = "Friend's invite code, e.g. 192.168.1.20"
 	address.text_submitted.connect(join)
 	box.add_child(address)
 	_button(box, "Join", func(): join(address.text))
-	_button(box, "Copy code", func(): DisplayServer.clipboard_set(address.text))
-	_button(box, "Leave", leave)
+	var row := HBoxContainer.new()   # side by side, to fit a phone's screen
+	box.add_child(row)
+	_button(row, "Copy code", func(): DisplayServer.clipboard_set(address.text))
+	_button(row, "Leave", leave)
+	for b in row.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size = Vector2(380, 0)
