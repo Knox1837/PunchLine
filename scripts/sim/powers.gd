@@ -163,6 +163,8 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 				_end(f)
 		"spark", "flash_step", "thunder_drop", "chain_rush", "rising_arc":
 			Volt.tick(f, foe, sim)
+		"thunderclap":
+			Volt.tick(f, foe, sim)
 		"snowball":
 			if f.t == Snow.SCOOP:
 				Snow.throw(f, sim)

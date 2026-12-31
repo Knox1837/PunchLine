@@ -118,3 +118,32 @@ func test_discharge(r) -> void:
 	H.tap(sim, 0, "ki")
 	r.check("Discharge costs 45", v.ki, 55.0)
 	r.check("and waits 10 s to be ready again", v.sub_cd > 590, true)
+
+func test_thunderclap(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 50.0
+	H.run(sim, ["block", "kick"], [], 1)
+	H.idle(sim, 14)
+	r.check("Thunderclap does 12 to a foe close by", sim.fighters[1].hp, 88)
+	r.check("and costs 35 Static", sim.fighters[0].ki < 16.0, true)
+
+	sim = volt_at(300.0, 700.0)
+	sim.fighters[0].ki = 50.0
+	H.run(sim, ["block", "kick"], [], 1)
+	H.idle(sim, 14)
+	r.check("Thunderclap misses a foe far away", sim.fighters[1].hp, 100)
+
+func test_overload(r) -> void:
+	var sim = volt_at(300.0, 700.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	r.check("a full meter starts Electrical Overload", sim.fighters[0].overload > 0, true)
+	H.idle(sim, 302)
+	r.check("the surge ends and the meter empties", sim.fighters[0].ki, 0.0)
+
+	sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 100.0
+	H.idle(sim, 1)
+	H.tap(sim, 0, "punch")
+	H.idle(sim, 20)
+	r.check("Overload adds 3 to a punch", sim.fighters[1].hp, 93)

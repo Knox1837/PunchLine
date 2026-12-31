@@ -1002,6 +1002,9 @@ func _volt_effects() -> void:
 			_zap("strike", foot, foot, 24)
 			shake = 24.0
 			flash = maxf(flash, 0.5)
+		if p.move == "thunderclap" and p.t == Volt.CLAP_TICK and was.t != Volt.CLAP_TICK:
+			_zap("clap", Vector2(p.x, Sim.FLOOR), Vector2(p.x, Sim.FLOOR), 18)
+			shake = maxf(shake, 14.0)
 		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and was.t < Volt.ARC_HIT:
 			var foot := Vector2(p.x + p.face * 55.0, Sim.FLOOR)
 			_zap("pillar", foot, foot - Vector2(0, Volt.ARC_TOP + 40.0), 16)
@@ -1031,7 +1034,7 @@ func _draw_lightning() -> void:
 			continue
 		var centre := Vector2(p.x, Sim.FLOOR - p.y - 65.0)
 		# The fuller the meter, the more Volt crackles.
-		VoltFX.crackle(self, centre, 40.0, 110.0, int(p.ki / 20.0), 1.0, sim.tick, 40.0 + i)
+		VoltFX.crackle(self, centre, 40.0, 110.0, (12 if Volt.overloaded(p) else int(p.ki / 20.0)), 1.0, sim.tick, 40.0 + i)
 		# Every punch and kick drags lightning along the limb's path.
 		var trail: Array = anims[i].trail
 		for n in range(1, trail.size()):
@@ -1055,12 +1058,14 @@ func _draw_lightning() -> void:
 				VoltFX.crackle(self, z.at, 110.0, 20.0, 8, 1.6, sim.tick, 7.0, 1.0 - k)
 			"strike":
 				VoltFX.strike(self, z.at.x, z.at.y, k, sim.tick)
+			"clap":
+				VoltFX.clap(self, z.at, Volt.CLAP_RANGE, k, sim.tick)
 
 ## Additive light behind the lightning, on the glow layer.
 func _volt_glow() -> void:
 	for p in sim.fighters:
 		if Volt.is_volt(p) and not Volt.gone(p) and p.ki >= 40.0:
-			FX.aura_glow(glow, Vector2(p.x, Sim.FLOOR - p.y), VoltFX.OUTER, p.ki / 250.0, sim.tick)
+			FX.aura_glow(glow, Vector2(p.x, Sim.FLOOR - p.y), VoltFX.OUTER, 1.0 if Volt.overloaded(p) else p.ki / 250.0, sim.tick)
 	for b in sim.projectiles:
 		if b.get("spark", false):
 			FX.charge_glow(glow, Vector2(b.x, Sim.FLOOR - b.y), 14.0, sim.tick)
@@ -1465,6 +1470,8 @@ func _hud() -> void:
 			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
 		if Volt.is_volt(p) and p.ki >= Volt.DROP_COST:
 			_text("THUNDER DROP READY:  AWAY + KI", x, 74, 13, Color("7df9ff"), 370)
+		if Volt.overloaded(p):
+			_text("OVERLOAD  %d s" % ceili(p.overload / 60.0), x, 146, 16, Color("7df9ff"), 370)
 		if p.overdrive > 0:
 			_text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and sim.fighters[1 - i].state in ["hitstun", "launched"]
