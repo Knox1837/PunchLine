@@ -124,5 +124,12 @@ func test_rounds_in_game(t) -> void:
 	t.check("which picks stage and fighter", [game.sim.stage_id, game.sim.picks[0]], ["ice", "volt"])
 	game.command(KEY_ENTER)
 	t.check("and Enter starts the match", [game.on_title, game.sim.fighters[0].x], [false, 300.0])
+	game.command(KEY_ESCAPE)
+	game.start_fight()
+	for i in 300:
+		if game.walkin < 0:
+			break
+		game._physics_process(0.0)
+	t.check("the entrance ends with both on their marks", [game.walkin, game.sim.fighters[0].x, game.sim.fighters[1].x], [-1, 300.0, 600.0])
 	for node in [game.glow, game.voice, game.sfx, game.net.panel, game.net, game]:
 		node.free()
