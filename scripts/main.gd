@@ -1,6 +1,8 @@
 extends "res://scripts/view/feedback.gd"
 ## The game itself: menus, input, the tick and the order things are drawn in.
 
+const WalkIn := preload("res://scripts/walkin.gd")
+
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
 	var w := get_window()
@@ -34,6 +36,11 @@ func _ready() -> void:
 	draw.connect(glow.queue_redraw)
 	show_title()
 
+## A tap or click skips the entrance.
+func _unhandled_input(event: InputEvent) -> void:
+	if walkin > 10 and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		_restart()
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
@@ -46,6 +53,8 @@ func command(code: int) -> void:
 		return
 	if on_title:
 		_title_key(code)
+	elif walkin >= 0 and code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		_restart()   # skip the entrance
 	elif code == KEY_ESCAPE:
 		show_title()
 	elif code == KEY_R:
@@ -69,6 +78,7 @@ func show_title() -> void:
 func start_fight() -> void:
 	on_title = false
 	_restart()
+	walkin = 0
 
 func choose_stage(id: String) -> void:
 	sim.stage_id = id
@@ -98,6 +108,7 @@ func _refresh_menu() -> void:
 
 ## A new match: the score goes back to nothing.
 func _restart() -> void:
+	walkin = -1
 	rounds = Rounds.new()
 	if announcer != null:
 		announcer.stop()
@@ -149,6 +160,9 @@ func _physics_process(_delta: float) -> void:
 		for i in 2:
 			anims[i].update(sim.fighters[i], sim)
 		queue_redraw()
+		return
+	if walkin >= 0:
+		WalkIn.step(self)
 		return
 	# The knockout plays out at a third of the speed.
 	if slowmo > 0:
@@ -255,7 +269,7 @@ func _draw() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.life / 14.0
 		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
-	if not on_title:
+	if not on_title and walkin < 0:
 		_prompts()
 	for c in callouts:
 		var rise: float = (40 - c.life) * 0.6
@@ -270,7 +284,9 @@ func _draw() -> void:
 			_kunai_cut()
 		else:
 			_volcano_cut()
-	elif not on_title:
+	elif not on_title and walkin < 0:
 		_hud()
 	if flash > 0.01:
 		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
+	if walkin >= 0:
+		WalkIn.draw(self)
