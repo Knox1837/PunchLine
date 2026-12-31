@@ -127,6 +127,8 @@ var mark := 0                # ticks left on the Mark Volt has put on this fight
 var rushed := false           # already Chain Rushed in the current string
 var strike_x := 0.0           # where a Thunder Drop will land
 var overload := 0          # ticks of Electrical Overload left (see volt.gd)
+var cage_cd := 0             # ticks until Volt can cast Electric Cage again
+var caged := 0               # ticks left held in an Electric Cage
 var idle_ticks := 0          # ticks since Volt last landed a hit
 var aim := 0.0              # height the eye beam points at
 var beam_to := Vector2.ZERO # where the eye beam ends: stage x, height
@@ -509,6 +511,9 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 			parry_cd = PARRY_COOLDOWN
 		if p_kick and Volt.can_clap(self):
 			Volt.clap(self)
+			return
+		if p_punch and Volt.can_cage(self):
+			Volt.cage(self, foe)
 			return
 		if p_punch and sim.stage.snowballs:
 			Snow.scoop(self)

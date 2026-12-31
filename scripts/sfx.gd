@@ -52,6 +52,10 @@ const POWERS := {
 	"flash_step": ["zap", 6],
 	"rising_arc": ["zap", 8],
 	"thunderclap": ["thunder", 10],
+	"volt_cyclone": ["zap", 5],
+	"electric_cage": ["thunder", 14],
+	"spear_throw": ["zap", 1],
+	"thunder_dragon": ["thunder", 20],
 	"thunder_drop": ["thunder", 40],
 	"laser": ["laser", 8],
 	"kame_fire": ["beam", 0],
@@ -61,6 +65,7 @@ const POWERS := {
 # Kamehameha ones stay low, under the voice.
 const LOOPS := {
 	"powerup": [-8.0, "aura_loop"],
+	"spear_charge": [-10.0, "charge_loop"],
 	"bomb_charge": [-8.0, "charge_loop"],
 	"kame_charge": [-16.0, "charge_loop"],
 	"kame_fire": [-14.0, "beam_loop"],
