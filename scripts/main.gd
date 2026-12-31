@@ -1002,6 +1002,9 @@ func _volt_effects() -> void:
 			_zap("strike", foot, foot, 24)
 			shake = 24.0
 			flash = maxf(flash, 0.5)
+		if p.move == "thunderclap" and p.t == Volt.CLAP_TICK and was.t != Volt.CLAP_TICK:
+			_zap("clap", Vector2(p.x, Sim.FLOOR), Vector2(p.x, Sim.FLOOR), 18)
+			shake = maxf(shake, 14.0)
 		if p.move == "rising_arc" and p.t >= Volt.ARC_HIT and was.t < Volt.ARC_HIT:
 			var foot := Vector2(p.x + p.face * 55.0, Sim.FLOOR)
 			_zap("pillar", foot, foot - Vector2(0, Volt.ARC_TOP + 40.0), 16)
@@ -1055,6 +1058,8 @@ func _draw_lightning() -> void:
 				VoltFX.crackle(self, z.at, 110.0, 20.0, 8, 1.6, sim.tick, 7.0, 1.0 - k)
 			"strike":
 				VoltFX.strike(self, z.at.x, z.at.y, k, sim.tick)
+			"clap":
+				VoltFX.clap(self, z.at, Volt.CLAP_RANGE, k, sim.tick)
 
 ## Additive light behind the lightning, on the glow layer.
 func _volt_glow() -> void:
