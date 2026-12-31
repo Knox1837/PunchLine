@@ -74,3 +74,15 @@ func test_rising_arc(r) -> void:
 	H.run(sim, ["block", "ki"], [], 1)
 	H.idle(sim, 30)
 	r.check("a missed Arc leaves Volt open", sim.fighters[0].move, "rising_arc")
+
+func test_chain_rush(r) -> void:
+	var sim = volt_at(300.0, 360.0)
+	sim.fighters[0].ki = 100.0
+	H.tap(sim, 0, "kick")
+	H.idle(sim, 16)
+	var before: int = sim.fighters[1].hp
+	H.tap(sim, 0, "ki")
+	r.check("Ki in a combo on a Marked foe starts Chain Rush", sim.fighters[0].move, "chain_rush")
+	H.idle(sim, 60)
+	r.check("three hits do 18", before - sim.fighters[1].hp, 18)
+	r.check("the Mark is spent", sim.fighters[1].mark, 0)
