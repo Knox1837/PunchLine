@@ -86,3 +86,25 @@ func test_chain_rush(r) -> void:
 	H.idle(sim, 60)
 	r.check("three hits do 18", before - sim.fighters[1].hp, 18)
 	r.check("the Mark is spent", sim.fighters[1].mark, 0)
+
+static func drop(sim) -> void:
+	sim.fighters[0].ki = 100.0
+	H.run(sim, ["left", "ki"], [], 1)
+
+func test_thunder_drop(r) -> void:
+	var sim = volt_at(300.0, 700.0)
+	drop(sim)
+	H.idle(sim, 80)
+	r.check("Thunder Drop does 28", sim.fighters[1].hp, 72)
+
+	sim = volt_at(300.0, 700.0)
+	drop(sim)
+	H.idle(sim, 12)
+	H.run(sim, [], ["right"], 30)
+	H.idle(sim, 30)
+	r.check("walking out of it avoids it", sim.fighters[1].hp, 100)
+
+	sim = volt_at(300.0, 700.0)
+	drop(sim)
+	H.run(sim, [], ["block"], 80)
+	r.check("blocked, only 6 gets through", sim.fighters[1].hp, 94)

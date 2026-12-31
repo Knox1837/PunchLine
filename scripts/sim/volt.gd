@@ -25,6 +25,14 @@ const RUSH_DMG := 6         # three times over
 const RUSH_HITS := [4, 12, 20]
 const RUSH_TICKS := 32
 
+const DROP_COST := 100.0     # the whole meter, never discounted
+const DROP_DMG := 28
+const DROP_CHIP := 0.22       # 6 through a block
+const DROP_GONE := 10         # tick Volt leaves; a hit before then stops it
+const DROP_LAND := 40         # tick it comes down, half a second later
+const DROP_TICKS := 62
+const DROP_WIDE := 70.0
+
 const STEP_COST := 20.0
 const STEP_AT := 6          # the tick Volt moves; it can be hit out before then
 const STEP_TICKS := 14
@@ -48,7 +56,11 @@ static func press(f, inp: Dictionary, sim) -> void:
 	if f.y > 0.0 or f.state != "normal":
 		return
 	var toward: bool = inp.get("right" if f.face == 1 else "left", false)
-	if inp.get("block", false) and f.ki >= f.cost(ARC_COST):
+	var away: bool = inp.get("left" if f.face == 1 else "right", false)
+	if away and f.ki >= DROP_COST:
+		f.ki = 0.0
+		_begin(f, "thunder_drop")
+	elif inp.get("block", false) and f.ki >= f.cost(ARC_COST):
 		f.ki -= f.cost(ARC_COST)
 		_begin(f, "rising_arc")
 	elif toward and f.ki >= f.cost(STEP_COST):
@@ -77,6 +89,10 @@ static func tick(f, foe, sim) -> void:
 		if n >= 0:
 			_rush_hit(f, foe, sim, n)
 		if f.t >= RUSH_TICKS:
+			_end(f)
+	elif f.move == "thunder_drop":
+		_drop(f, foe, sim)
+		if f.t >= DROP_TICKS:
 			_end(f)
 	elif f.move == "spark":
 		if f.t == SPARK_RELEASE:
@@ -124,6 +140,22 @@ static func _rush_hit(f, foe, sim, n: int) -> void:
 	f.face = 1 if foe.x >= f.x else -1
 	var launch := Vector2(4.0, 10.0) if n == RUSH_HITS.size() - 1 else Vector2.ZERO
 	sim.power_hit(f, foe, RUSH_DMG, launch, 0.25, 4, false)
+
+static func gone(f) -> bool:
+	return f.state == "power" and f.move == "thunder_drop" and f.t >= DROP_GONE and f.t < DROP_LAND
+
+## Aimed where the foe stood as Volt left, so moving away beats it.
+static func _drop(f, foe, sim) -> void:
+	if f.t == DROP_GONE:
+		f.strike_x = foe.x
+	if gone(f):
+		f.grace = 2
+	if f.t != DROP_LAND:
+		return
+	f.x = clampf(f.strike_x - f.face * 20.0, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	if absf(foe.x - f.strike_x) < DROP_WIDE and foe.y < 90.0 and not foe.invulnerable():
+		f.face = 1 if foe.x >= f.x else -1
+		sim.power_hit(f, foe, DROP_DMG, Vector2(4.0, 11.0), DROP_CHIP, 12, false)
 
 ## Only one Spark Shot may be on screen for each player.
 static func _spark_out(sim, i: int) -> bool:
