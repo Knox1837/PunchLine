@@ -32,6 +32,7 @@ var open_button: Button
 var menu: PanelContainer
 var mine_button: Button
 var cpu_button: Button
+var title_button: Button
 
 ## Phones get this layout. `-- --touch` shows it on a computer for testing.
 static func wanted() -> bool:
@@ -47,9 +48,9 @@ func _ready() -> void:
 	add_child(pad)
 	_build_menu()
 
-## True while the menu or the online panel is up.
+## True while a menu, the intro screen or the online panel is up.
 func covered() -> bool:
-	return menu.visible or game.net.panel_open()
+	return menu.visible or game.on_title or game.net.panel_open()
 
 static func solid_panel() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -141,7 +142,7 @@ func _process(_delta: float) -> void:
 	if covered() and pad.visible:
 		release_all()
 	pad.visible = not covered()
-	open_button.visible = not game.net.panel_open()
+	open_button.visible = not game.net.panel_open() and not game.on_title
 	pad.queue_redraw()
 
 func _draw_pad() -> void:
@@ -177,6 +178,7 @@ func _build_menu() -> void:
 	mine_button = _button(box, "My fighter", _choose.bind(KEY_1))
 	cpu_button = _button(box, "CPU fighter", _choose.bind(KEY_2))
 	_button(box, "Play with a friend", _choose.bind(KEY_M))
+	title_button = _button(box, "Character select", _choose.bind(KEY_ESCAPE))
 
 func _toggle_menu() -> void:
 	menu.visible = not menu.visible
@@ -187,6 +189,7 @@ func _toggle_menu() -> void:
 	mine_button.text = "My fighter: %s" % game.sim.fighters[side].kit.name
 	cpu_button.text = "CPU fighter: %s" % game.sim.fighters[1].kit.name
 	cpu_button.visible = not online
+	title_button.visible = not online
 
 func _choose(key: int) -> void:
 	menu.visible = false

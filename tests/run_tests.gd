@@ -15,6 +15,7 @@ const SUITES := [
 	preload("res://tests/suite_ninja.gd"),
 	preload("res://tests/suite_moves2.gd"),
 	preload("res://tests/suite_touch.gd"),
+	preload("res://tests/suite_rounds.gd"),
 	preload("res://tests/suite_volt.gd"),
 ]
 var failed := 0
