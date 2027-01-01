@@ -7,6 +7,10 @@ const CHAIN_LATE := 8   # a chain press is accepted this many ticks into recover
 const BUFFER := 8       # ticks a press made while not actionable stays buffered
 
 const MOVES := {
+	"snap": {"startup": 8, "hold": 4, "recovery": 11, "reach": 96.0, "dmg": 4, "kb": 3.3, "lunge": 2.0, "stop": 6, "stun": 18, "launch": null, "next": {"punch": "cross", "kick": "sweep"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
+	"high_snap": {"startup": 8, "hold": 4, "recovery": 12, "reach": 98.0, "dmg": 5, "kb": 4.0, "lunge": 2.0, "stop": 6, "stun": 19, "launch": null, "next": {"punch": "uppercut", "kick": "roundhouse"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
+	"side_kick": {"startup": 9, "hold": 5, "recovery": 13, "reach": 104.0, "dmg": 6, "kb": 4.8, "lunge": 2.0, "stop": 6, "stun": 19, "launch": null, "next": {"punch": "cross", "kick": "spin"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
+	"rising_heel": {"startup": 10, "hold": 5, "recovery": 15, "reach": 108.0, "dmg": 9, "kb": 0.0, "lunge": 2.0, "stop": 6, "stun": 0, "launch": Vector2(0.6, 12.0), "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "RISING HEEL!", "jump_cancel": true},
 	"jab": {
 		"startup": 6, "hold": 4, "recovery": 9,
 		"reach": 80.0, "dmg": 4, "kb": 3.3, "lunge": 3.2, "stop": 4, "stun": 18,
