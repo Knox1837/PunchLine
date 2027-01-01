@@ -193,7 +193,10 @@ func _build_menu() -> void:
 	menu.add_child(box)
 	_button(box, "Resume", _toggle_menu)
 	_button(box, "Move buttons", _begin_layout_edit)
-	_button(box, "Combo list", _open_combos)
+	var pair := HBoxContainer.new()
+	box.add_child(pair)
+	_button(pair, "Combo list", _open_combos).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(pair, "FPS", _toggle_fps).custom_minimum_size.x = 80
 	_button(box, "Restart", _choose.bind(KEY_R))
 	_button(box, "Next stage", _choose.bind(KEY_N))
 	mine_button = _button(box, "My fighter", _choose.bind(KEY_1))
@@ -218,6 +221,10 @@ func _toggle_menu() -> void:
 	cpu_button.text = "CPU fighter: %s" % game.sim.fighters[1].kit.name
 	cpu_button.visible = not online
 	title_button.visible = not online
+
+func _toggle_fps() -> void:
+	menu.visible = false
+	game.fps.toggle()
 
 func _open_combos() -> void:
 	menu.visible = false

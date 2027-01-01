@@ -6,13 +6,6 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Style := preload("res://scripts/ui/ui_style.gd")
 
 const Registry := preload("res://scripts/fighters/registry.gd")
-const BADGES := {
-	"brawler": preload("res://scripts/fighters/brawler/badge.gd"),
-	"ninja": preload("res://scripts/fighters/ninja/badge.gd"),
-	"volt": preload("res://scripts/fighters/volt/badge.gd"),
-	"kicker": preload("res://scripts/fighters/kicker/badge.gd"),
-	"cinder": preload("res://scripts/fighters/cinder/badge.gd"),
-}
 
 var id := "brawler"
 var picked: Array = [false, false]   # by Blue, by Red
@@ -33,7 +26,7 @@ func _draw() -> void:
 	var chosen: bool = picked[0] or picked[1]
 	draw_colored_polygon(face, Color(0.09, 0.03, 0.06, 0.95))
 	draw_colored_polygon(PackedVector2Array([Vector2(8, 0), Vector2(w, 0), Vector2(w - 5, h * 0.62), Vector2(3, h * 0.78)]), Color(color, 0.5 if is_hovered() or chosen else 0.22))
-	BADGES[id].draw(self, Vector2(w * 0.5, h * 0.4), color.lightened(0.35))
+	Registry.badge_for(id).draw(self, Vector2(w * 0.5, h * 0.4), color.lightened(0.35))
 	var edge := face.duplicate()
 	edge.append(face[0])
 	draw_polyline(edge, Style.GOLD if chosen else (Style.BONE if is_hovered() else Style.BLOOD), 3.0 if chosen else 2.0, true)

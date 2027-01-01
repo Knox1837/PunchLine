@@ -4,6 +4,9 @@ extends "res://scripts/view/stage_view.gd"
 const WalkIn := preload("res://scripts/view/scenes/walkin.gd")
 const Victory := preload("res://scripts/view/scenes/victory.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
+const Fps := preload("res://scripts/ui/fps.gd")
+
+var fps: Fps
 
 func _init() -> void:
 	voice = Voice.new()
@@ -39,6 +42,8 @@ func _ready() -> void:
 	var panels := Panels.new()
 	panels.game = self
 	add_child(panels)
+	fps = Fps.new()
+	add_child(fps)
 	show_title()
 
 ## A tap or click skips the entrance.

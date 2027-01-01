@@ -3,19 +3,13 @@ extends RefCounted
 ## It poses the real fighters but never steps the sim. _restart() puts them back.
 ## Each fighter's part is in its own folder's entrance.gd.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Hud := preload("res://scripts/view/hud.gd")
 const Feedback := preload("res://scripts/view/feedback.gd")
 const Lightning := preload("res://scripts/fighters/volt/lightning.gd")
 
-const ENTRANCES := {
-	"brawler": preload("res://scripts/fighters/brawler/entrance.gd"),
-	"ninja": preload("res://scripts/fighters/ninja/entrance.gd"),
-	"volt": preload("res://scripts/fighters/volt/entrance.gd"),
-	"kicker": preload("res://scripts/fighters/kicker/entrance.gd"),
-	"cinder": preload("res://scripts/fighters/cinder/entrance.gd"),
-}
 
 const CARD := 90      # ticks of black with the names
 const ARRIVE := 90    # ticks to reach the mark
@@ -25,7 +19,7 @@ const END := 270      # 4.5 s, plus the Ninja's turn if he has to wait for it
 static func _length(picks: Array) -> int:
 	var more := 0
 	for id in picks:
-		more = maxi(more, maxi(ENTRANCES[id].wait(picks), ENTRANCES[id].extra_ticks()))
+		more = maxi(more, maxi(Registry.entrance_for(id).wait(picks), Registry.entrance_for(id).extra_ticks()))
 	return END + more
 
 
@@ -57,7 +51,7 @@ static func _pose(game, i: int, t: int) -> void:
 	var anim = game.anims[i]
 	anim.forced = ""
 	f.vx = 0.0
-	ENTRANCES[f.kit_id].pose(game, f, anim, t, mark, from)
+	Registry.entrance_for(f.kit_id).pose(game, f, anim, t, mark, from)
 
 ## Streaks, craters, blades and leaves. The camera is at rest, so these are
 ## drawn straight in stage coordinates.
@@ -65,11 +59,11 @@ static func _flourishes(game, t: int) -> void:
 	var picks: Array = game.sim.picks
 	var kinds: Array = [picks[0]] if picks[0] == picks[1] else picks
 	for id in kinds:
-		ENTRANCES[id].under(game, t)
+		Registry.entrance_for(id).under(game, t)
 	for i in 2:
-		ENTRANCES[picks[i]].side(game, i, t)
+		Registry.entrance_for(picks[i]).side(game, i, t)
 	for id in kinds:
-		ENTRANCES[id].over(game, t)
+		Registry.entrance_for(id).over(game, t)
 
 
 static func draw(game) -> void:

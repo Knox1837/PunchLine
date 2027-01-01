@@ -90,6 +90,8 @@ func _pause() -> void:
 	var rows: Array = [["Resume", func(): game.overlay = ""], ["Combo list", func(): game.overlay = "combos"]]
 	if not game.mobile:
 		rows.append(["Controls", func(): game.overlay = "controls"])
+	else:
+		rows.append(["FPS counter: " + ("on" if game.fps.visible else "off"), func(): _change(game.fps.toggle)])
 	var t = game.training
 	if t != null:
 		rows.append(["CPU vs CPU: " + ("on" if t.watch else "off"), func(): _change(_toggle_watch)])

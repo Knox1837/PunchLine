@@ -3,17 +3,11 @@ extends RefCounted
 ## both online peers share, so they stay in step. Each fighter's part is in its
 ## own folder's victory.gd.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Hud := preload("res://scripts/view/hud.gd")
 
-const SCENES := {
-	"brawler": preload("res://scripts/fighters/brawler/victory.gd"),
-	"ninja": preload("res://scripts/fighters/ninja/victory.gd"),
-	"volt": preload("res://scripts/fighters/volt/victory.gd"),
-	"kicker": preload("res://scripts/fighters/kicker/victory.gd"),
-	"cinder": preload("res://scripts/fighters/brawler/victory.gd"),
-}
 
 const AT := 210      # ticks after the knockout, once the announcer has had his say
 
@@ -29,7 +23,7 @@ static func step(game) -> void:
 	var i: int = game.rounds.champion
 	var f = game.sim.fighters[i]
 	# Look wherever he is: the stage is wider than the screen.
-	var scene: GDScript = SCENES[f.kit_id]
+	var scene: GDScript = Registry.victory_for(f.kit_id)
 	game.cam_zoom = scene.zoom(t)
 	var half: float = 450.0 / game.cam_zoom
 	game.cam_x = clampf(f.x, Sim.LEFT + half, Sim.WIDTH - half)
@@ -48,7 +42,7 @@ static func draw(game) -> void:
 	var tint: Color = game.TINTS[i]
 	var at := Vector2(f.x, Sim.FLOOR)
 	var shift := Vector2(450.0 - game.cam_x, 0)   # stage to screen
-	var scene: GDScript = SCENES[f.kit_id]
+	var scene: GDScript = Registry.victory_for(f.kit_id)
 	scene.draw(game, f, i, t, at, shift, tint)
 	game.draw_set_transform(Vector2.ZERO)
 	var bar := 60.0 * smoothstep(0.0, 20.0, float(t))

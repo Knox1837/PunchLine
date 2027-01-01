@@ -10,19 +10,36 @@ const KITS := {
 	"cinder": preload("res://scripts/fighters/cinder/kit.gd"),
 }
 
-static var _looks := {}
+static var _loaded := {}
 
-## How one fighter looks where it differs (see look.gd), loaded like its rules.
-static func look_for(id: String) -> GDScript:
-	if not _looks.has(id):
-		_looks[id] = load("res://scripts/fighters/%s/look.gd" % (id if id in ORDER else "brawler"))
-	return _looks[id]
+## One of a fighter's files, loaded when first asked for: they lead back to the
+## roster and the drawing code, which lead back here.
+static func _part(id: String, file: String) -> GDScript:
+	var path := "res://scripts/fighters/%s/%s.gd" % [id if id in ORDER else "brawler", file]
+	if not _loaded.has(path):
+		_loaded[path] = load(path)
+	return _loaded[path]
 
-## The rules of one fighter (see rules.gd). Loaded when first asked for, as the
-## rules themselves lead back to the roster.
+## Where its rules differ (see rules.gd).
 static func rules_for(id: String) -> GDScript:
-	return load("res://scripts/fighters/%s/rules.gd" % (id if id in ORDER else "brawler"))
+	return _part(id, "rules")
 
-## How the CPU uses one fighter's powers.
+## Where its look differs (see look.gd).
+static func look_for(id: String) -> GDScript:
+	return _part(id, "look")
+
+## How the CPU uses its powers.
 static func bot_for(id: String) -> GDScript:
-	return load("res://scripts/fighters/%s/bot.gd" % (id if id in ORDER else "brawler"))
+	return _part(id, "bot")
+
+## Its part in the scene before a match (see entrance.gd).
+static func entrance_for(id: String) -> GDScript:
+	return _part(id, "entrance")
+
+## Its victory scene (see victory.gd).
+static func victory_for(id: String) -> GDScript:
+	return _part(id, "victory")
+
+## Its badge on the select screen.
+static func badge_for(id: String) -> GDScript:
+	return _part(id, "badge")
