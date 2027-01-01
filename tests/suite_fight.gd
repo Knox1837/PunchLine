@@ -164,8 +164,10 @@ func test_uppercut_into_air_combo(r) -> void:
 		if jumped < 0 and blue.move == "uppercut" and blue.connected:
 			keys = ["jump"]
 			jumped = i
-		elif jumped >= 0 and (i - jumped) in [12, 20]:
+		elif jumped >= 0 and i - jumped == 12:
 			keys = ["punch"]
+		elif jumped >= 0 and i - jumped == 20:
+			keys = ["left", "punch"]
 		sim.step([H.inp(keys), H.inp([])])
 		for ev in sim.events:
 			if ev.type == "hit":

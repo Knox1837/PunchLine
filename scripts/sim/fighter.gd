@@ -103,7 +103,9 @@ var tap_dir := 0
 var tap_ttl := 0
 var dash_dir := 0
 var connected := false   # the current move landed unblocked
-var air_used := false    # one air string per jump
+var air_used := false    # a whiffed air move is the last until landing
+var air_next := ""       # the air move pressed during this one
+var cyclone_used := false   # Volt Cyclone is once per jump
 var air_jumps := 0       # jumps left before landing (see roster.gd)
 var chasing := false     # jumped after a launched foe
 var charge := 0.0
@@ -203,6 +205,9 @@ func start_move(name: String) -> void:
 	buffer = ""
 	buffer_ttl = 0
 	connected = false
+	air_next = ""
+	if Moves.is_air(name) and y > 0.0:
+		air_used = true
 	if Moves.MOVES.get(name, {}).get("orb", false):
 		rasengan = 0
 	# Air moves keep the jump's momentum.
@@ -227,8 +232,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 	parry_cd = maxi(0, parry_cd - 1)
 	grace = maxi(0, grace - 1)
 	tap_ttl = maxi(0, tap_ttl - 1)
+	hang = maxi(0, hang - 1)
 	if y <= 0.0:
 		air_used = false
+		cyclone_used = false
 		air_jumps = int(kit.air_jumps)
 		if vy <= 0.0:
 			chasing = false
@@ -293,12 +300,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vy = maxf(vy, minf(AIR_JUMP_VY, sqrt(2.0 * gravity * maxf(0.0, AIR_TOP - y))))
 				sim.emit({"type": "jump", "i": sim.idx_of(self), "air": true, "x": x, "y": y})
 			if (p_punch or p_kick) and move == "" and not air_used:
-				air_used = true
-				if p_punch and rasengan > 0:
-					_thrust()
-				else:
-					start_move("air_punch" if p_punch else "air_kick")
-			vy -= gravity
+				face = 1 if foe.x >= x else -1
+				start_move(air_move("punch" if p_punch else "kick", inp))
+			_pull()
 			y += vy
 			if y <= 0.0:
 				y = 0.0
@@ -317,7 +321,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			var mv: Dictionary = Moves.MOVES[move]
 			var air: bool = Moves.is_air(move)
 			if air:
-				vy -= gravity
+				_pull()
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
 					state = "normal"
@@ -341,8 +345,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 				start_move("throw")
 				held = inp.duplicate()
 				return
+			if air and (p_punch or p_kick):
+				air_next = air_move("punch" if p_punch else "kick", inp)
+			if air and air_next != "" and air_next != move and connected and not move in Air.SLAMS:
+				_follow_on(foe)
+				held = inp.duplicate()
+				return
 			# Queue up to two presses so fast strings are not swallowed.
-			if (p_punch or p_kick) and chain_next.length() < 2:
+			if not air and (p_punch or p_kick) and chain_next.length() < 2:
 				chain_next += "p" if p_punch else "k"
 			if chain_next != "" and hit_done and t <= int(mv.startup) + int(mv.hold) + Moves.CHAIN_LATE:
 				var button := "punch" if chain_next[0] == "p" else "kick"
@@ -354,13 +364,18 @@ func update(inp: Dictionary, foe, sim) -> void:
 					held = inp.duplicate()
 					return
 			t += 1
-			if air:
-				vx *= 0.95
-			elif mv.has("advance") and t <= int(mv.startup):
+			if mv.has("advance") and t <= int(mv.startup):
 				vx = face * float(mv.advance)
+			elif air:
+				vx *= 0.95
 			else:
 				drag(0.8)
 			if t >= total_ticks(mv):
+				# The same move again waits for this one to finish.
+				if air and air_next != "" and connected and y > 0.0 and not move in Air.SLAMS:
+					_follow_on(foe)
+					held = inp.duplicate()
+					return
 				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
@@ -402,7 +417,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 		"power":
 			Powers.tick(self, inp, foe, sim)
 
-	if chasing and (state == "air" or Moves.is_air(move)):
+	var rushing: bool = state == "attack" and Moves.is_air(move) and Moves.MOVES[move].has("advance") and t <= int(Moves.MOVES[move].startup)
+	if chasing and not rushing and (state == "air" or Moves.is_air(move)):
 		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
 	x = clampf(x + vx, LEFT + MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0 and not skid:
@@ -431,10 +447,34 @@ func drag(keep: float) -> void:
 ## Gravity for states that don't steer the jump themselves.
 func _fall() -> void:
 	if y > 0.0 or vy > 0.0:
-		vy -= gravity
+		_pull()
 		y = maxf(0.0, y + vy)
 		if y <= 0.0:
 			vy = 0.0
+
+## One tick of gravity: lighter while an air hit holds the fighter up, and then
+## nothing carries it further off the top of the screen.
+func _pull() -> void:
+	vy -= gravity * (Air.HANG_GRAVITY if hang > 0 else 1.0)
+	if hang > 0 and y >= AIR_TOP:
+		vy = minf(vy, 0.0)
+
+## The move an air attack button makes; toward or away from the foe changes it.
+func air_move(button: String, inp: Dictionary) -> String:
+	if button == "punch" and rasengan > 0:
+		return "air_rasengan"
+	var way := _dir(inp) * face
+	var name: String
+	if button == "punch":
+		name = "air_rush" if way > 0.0 else ("air_slam" if way < 0.0 else "air_punch")
+	else:
+		name = "air_spin" if way > 0.0 else ("air_flip" if way < 0.0 else "air_kick")
+	return kit.swap.get(name, name)
+
+## Start the air move waiting in air_next, turned toward the foe.
+func _follow_on(foe) -> void:
+	face = 1 if foe.x >= x else -1
+	start_move(air_next)
 
 ## A combo breaker: Ki pressed while being hit. It costs Ki, or for a
 ## character without Ki it waits on a cooldown.
@@ -605,7 +645,7 @@ func _launched_physics(_inp: Dictionary, sim, p_jump: bool) -> void:
 		_recover(sim)
 		return
 	vx *= 0.95
-	vy -= gravity
+	_pull()
 	y += vy
 	if y <= 0.0:
 		y = 0.0
@@ -673,6 +713,7 @@ func take_hit(att, mv: Dictionary, dmg: int, sim) -> void:
 	var dir := 1 if att.x <= x else -1
 	hp = maxi(0, hp - dmg)
 	state = "hitstun"
+	chasing = false
 	stun = int(mv.stun)
 	if stun > 0:
 		stun = maxi(mini(stun, MIN_STUN), stun - STUN_DECAY * maxi(0, chain_hits - 2))

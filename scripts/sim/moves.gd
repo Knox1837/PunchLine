@@ -57,13 +57,13 @@ const MOVES := {
 	"air_kick": {
 		"startup": 5, "hold": 8, "recovery": 6,
 		"reach": 84.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
 		"air": true,
 	},
 	"air_punch": {
 		"startup": 4, "hold": 5, "recovery": 6,
 		"reach": 82.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"launch": null, "next": {}, "limb": "h1", "low": false,
 		"max_h": 140.0, "name": "", "air": true,
 	},
 	"air_slam": {
@@ -71,6 +71,33 @@ const MOVES := {
 		"reach": 90.0, "dmg": 9, "kb": 0.0, "lunge": 0.0, "stop": 9, "stun": 0,
 		"launch": Vector2(3.0, -12.0), "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "SLAM!",
 		"air": true,
+	},
+	# Toward or away + punch / kick in the air. "juggle" is what it does to a foe
+	# already being juggled; without it the hit just holds the pair up.
+	"air_rush": {
+		"startup": 6, "hold": 6, "recovery": 8,
+		"reach": 96.0, "dmg": 6, "kb": 5.0, "lunge": 0.0, "stop": 5, "stun": 16,
+		"launch": null, "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "advance": 9.0, "juggle": Vector2(7.0, 2.0),
+	},
+	"air_spin": {
+		"startup": 7, "hold": 6, "recovery": 8,
+		"reach": 90.0, "dmg": 5, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"air": true,
+	},
+	"air_flip": {
+		"startup": 6, "hold": 6, "recovery": 9,
+		"reach": 86.0, "dmg": 5, "kb": 2.0, "lunge": 0.0, "stop": 6, "stun": 16,
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "juggle": Vector2(1.0, 8.0),
+	},
+	# The Ninja's air rush, with the blade.
+	"air_lunge": {
+		"startup": 8, "hold": 6, "recovery": 11,
+		"reach": 100.0, "dmg": 7, "kb": 5.0, "lunge": 0.0, "stop": 6, "stun": 16,
+		"launch": null, "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "advance": 9.0, "juggle": Vector2(7.0, 2.0), "sword": true,
 	},
 	# Toward the foe + punch / kick. "advance" is the step-in speed during the wind-up.
 	"elbow": {
@@ -166,7 +193,7 @@ const MOVES := {
 	"air_slash": {
 		"startup": 6, "hold": 5, "recovery": 8,
 		"reach": 88.0, "dmg": 5, "kb": 3.0, "lunge": 0.0, "stop": 5, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"launch": null, "next": {}, "limb": "h1", "low": false,
 		"max_h": 140.0, "name": "", "air": true, "sword": true,
 	},
 	"air_cleave": {
