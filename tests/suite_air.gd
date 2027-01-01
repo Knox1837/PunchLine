@@ -332,6 +332,46 @@ func test_powers_and_blades_do_not_juggle_a_throw(r) -> void:
 func test_online_version_moved_on(r) -> void:
 	r.check("air: old copies are turned away online", preload("res://scripts/net.gd").PROTOCOL, 5)
 
+func test_kicker_air_moves_are_all_kicks(r) -> void:
+	var got := []
+	var kicks := []
+	for keys in [["punch"], ["kick"], ["right", "punch"], ["right", "kick"], ["left", "kick"], ["left", "punch"]]:
+		var sim = juggle_sim("kicker")
+		sim.step([H.inp(keys), H.inp([])])
+		got.append(sim.fighters[0].move)
+		kicks.append(Moves.MOVES[sim.fighters[0].move].limb.begins_with("f"))
+	r.check("kicker: six air moves", got, ["bicycle", "pinwheel", "knee_drive", "air_spin", "air_flip", "air_heel"])
+	r.check("kicker: every one a kick", kicks, [true, true, true, true, true, true])
+
+func test_kicker_heel_ends_the_combo(r) -> void:
+	var sim = juggle_sim("kicker")
+	air_hit(sim, ["left", "punch"])
+	var red = sim.fighters[1]
+	r.check("kicker: the air heel is a slam", [red.knocked_away, red.air_combo], [true, false])
+
+func test_kicker_dives_are_not_cancelled(r) -> void:
+	var sim = juggle_sim("kicker")
+	var blue = sim.fighters[0]
+	blue.ki = 100.0
+	blue.y = 130.0
+	sim.fighters[1].x = 500.0
+	sim.fighters[1].y = 150.0
+	r.check("kicker: Ki in the air dives", [air_hit(sim, ["ki"]), blue.move], ["guillotine", "guillotine"])
+	H.tap(sim, 0, "punch")
+	H.idle(sim, sim.freeze + 2)
+	r.check("kicker: and the dive is not cut short", blue.move in ["bicycle", "knee_drive"], false)
+
+func test_eclipse_leaves_no_air_combo(r) -> void:
+	var sim = juggle_sim("kicker")
+	var red = sim.fighters[1]
+	red.air_combo = true
+	red.air_n = 3
+	Eclipse._release(sim.fighters[0], red, 400.0)
+	r.check("kicker: the finisher ends the juggle", [red.air_combo, red.air_n], [false, 0])
+
+const Moves := preload("res://scripts/sim/moves.gd")
+const Eclipse := preload("res://scripts/sim/eclipse.gd")
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:

@@ -11,7 +11,7 @@ const SPIKE := Vector2(3.0, -12.0)
 const MEMORY := 3       # a move is stale if it is among this many last to hit
 const STALE_STOP := 20  # ticks everything holds still on a stale hit
 const STALE_WINDOW := 6 # and ticks after that in which a tap still counts
-const SLAMS := ["air_slam", "air_cleave"]
+const SLAMS := ["air_slam", "air_cleave", "air_heel"]
 
 static func damage(base: float, n: int) -> int:
 	return maxi(1, roundi(base * maxf(FLOOR, pow(DECAY, n))))
