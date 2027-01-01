@@ -117,7 +117,7 @@ Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
 
 ### Kicker
 
-Every strike is a kick; his hands only throw and hold him up.
+Every strike is a kick and his throw is a leg throw; his hands only hold him up.
 
 | Combo | Ending |
 |---|---|

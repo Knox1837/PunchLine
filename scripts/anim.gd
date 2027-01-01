@@ -113,9 +113,10 @@ static func sample(keys: Array, at: float, start: Array, armed := false) -> Arra
 		prev_at = next_at
 	return prev.duplicate()
 
-static func attack_pose(move: String, t: float, start: Array, armed := false) -> Array:
+## keys names another clip to play on this move's timing.
+static func attack_pose(move: String, t: float, start: Array, armed := false, keys := "") -> Array:
 	var ph := phase(Moves.MOVES[move], t)
-	var out := sample(ATTACKS[move], ph, start, armed)
+	var out := sample(ATTACKS[keys if keys else move], ph, start, armed)
 	if move in ["spin", "air_spin", "turning_kick", "wheel_kick", "spin_hook", "grinder"] and ph < 1.0:
 		# Mirror the body through one full turn, facing the foe again at contact.
 		var turn := cos(TAU * smoothstep(0.0, 1.0, ph))
@@ -190,8 +191,12 @@ func joint(p, j: int, q: Array = pose) -> Vector2:
 	var v := hip + (Vector2(q[j], q[j + 1]) - hip).rotated(rot)
 	return Vector2(p.x + v.x * p.face, Sim.FLOOR - p.y + v.y)
 
+## The Kicker throws with a leg: the same move to the sim, its own clip here.
+func _own_clip(p) -> String:
+	return "leg_throw" if p.move == "throw" and p.kit.get("kicker", false) else ""
+
 func striking_joint(p) -> int:
-	return LIMB[Moves.MOVES[p.move].limb]
+	return LIMB["f1" if _own_clip(p) else Moves.MOVES[p.move].limb]
 
 ## Screen position of the katana's point (or a spot `along` it), for a pose and a blade.
 func tip(p, q: Array = pose, deg: float = blade, squash: float = flat, along := 1.0) -> Vector2:
@@ -276,7 +281,7 @@ func update(p, sim) -> void:
 		else:
 			_rest_blade(p)
 		if attacking:
-			pose = attack_pose(p.move, p.t, from, p.kit.sword)
+			pose = attack_pose(p.move, p.t, from, p.kit.sword, _own_clip(p))
 			if p.kit.get("kicker", false):
 				_kicker(p)
 			if p.move in ["flip", "air_flip"]:
@@ -358,7 +363,7 @@ func _kicker(p) -> void:
 		return
 	var flips: bool = p.state == "attack" and (p.move.begins_with("cyclone") or p.move.begins_with("barrage"))
 	if not flips:
-		if p.state == "attack" and p.move != "throw":
+		if p.state == "attack":
 			_flourish(p)
 		else:
 			ribbons.clear()
@@ -560,7 +565,7 @@ func _add_trail(p) -> void:
 		var ph := phase(mv, t)
 		if t <= 0.0 or ph < (0.5 if cut else 0.55) or ph > (1.9 if cut else 1.6):
 			continue
-		var q := attack_pose(p.move, t, from, p.kit.sword)
+		var q := attack_pose(p.move, t, from, p.kit.sword, _own_clip(p))
 		if cut:
 			# A blade sweeps a crescent: its point, and a spot nearer the hilt.
 			var b := blade_at(p.move, t, blade_from)
