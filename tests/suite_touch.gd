@@ -31,6 +31,40 @@ func test_touch_controls(t) -> void:
 	t.check("but only once", _down(touch.read()), [])
 	touch.free()
 
+func test_touch_layout_is_saved_and_used(t) -> void:
+	var path := "user://test_touch_controls.cfg"
+	var touch = Touch.new()
+	touch.pad_position = Vector2(500, 250)
+	touch.button_positions[0] = Vector2(300, 250)
+	touch._save_layout(path)
+	var restored = Touch.new()
+	restored._load_layout(path)
+	t.check("the moved pad and button are restored",
+		[restored.pad_position, restored.button_positions[0]],
+		[Vector2(500, 250), Vector2(300, 250)])
+	restored.press(0, Vector2(300, 250))
+	t.check("the moved button still punches", _down(restored.read()), ["punch"])
+	restored.release(0)
+	restored.press(0, restored.pad_position + Vector2(60, 0))
+	t.check("the moved pad still walks", _down(restored.read()), ["right"])
+	DirAccess.remove_absolute(path)
+	touch.free()
+	restored.free()
+
+func test_touch_layout_drag_moves_controls(t) -> void:
+	var touch = Touch.new()
+	touch.customizing = true
+	var old_button: Vector2 = touch.button_positions[0]
+	touch._start_layout_drag(0, old_button + Vector2(10, 0))
+	touch._drag_layout_control(0, old_button + Vector2(70, 35))
+	t.check("dragging a button moves its hit target", touch.button_positions[0], Vector2(760, 470))
+	touch._stop_layout_drag(0)
+	var old_pad: Vector2 = touch.pad_position
+	touch._start_layout_drag(1, old_pad)
+	touch._drag_layout_control(1, old_pad + Vector2(-40, -30))
+	t.check("dragging the pad moves its center", touch.pad_position, Vector2(94, 375))
+	touch.free()
+
 func test_touch_opponent(t) -> void:
 	var game = Main.new()
 	game.mobile = true
