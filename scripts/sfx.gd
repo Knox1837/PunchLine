@@ -147,7 +147,7 @@ func cues(sim) -> Array[String]:
 				struck[1 - ev.i] = true
 			"land":
 				out.append("slam" if ev.hard else "land")
-			"tech":
+			"tech", "stale":
 				out.append("parry")
 			"jump", "dash", "burst", "ko":
 				out.append(ev.type)

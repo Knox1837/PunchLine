@@ -287,6 +287,25 @@ func test_cpu_does_not_mash_when_juggled(r) -> void:
 			taps += 1
 	r.check("cpu: no jumping mid-combo without a repeat", taps, 0)
 
+const Sfx := preload("res://scripts/sfx.gd")
+
+func test_stale_has_a_cue(r) -> void:
+	var sim = juggle_sim()
+	sim.events.append({"type": "stale", "i": 1, "locked": false})
+	var sfx = Sfx.new()
+	r.check("air: a repeat can be heard", sfx.cues(sim).has("parry"), true)
+	sfx.free()
+
+func test_air_rush_lands_from_near_and_far(r) -> void:
+	for kit in ["brawler", "ninja"]:
+		var missed := []
+		for gap in [25.0, 40.0, 55.0, 70.0, 100.0]:
+			var sim = juggle_sim(kit)
+			sim.fighters[1].x = sim.fighters[0].x + gap
+			if air_hit(sim, ["right", "punch"]) == "":
+				missed.append(gap)
+		r.check("air: the %s's rush does not fly past" % kit, missed, [])
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:
