@@ -110,13 +110,33 @@ Press the next button after a hit lands.
 | toward+K, P | Knee, hammer |
 | toward+K, K | Knee, axe kick |
 | dash+P, P | Rush, uppercut |
-| air: P, K, P | Air punch, air kick, slam |
-| air: P P / K P | Slam early |
 
-**Air combos:** after an Uppercut or Flip kick lands, press jump to chase, then use an air string.
+A ground string is capped at 7 hits: the seventh knocks the victim clear. Hitstun
+also shrinks as a string grows, and a held block comes up the moment stun ends.
 
-A string is capped at 7 hits: the seventh knocks the victim clear. Hitstun also
-shrinks as a string grows, and a held block comes up the moment stun ends.
+### Air combos
+
+After an Uppercut or Flip kick lands, press jump to chase. In the air:
+
+| Input | Move |
+|---|---|
+| punch | Air punch |
+| kick | Air kick |
+| toward + punch | Air rush: carries both fighters forward |
+| toward + kick | Air spin |
+| away + kick | Air flip: lifts both higher |
+| away + punch | Slam: ends the combo with a knockdown |
+
+A hit that lands flows straight into any other air move and holds both fighters
+up. A miss leaves nothing more until you land.
+
+**Keep it varied.** If you repeat one of your last 3 moves, the screen says
+**REPEAT!** and the victim can tap jump to flip out. Four or more moves in turn
+never repeat. A victim who taps jump at any other time during the combo forfeits
+the next chance. Ki powers and thrown weapons count as moves.
+
+There is no hit limit in the air, but after about 4 seconds the next hit becomes
+a slam, each hit does less than the last, and only the first four build meter.
 
 ### Ki powers (Brawler)
 

@@ -22,6 +22,7 @@ const LEFT := -300.0   # the stage runs from here
 const WIDTH := 1200.0  # to here, its right-hand wall
 const MARGIN := 25.0
 const BODY_H := 130.0
+const PASS_GAP := 35.0   # how close an air rush comes
 
 const PARRY_TICKS := 6      # window after a fresh block press
 const PARRY_COOLDOWN := 24  # ticks before another press can open a window
@@ -383,7 +384,11 @@ func update(inp: Dictionary, foe, sim) -> void:
 					return
 			t += 1
 			if mv.has("advance") and t <= int(mv.startup):
-				vx = face * float(mv.advance)
+				var step := float(mv.advance)
+				if air:
+					# An air rush closes the gap and stops there, not out the far side.
+					step = clampf((foe.x - x) * face - PASS_GAP, 0.0, step)
+				vx = face * step
 			elif air:
 				vx *= 0.95
 			else:

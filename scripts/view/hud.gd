@@ -7,13 +7,24 @@ func _ki_key(i: int) -> String:
 		return "KI"
 	return KI_KEYS[0] if net.online() else KI_KEYS[i]
 
+## Over a juggled fighter's head on a repeated move: the tap that flips out of it.
+func _escape_prompt(i: int) -> bool:
+	var p = sim.fighters[i]
+	if p.stale_ttl == 0 or p.hp <= 0 or (i == 1 and use_ai):
+		return false
+	var key := "UP" if mobile or (i == 1 and not net.online()) else "SPACE"
+	var at := Vector2(clampf(p.x, Sim.LEFT + 60.0, Sim.WIDTH - 60.0), Sim.FLOOR - p.y - 142.0)
+	var lit: float = 0.4 if p.stale_shut else 1.0
+	_keycap(at, key, "LOCKED" if p.stale_shut else "JUMP!", lit, 1.0, 14.0 * key.length())
+	return true
+
 ## Over a Ninja's head: the key that gets it out of a combo or teleports it to
 ## its kunai while that is on offer, how long until a Substitution when it is
 ## not, and an arrow once it has substituted.
 func _prompts() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
-		if p.kit.ki or p.hp <= 0:
+		if _escape_prompt(i) or p.kit.ki or p.hp <= 0:
 			continue
 		var at := Vector2(clampf(p.x, Sim.LEFT + 60.0, Sim.WIDTH - 60.0), Sim.FLOOR - p.y - 142.0)
 		if p.can_warp() and not (i == 1 and use_ai):
@@ -30,11 +41,12 @@ func _prompts() -> void:
 			_keycap(at, _ki_key(i), "%d s" % ceili(p.sub_cd / 60.0), 0.4, 0.8)
 
 ## A key to press, with what it does written over it.
-func _keycap(at: Vector2, key: String, label: String, lit: float, grow: float) -> void:
-	var box := Rect2(at - Vector2(12, 12) * grow, Vector2(24, 24) * grow)
+func _keycap(at: Vector2, key: String, label: String, lit: float, grow: float, width := 24.0) -> void:
+	var size := Vector2(maxf(24.0, width), 24.0)
+	var box := Rect2(at - size * 0.5 * grow, size * grow)
 	draw_rect(box.grow(2.5), Color(Color("0a0814"), lit))
 	draw_rect(box, Color(1, 1, 1, lit))
-	_text(key, at.x - 20.0, at.y + 7.0 * grow, int(19 * grow), Color(Color("0a0814"), lit), 40)
+	_text(key, at.x - 40.0, at.y + 7.0 * grow, int(19 * grow), Color(Color("0a0814"), lit), 80)
 	_text(label, at.x - 100.0, at.y - 20.0, 14, Color(1, 1, 1, lit), 200)
 
 func _hud() -> void:
