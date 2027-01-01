@@ -10,6 +10,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
+const Air := preload("res://scripts/sim/air.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -88,6 +89,10 @@ var chain_next := ""
 var buffer := ""
 var buffer_ttl := 0
 var juggle := 0
+var air_combo := false        # being juggled (see air.gd)
+var air_n := 0                # hits taken in this air combo
+var air_ticks := 0
+var hang := 0                 # ticks of light gravity after an air hit
 var bounced := false
 var combo := 0
 var chain_hits := 0     # hits taken in the current string
@@ -210,6 +215,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	var p_punch := pressed(inp, "punch")
 	var p_kick := pressed(inp, "kick")
 	var p_ki := pressed(inp, "ki")
+	Air.tick(self)
 
 	if buffer != "":
 		buffer_ttl -= 1
@@ -390,6 +396,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				t = 0
 				halt()
 				chain_hits = 0
+				juggle = 0
 				knocked_away = false
 				grace = WAKE_GRACE
 		"power":
@@ -463,6 +470,7 @@ func _burst(foe, sim) -> void:
 	vy = 0.0
 	chain_hits = 0
 	juggle = 0
+	Air.end(self)
 	grace = BURST_GRACE
 	if absf(foe.x - x) < BURST_RANGE and not foe.invulnerable():
 		foe.shove(1 if foe.x >= x else -1)
@@ -591,7 +599,7 @@ func _launched_physics(_inp: Dictionary, sim, p_jump: bool) -> void:
 	t += 1
 	if t == 1:
 		recover_asked = false
-	if p_jump and t <= RECOVER_TO:
+	if p_jump and t <= RECOVER_TO and not air_combo:
 		recover_asked = true
 	if recover_asked and t >= RECOVER_AT and y > 0.0 and not knocked_away and not no_recover and hp > 0:
 		_recover(sim)
@@ -628,6 +636,7 @@ func _recover(sim) -> void:
 	recover_asked = false
 	air_used = true
 	air_jumps = 0
+	Air.end(self)
 	sim.emit({"type": "recover", "i": sim.idx_of(self), "x": x, "y": y})
 
 ## Called by the sim on the attacker when its hit is parried.
@@ -647,7 +656,7 @@ func get_parried(dir: int, sim) -> void:
 ## Called by the sim after an unblocked hit, so no string can go on forever.
 func count_hit(dir: int, sim) -> void:
 	chain_hits += 1
-	if chain_hits < MAX_STRING or hp <= 0:
+	if chain_hits < MAX_STRING or hp <= 0 or air_combo:
 		return
 	state = "launched"
 	t = 0
