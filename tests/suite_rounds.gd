@@ -118,13 +118,14 @@ func test_rounds_in_game(t) -> void:
 	game.command(KEY_R)
 	t.check("restart clears the score", [game.rounds.number, game.rounds.wins], [1, [0, 0]])
 	game.command(KEY_ESCAPE)
-	t.check("Esc goes back to the intro screen", game.on_title, true)
+	t.check("Esc pauses the match", [game.paused, game.on_title], [true, false])
+	game.show_title()
 	game.command(KEY_N)
 	game.command(KEY_D)
 	t.check("which picks stage and fighter", [game.sim.stage_id, game.sim.picks[0]], ["ice", "volt"])
 	game.command(KEY_ENTER)
 	t.check("and Enter starts the match", [game.on_title, game.sim.fighters[0].x], [false, 300.0])
-	game.command(KEY_ESCAPE)
+	game.show_title()
 	game.start_fight()
 	for i in 600:
 		if game.walkin < 0:
