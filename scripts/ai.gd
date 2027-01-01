@@ -181,7 +181,7 @@ func _decide(me, foe, sim) -> Dictionary:
 		if in_danger and foe.t <= int(a.startup) + 1:
 			plan = Sim.no_input()
 			if foe.t >= react_at and will_block:
-				plan.block = true
+				plan["jump" if a.get("unblockable", false) else "block"] = true
 			elif foe.t < react_at:
 				wait = 0
 				plan[away] = true   # back off until we've reacted

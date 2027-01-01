@@ -249,7 +249,7 @@ func _apply_hit(hit: Dictionary) -> void:
 	var mv: Dictionary = Moves.MOVES[hit.move]
 	var dir: int = hit.face
 	var thrown: bool = mv.get("throw", false)
-	var blocked: bool = not thrown and foe.blocking and foe.face == -dir
+	var blocked: bool = not thrown and not mv.get("unblockable", false) and foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
 	if blocked and foe.parry > 0 and foe.state == "normal":
