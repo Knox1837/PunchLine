@@ -11,7 +11,7 @@ const Cinematics := preload("res://scripts/view/cinematics.gd")
 const Hud := preload("res://scripts/view/hud.gd")
 const Feedback := preload("res://scripts/view/feedback.gd")
 const Lightning := preload("res://scripts/fighters/volt/lightning.gd")
-const EclipseCut := preload("res://scripts/view/scenes/eclipse_cut.gd")
+const EclipseCut := preload("res://scripts/fighters/kicker/eclipse_cut.gd")
 
 ## The additive layer the powers' light is drawn on.
 func _add_glow_layer() -> void:

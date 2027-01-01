@@ -1,6 +1,6 @@
 extends RefCounted
 ## The Kicker's finisher once its first kick lands: a cutscene (drawn by
-## view/eclipse_cut.gd) of kicks from every side, ending in a one-inch punch.
+## eclipse_cut.gd) of kicks from every side, ending in a one-inch punch.
 
 const Air := preload("res://scripts/sim/air.gd")
 

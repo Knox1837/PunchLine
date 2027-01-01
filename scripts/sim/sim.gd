@@ -21,6 +21,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Air := preload("res://scripts/sim/air.gd")
+const Melee := preload("res://scripts/sim/melee.gd")
 const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
 
 const PUSH_DIST := 32.0
@@ -141,7 +142,7 @@ func step(inputs: Array) -> void:
 				# The blow the cutscene showed lands as the fight resumes.
 				var p = fighters[i]
 				p.hit_done = true
-				_apply_hit({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y, "shade": null})
+				Melee.apply(self, {"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y, "shade": null})
 		return
 	# Hit-stop: the world holds still. held is NOT updated, so a button pressed
 	# during the freeze is still an edge on the first unfrozen tick.
@@ -205,7 +206,7 @@ func _resolve_melee() -> void:
 		if _reaches(p, mv, fighters[1 - i]):
 			hits.append({"att": i, "face": p.face, "move": p.move, "x": p.x, "y": p.y, "shade": p if s[2] else null})
 	for hit in _settle_throws(hits):
-		_apply_hit(hit)
+		Melee.apply(self, hit)
 
 ## True if p's move, at its contact tick, connects with foe.
 func _reaches(p, mv: Dictionary, foe) -> bool:
@@ -238,131 +239,6 @@ func _settle_throws(hits: Array) -> Array:
 	freeze = maxi(freeze, 6)
 	emit({"type": "tech"})
 	return out.filter(func(h): return not is_throw.call(h))
-
-func _apply_hit(hit: Dictionary) -> void:
-	var i: int = hit.att
-	var p = fighters[i]
-	var foe = fighters[1 - i]
-	# A shadow clone strikes in its owner's place: half the damage, and the
-	# combo it adds to is the owner's.
-	var shade = hit.get("shade")
-	var striker = shade if shade != null else p
-	var power: float = Ninja.SCALE if shade != null else 1.0
-	var mv: Dictionary = Moves.MOVES[hit.move]
-	var dir: int = hit.face
-	var thrown: bool = mv.get("throw", false)
-	var blocked: bool = not thrown and not mv.get("unblockable", false) and foe.blocking and foe.face == -dir
-	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
-	var impact_y: float = foe.y + 70.0
-	var spike := false
-	if blocked and foe.parry > 0 and foe.state == "normal":
-		if shade == null:
-			p.get_parried(dir, self)
-		else:
-			# A parry is all it takes to dispel a clone.
-			for c in clones.filter(func(c): return c.body == shade):
-				Ninja.dispel(self, c, true)
-			freeze = maxi(freeze, 8)
-		var perfect: bool = foe.parry > Fighter.PARRY_TICKS - Fighter.PERFECT_TICKS
-		if foe.kit.ki:
-			foe.ki = minf(100.0, foe.ki + 10.0 + (Fighter.PERFECT_KI if perfect else 0.0))
-		elif perfect and clone_of(1 - i) == null:
-			foe.shadow = minf(Ninja.FULL, foe.shadow + Fighter.PERFECT_SHADOW)
-		if perfect:
-			foe.free_dash = Fighter.FREE_DASH
-		foe.parry = 0
-		emit({
-			"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-			"blocked": true, "parried": true, "perfect": perfect, "heavy": false, "combo": p.combo, "clone": shade != null,
-		})
-		return
-	if blocked:
-		striker.guarded = true
-		foe.hp = maxi(0, foe.hp - int(mv.get("chip", BLOCK_CHIP)))
-		foe.vx = dir * float(mv.kb) * (1.0 if mv.has("blast") else 0.6)   # a blast shoves through a guard
-		foe.state = "blockstun"
-		foe.stun = BLOCKSTUN
-		foe.t = 0
-		foe.blocking = false
-		if shade == null:
-			p.combo = 1
-			p.rules.on_blocked_strike(p, mv)
-	else:
-		# Hits on a launched foe are juggles; the foe stays launched.
-		if foe.state == "launched" or foe.air_combo:
-			if foe.juggle >= 3:
-				return   # thrown: no follow-up
-			Air.begin(foe)
-			foe.state = "launched"
-			foe.stun = 0
-			foe.t = 0
-			p.combo += 1
-			striker.connected = true
-			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + p.rules.on_damage_bonus(p)
-			if shade == null:
-				foe.air_n += 1
-			foe.hp = maxi(0, foe.hp - dmg)
-			freeze = maxi(freeze, int(mv.stop))
-			spike = foe.air_ticks >= Air.LIMIT or hit.move in Air.SLAMS
-			var l = Air.SPIKE if spike else mv.get("juggle", mv.launch)
-			if shade == null and not spike:
-				Air.register(self, foe, hit.move, striker.use_id)
-			if l != null:
-				foe.vx = dir * float(l.x)
-				foe.vy = float(l.y)
-			else:
-				# From the air it holds the foe up; from the floor it pops them.
-				foe.vx = dir * 3.0
-				foe.vy = 2.0 if mv.get("air", false) else maxf(foe.vy, 6.5)
-			foe.face = -dir
-			foe.move = ""
-			foe.hit_done = false
-			foe.buffer = ""
-			foe.buffer_ttl = 0
-		else:
-			# Normal hit: build combo only while the foe is in hitstun or launched.
-			var pre_state: String = foe.state
-			if pre_state in ["hitstun", "launched"]:
-				p.combo += 1
-			else:
-				p.combo = 1
-			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
-			dmg += p.rules.on_damage_bonus(p)
-			foe.take_hit(striker, mv, dmg, self)
-			striker.connected = true
-			if mv.launch != null:
-				var l = mv.launch
-				foe.state = "launched"
-				foe.t = 0
-				foe.vx = dir * float(l.x)
-				foe.vy = float(l.y)
-				foe.y = maxf(foe.y, 1.0)
-				foe.juggle = 0
-				foe.bounced = false
-				foe.no_recover = thrown
-				if thrown:
-					# A throw ends in a knockdown with no follow-up.
-					foe.juggle = 3
-					foe.bounced = true
-			spike = hit.move in Air.SLAMS
-	if not blocked and mv.get("air", false) and not mv.get("linger", false) and not spike and foe.air_combo and foe.y > 0.0 and striker.state == "attack":
-		Air.follow(striker, foe)
-	if spike:
-		# Slammed: down it goes, and nothing follows it there.
-		foe.knocked_away = true
-		foe.bounced = true
-	if not blocked:
-		foe.count_hit(dir, self)
-		_gain(p, foe, mv, shade != null)
-		p.rules.on_hit_landed(p, foe, mv)
-		if mv.get("cine", false) and shade == null and foe.hp > 0:
-			Eclipse.start(self, i)
-	if spike:
-		Air.end(foe)
-	emit({
-		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
-		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,
-	})
 
 ## What a landed hit builds: Ki, or for the Ninja shadow, and only its own sword
 ## earns that. A clone's hit builds nothing for its owner.

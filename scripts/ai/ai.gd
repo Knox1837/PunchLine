@@ -1,11 +1,9 @@
-extends RefCounted
+extends "res://scripts/ai/senses.gd"
 ## Opponent: keeps spacing, reacts to incoming attacks, punishes whiffs and varies attacks.
 
 const Registry := preload("res://scripts/fighters/registry.gd")
-const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
-const Items := preload("res://scripts/sim/items.gd")
 const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Powers := preload("res://scripts/sim/powers.gd")
 
@@ -24,7 +22,6 @@ const GEYSER_MARGIN := 20.0  # how far past the column's edge counts as clear
 const GEYSER_DASH := 150.0   # a dash from closer than this could end in the column
 const SNOW_NEAR := 170.0   # closer than this the foe can punish a snowball's wind-up
 const SNOW_FAR := 400.0    # a snowball lands before it travels further than this
-const GUARD_LEAD := 11     # ticks before something thrown lands that the bot starts to guard
 const KUNAI_NEAR := 110.0  # closer than this a jab beats the kunai's wind-up
 const CLONE_SAFE := 150.0  # further than this the foe cannot stop a Shadow Clone being cast
 const RANGED := 220.0      # from here out the Brawler shoots more freely
@@ -313,12 +310,6 @@ func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: 
 	var open: bool = foe.y < 40.0 and not foe.invulnerable()
 	return Registry.bot_for(me.kit_id).special(self, me, foe, sim, cfg, dist, toward, away, open)
 
-## True while the foe is winding up a throw, or has something in the air.
-func _throwing(me, foe, sim) -> bool:
-	if foe.move in ["snowball", "kunai_throw"]:
-		return true
-	return sim != null and (sim.snowballs + sim.thrown).any(func(b): return sim.fighters[b.owner] != me)
-
 ## The keys to keep down while a power is running.
 func _hold(me, foe, sim, dist: float) -> Dictionary:
 	var pressed_in: bool = dist < 130.0 or foe.state == "attack" or _throwing(me, foe, sim)
@@ -378,43 +369,6 @@ func _against_power(me, foe, sim, cfg: Dictionary, dist: float):
 	if threat == "bolt" and randf() < 0.2:
 		return _keys(["jump"])
 	return _keys(["block"])
-
-## A pickup worth walking to: it fills a need and the bot is the nearer fighter.
-func _wanted_item(me, foe, sim):
-	if sim == null:
-		return null
-	for it in sim.items:
-		if _needs(me, it.kind) and absf(it.x - me.x) < absf(it.x - foe.x):
-			return it
-	return null
-
-## True while the foe has a weapon to throw, or one in the air.
-func _armed(foe, sim) -> bool:
-	return foe.weapon != "" or foe.pouch > 0 or (sim != null and sim.thrown.any(func(b): return sim.fighters[b.owner] == foe))
-
-func _needs(me, kind: String) -> bool:
-	if kind in Items.WEAPONS:
-		return me.wants_weapon()
-	if kind == "senzu":
-		return me.hp < me.max_hp - 15
-	# The orb fills Ki, or the Ninja's shadow gauge.
-	return me.ki < 60.0 if me.kit.ki else me.shadow < 60.0
-
-## The foe's snowball or thrown weapon that is about to reach the bot, if there is one.
-func _incoming(me, sim):
-	if sim == null:
-		return null
-	for b in sim.snowballs + sim.thrown:
-		var ahead: float = (me.x - b.x) * signf(b.vx)
-		if sim.fighters[b.owner] != me and ahead > 0.0 and ahead < absf(b.vx) * GUARD_LEAD:
-			return b
-	return null
-
-func _keys(keys: Array) -> Dictionary:
-	var out := Sim.no_input()
-	for k in keys:
-		out[k] = true
-	return out
 
 ## One button at a time, released in between so each press registers.
 func _follow_up(me, foe, cfg: Dictionary, last: Dictionary) -> Dictionary:
