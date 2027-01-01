@@ -10,6 +10,7 @@ mono_crash.*.json
 # Exports and builds
 export/
 build/
+build_commands.txt
 *.apk
 *.aab
 *.exe
