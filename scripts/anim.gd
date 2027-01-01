@@ -114,7 +114,7 @@ static func sample(keys: Array, at: float, start: Array, armed := false) -> Arra
 static func attack_pose(move: String, t: float, start: Array, armed := false) -> Array:
 	var ph := phase(Moves.MOVES[move], t)
 	var out := sample(ATTACKS[move], ph, start, armed)
-	if move == "spin" and ph < 1.0:
+	if move in ["spin", "turning_kick", "wheel_kick", "spin_hook", "grinder"] and ph < 1.0:
 		# Mirror the body through one full turn, facing the foe again at contact.
 		var turn := cos(TAU * smoothstep(0.0, 1.0, ph))
 		for j in range(0, 12, 2):
@@ -266,6 +266,8 @@ func update(p, sim) -> void:
 			_rest_blade(p)
 		if attacking:
 			pose = attack_pose(p.move, p.t, from, p.kit.sword)
+			if p.kit.get("kicker", false):
+				_kicker(p)
 			if p.move == "flip":
 				var turn := smoothstep(0.6, 2.5, phase(Moves.MOVES.flip, p.t))
 				rot = wrapf(-TAU * turn, -PI, PI)
@@ -295,6 +297,37 @@ func update(p, sim) -> void:
 	_grip(p)
 	if HOLDS.has(p.move):
 		_tremble(sim.tick, 0.5 + 1.5 * p.charge)
+	if p.kit.get("kicker", false):
+		_kicker(p)
+
+## The Kicker's own touches: folded arms at rest, and foot ribbons.
+## `ribbons` holds where his feet have just been.
+var ribbons: Array = []
+
+func _kicker(p) -> void:
+	if p.state == "normal" and absf(p.vx) < 0.1:
+		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
+	if p.state == "attack" and p.move != "throw":
+		_flourish(p)
+	else:
+		ribbons.clear()
+
+## His ordinary kicks: the flips that turn the whole body, and the foot ribbons.
+func _flourish(p) -> void:
+	var ph := phase(Moves.MOVES[p.move], p.t)
+	if p.move == "axe_kick":
+		rot = wrapf(TAU * smoothstep(0.1, 1.0, ph), -PI, PI)
+	elif p.move == "pinwheel":
+		rot = wrapf(TAU * smoothstep(1.0, 2.0, ph), -PI, PI)
+	if ph > 0.4 and ph < 2.2:
+		var feet := [joint(p, 8), joint(p, 10)]
+		# Hit-stop holds the feet still: do not let that swallow the ribbon.
+		if ribbons.is_empty() or ribbons[0] != feet:
+			ribbons.push_front(feet)
+		if ribbons.size() > 9:
+			ribbons.pop_back()
+	elif not ribbons.is_empty():
+		ribbons.pop_back()
 
 ## Where the katana is held when it is not cutting.
 func _blade_rest(p) -> float:
