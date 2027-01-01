@@ -7,6 +7,7 @@ const CHAIN_LATE := 8   # a chain press is accepted this many ticks into recover
 const BUFFER := 8       # ticks a press made while not actionable stays buffered
 
 const MOVES := {
+	"heel_drop": {"startup": 6, "hold": 60, "recovery": 0, "reach": 90.0, "dmg": 12, "kb": 0.0, "lunge": 0.0, "stop": 10, "stun": 0, "launch": Vector2(2.5, -3.0), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "HEEL DROP!", "air": true, "linger": true, "drift": 4.0, "rehit": [7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60]},
 	"snap": {"startup": 8, "hold": 4, "recovery": 11, "reach": 96.0, "dmg": 4, "kb": 3.3, "lunge": 2.0, "stop": 6, "stun": 18, "launch": null, "next": {"punch": "cross", "kick": "sweep"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
 	"high_snap": {"startup": 8, "hold": 4, "recovery": 12, "reach": 98.0, "dmg": 5, "kb": 4.0, "lunge": 2.0, "stop": 6, "stun": 19, "launch": null, "next": {"punch": "uppercut", "kick": "roundhouse"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
 	"side_kick": {"startup": 9, "hold": 5, "recovery": 13, "reach": 104.0, "dmg": 6, "kb": 4.8, "lunge": 2.0, "stop": 6, "stun": 19, "launch": null, "next": {"punch": "cross", "kick": "spin"}, "limb": "f1", "low": false, "max_h": 100.0, "name": ""},
