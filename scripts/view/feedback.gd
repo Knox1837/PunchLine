@@ -169,6 +169,11 @@ func _effects() -> void:
 			rings.append({"at": mid, "life": 14})
 			shake = maxf(shake, 6.0)
 			_callout("THROW BROKEN!", mid + Vector2(0, -80), Color.WHITE)
+		if ev.type == "stale":
+			var p = sim.fighters[ev.i]
+			var at := Vector2(p.x, Sim.FLOOR - p.y - 70.0)
+			_callout("REPEAT!", at + Vector2(0, -100), Color("ff5ac8"))
+			rings.append({"at": at, "life": 14})
 		if ev.type == "recover":
 			var at := Vector2(ev.x, Sim.FLOOR - ev.y - 70.0)
 			_callout("RECOVER!", at + Vector2(0, -70), Color.WHITE)
