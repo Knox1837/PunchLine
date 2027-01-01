@@ -74,7 +74,7 @@ func test_the_roster(r) -> void:
 	r.check("the Ninja has less health, no Ki, an empty gauge and a full pouch", [f.kit_id, f.hp, f.max_hp, f.ki, f.shadow, f.pouch], ["ninja", 90, 90, 0.0, 0.0, 2])
 	r.check("its opponent is untouched by the pick", [sim.fighters[1].kit_id, sim.fighters[1].hp], ["brawler", 100])
 	r.check("only the Ninja has a jump to make in the air", [Roster.KITS.brawler.air_jumps, Roster.KITS.ninja.air_jumps], [0, 1])
-	r.check("picking wraps around the roster", [Roster.next_id("brawler"), Roster.next_id("ninja"), Roster.next_id("volt"), Roster.next_id("kicker")], ["ninja", "volt", "kicker", "brawler"])
+	r.check("picking wraps around the roster", [Roster.next_id("brawler"), Roster.next_id("ninja"), Roster.next_id("volt"), Roster.next_id("kicker"), Roster.next_id("cinder")], ["ninja", "volt", "kicker", "cinder", "brawler"])
 	sim.reset()
 	r.check("a rematch keeps the picks", sim.fighters.map(func(g): return [g.kit_id, g.hp]), [["ninja", 90], ["brawler", 100]])
 
@@ -436,7 +436,7 @@ func test_enough_hits_end_the_clone(r) -> void:
 	r.check("elbow and cross wear it down", _of(seen, "clone_hit").map(func(ev): return ev.hp), [Ninja.HP - 6, Ninja.HP - 11])
 	r.check("and the uppercut ends it", [sim.clones.size(), _of(seen, "clone_end").map(func(ev): return ev.struck)], [0, [true]])
 	var heavy: Array = Moves.MOVES.keys().filter(func(m): return int(Moves.MOVES[m].dmg) >= Ninja.HP)
-	r.check("only the Guillotine, the cleave or the Rasengan does it at once", heavy, ["guillotine", "cleave", "rasengan", "air_rasengan"])
+	r.check("only the Guillotine, the Supernova, the cleave or the Rasengan does it at once", heavy, ["guillotine", "supernova", "cleave", "rasengan", "air_rasengan"])
 
 func test_a_hit_stops_the_clone_repeating(r) -> void:
 	# Red's elbow reaches the clone on the tick it starts to repeat the Ninja's cut.

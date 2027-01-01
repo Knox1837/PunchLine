@@ -132,7 +132,7 @@ func _controls() -> void:
 func _combos() -> void:
 	for n in Roster.ORDER.size():
 		var id: String = Roster.ORDER[n]
-		var tab := Style.button(root, Rect2(60 + n * 196, 92, 180, 34), Roster.get_kit(id).name, 17, func(): _change(func(): pick = id))
+		var tab := Style.button(root, Rect2(58 + n * 158, 92, 146, 34), Roster.get_kit(id).name, 17, func(): _change(func(): pick = id))
 		if id == pick:
 			Style.style(tab, Style.RED, Color.WHITE, Style.BONE)
 	var scroll := ScrollContainer.new()

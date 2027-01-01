@@ -36,6 +36,12 @@ const MOVES := {
 	"eclipse_punch": {"startup": 1, "hold": 34, "recovery": 14, "reach": 60.0, "dmg": 0, "kb": 0.0, "lunge": 0.0, "stop": 0, "stun": 0, "launch": null, "next": {}, "limb": "h1", "low": false, "max_h": 100.0, "name": ""},
 	"cyclone": {"signature": true, "temper": 3.0, "startup": 8, "hold": 34, "recovery": 0, "reach": 100.0, "dmg": 5, "kb": 1.2, "lunge": 2.0, "stop": 6, "stun": 24, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "", "drift": 3.6, "rehit": [22, 34], "into": "cyclone_rise"},
 	"cyclone_rise": {"signature": true, "temper": 3.0, "startup": 3, "hold": 12, "recovery": 18, "reach": 104.0, "dmg": 4, "kb": 0.0, "lunge": 2.0, "stop": 6, "stun": 0, "launch": Vector2(3.0, 10.0), "next": {}, "limb": "f2", "low": false, "max_h": 100.0, "name": "CYCLONE!", "drift": 1.5},
+	# Cinder's fire powers (see cinder.gd). "temper" 0: they are paid for in Heat
+	# and give none back.
+	"scarf_whip": {"startup": 13, "hold": 5, "recovery": 22, "reach": 170.0, "dmg": 4, "kb": 0.0, "lunge": 0.0, "stop": 8, "stun": 0, "launch": Vector2(-5.0, 11.0), "next": {}, "limb": "h1", "low": false, "max_h": 130.0, "name": "SCARF WHIP!", "jump_cancel": true},
+	"fire_pillar": {"temper": 0.0, "startup": 6, "hold": 8, "recovery": 18, "reach": 105.0, "dmg": 11, "chip": 3, "kb": 0.0, "lunge": 1.0, "stop": 11, "stun": 0, "launch": Vector2(0.6, 13.0), "next": {}, "limb": "h1", "low": false, "max_h": 170.0, "name": "FIRE PILLAR!", "jump_cancel": true},
+	"comet": {"temper": 0.0, "startup": 5, "hold": 40, "recovery": 0, "reach": 85.0, "dmg": 10, "chip": 3, "kb": 0.0, "lunge": 0.0, "stop": 10, "stun": 0, "launch": Vector2(3.0, -12.0), "next": {}, "limb": "f1", "low": false, "max_h": 160.0, "name": "COMET!", "air": true, "linger": true, "drift": 11.0, "rehit": [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45]},
+	"supernova": {"temper": 0.0, "startup": 14, "hold": 8, "recovery": 24, "reach": 160.0, "dmg": 22, "chip": 6, "kb": 0.0, "lunge": 0.0, "stop": 16, "stun": 0, "launch": Vector2(9.0, 9.0), "next": {}, "limb": "h1", "low": false, "max_h": 220.0, "name": "SUPERNOVA!"},
 	"jab": {
 		"startup": 6, "hold": 4, "recovery": 9,
 		"reach": 80.0, "dmg": 4, "kb": 3.3, "lunge": 3.2, "stop": 4, "stun": 18,
