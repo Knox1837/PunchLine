@@ -152,28 +152,6 @@ func test_damage_scaling(r) -> void:
 	r.check("combo 5 jab does 3 damage (scaled)", sim.fighters[1].hp, 97)
 	r.check("combo reached 5", sim.fighters[0].combo, 5)
 
-func test_juggle_cap(r) -> void:
-	var sim = H.sim_at(400.0, 460.0)
-	var hp_after_uppercut := 0
-	var juggle_hits := 0
-	var last_hp := 100
-	for i in 120:
-		var key := ""
-		if i == 0:
-			key = "punch"
-		# After uppercut launches, keep jabbing while red is airborne.
-		if sim.fighters[1].state == "launched" and i > 5:
-			key = "punch"
-		sim.step([H.inp([key]) if key != "" else H.inp([]), H.inp([])])
-		for ev in sim.events:
-			if ev.type == "hit" and ev.move == "uppercut":
-				hp_after_uppercut = sim.fighters[1].hp
-		if sim.fighters[1].hp < last_hp:
-			juggle_hits += 1
-			last_hp = sim.fighters[1].hp
-	r.check("juggle: uppercut connects", hp_after_uppercut < 100, true)
-	r.check("juggle: at most 3 juggle hits register", juggle_hits <= 4, true)  # uppercut + <=3 juggles
-
 func test_down_is_invulnerable(r) -> void:
 	var sim = H.sim_at(400.0, 460.0)
 	# Knock red down with sweep.

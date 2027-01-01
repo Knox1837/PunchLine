@@ -145,14 +145,15 @@ func test_no_hand_strikes(r) -> void:
 		r.check(slot + " is a kick with a pose", [Moves.MOVES[move].limb.begins_with("f"), Anim.ATTACKS.has(move)], [true, true])
 
 func test_dash_and_air_strings(r) -> void:
-	for opener in [["punch", ["punch", "punch"], ["scissor", "rising_heel"]], ["jump", ["punch", "kick", "punch"], ["bicycle", "pinwheel", "air_heel"]]]:
+	for opener in [["punch", ["punch", "punch"], ["scissor", "rising_heel"]], ["jump", ["punch", "kick", "left+punch"], ["bicycle", "pinwheel", "air_heel"]]]:
 		var sim = _sim()
 		var f = sim.fighters[0]
 		sim.fighters[1].x = 370.0
 		var presses: Array = opener[1]
 		if opener[0] == "jump":
-			H.tap(sim, 0, "jump")
-			H.idle(sim, 6)
+			# Both jump: an air string only carries on while it lands.
+			H.run(sim, ["jump"], ["jump"], 1)
+			H.idle(sim, 7)
 		else:
 			sim.fighters[1].x = 450.0
 			H.tap(sim, 0, "right")
@@ -161,7 +162,7 @@ func test_dash_and_air_strings(r) -> void:
 		var next := 0
 		for i in 150:
 			if next < presses.size() and (next == 0 or (f.hit_done and seen.size() == next)):
-				H.run(sim, [presses[next]], [], 1)
+				H.run(sim, Array(presses[next].split("+")), [], 1)
 				next += 1
 			else:
 				H.idle(sim, 1)

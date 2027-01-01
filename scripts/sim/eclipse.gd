@@ -2,6 +2,8 @@ extends RefCounted
 ## The Kicker's finisher once its first kick lands: a cutscene (drawn by
 ## view/eclipse_cut.gd) of kicks from every side, ending in a one-inch punch.
 
+const Air := preload("res://scripts/sim/air.gd")
+
 const LEN := 297
 const FLURRY := 40    # the first kick of the flurry is due just after this
 const BEATS := [46, 60, 72, 83, 93, 102, 110, 117, 123, 128]
@@ -76,5 +78,6 @@ static func _release(f, foe, x: float) -> void:
 	foe.vy = 7.0
 	foe.t = 0
 	foe.juggle = 3   # nothing follows a finisher
+	Air.end(foe)
 	foe.bounced = false
 	foe.no_recover = true
