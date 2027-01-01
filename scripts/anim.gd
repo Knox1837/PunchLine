@@ -300,9 +300,10 @@ func update(p, sim) -> void:
 	if p.kit.get("kicker", false):
 		_kicker(p)
 
-## The Kicker's own touches: folded arms at rest, and foot ribbons.
-## `ribbons` holds where his feet have just been.
+## The Kicker's own touches: folded arms at rest, and his handstand moves,
+## worked out tick by tick. `ribbons` holds where his feet have just been.
 var ribbons: Array = []
+var twist := 0.0   # how far round the Cyclone has turned the upper body
 
 func _kicker(p) -> void:
 	if p.state == "normal" and absf(p.vx) < 0.1:
@@ -328,10 +329,51 @@ func _kicker(p) -> void:
 		if ribbons.size() > 9:
 			ribbons.pop_back()
 		return
-	if p.state == "attack" and p.move != "throw":
-		_flourish(p)
-	else:
-		ribbons.clear()
+	var flips: bool = p.state == "attack" and p.move.begins_with("cyclone")
+	if not flips:
+		if p.state == "attack" and p.move != "throw":
+			_flourish(p)
+		else:
+			ribbons.clear()
+		return
+	rot = 0.0
+	var second: bool = p.move == "cyclone_rise"
+	var tick: float = p.t + ((42.0 if p.move.begins_with("cyclone") else 36.0) if second else 0.0)
+	var over: float = smoothstep(0.0, 9.0, tick) * (1.0 - smoothstep(60.0 if p.move.begins_with("cyclone") else 48.0, 74.0 if p.move.begins_with("cyclone") else 68.0, tick))
+	var q: Array = []
+	var feet: Array = []
+	if p.move.begins_with("cyclone"):
+		# A steady handstand. The hips stay put and only the split legs turn,
+		# one flat circle seen slightly from above.
+		var lift: float = smoothstep(40.0, 52.0, tick) * 22.0
+		var a: float = tick * 0.30
+		var hip := Vector2(0.0, -82.0 - lift)
+		# The shoulders turn with the legs, a little behind them: the neck rolls
+		# round the spine and the hands, across the shoulders, take turns.
+		twist = a - 0.6
+		var neck := Vector2(cos(twist) * 5.0, -46.0 - lift + sin(twist) * 2.0)
+		q = [neck.x, neck.y, hip.x, hip.y]
+		for n in 2:
+			var h: float = twist + PI / 2.0 + n * PI
+			var off: float = maxf(0.0, sin(h))   # the hand that is swinging round
+			# Arms at full length: planted under the shoulder, or swung
+				# out straight while the other one holds him up.
+			q.append_array([neck.x + cos(h) * (18.0 + off * 22.0), -lift - off * 20.0])
+		for n in 2:
+			var b: float = a + n * PI
+			feet.append(hip + Vector2(cos(b) * 58.0, -18.0 + sin(b) * 17.0))
+	for n in 2:
+		var stand := Vector2(18.0 if n == 0 else -18.0, 0.0)
+		var foot: Vector2 = stand.lerp(feet[n], over)
+		q.append_array([foot.x, foot.y])
+	# Ease in from and out to standing, so nothing jumps.
+	var base: Array = POSES.idle
+	for n in 8:
+		q[n] = lerpf(base[n], q[n], over)
+	pose = q
+	ribbons.push_front([joint(p, 8), joint(p, 10)])
+	if ribbons.size() > 9:
+		ribbons.pop_back()
 
 ## His ordinary kicks: the flips that turn the whole body, and the foot ribbons.
 func _flourish(p) -> void:

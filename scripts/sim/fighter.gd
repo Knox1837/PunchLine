@@ -190,6 +190,9 @@ func invulnerable() -> bool:
 	return state in ["down", "getup"] or grace > 0 or (knocked_away and state == "launched")
 
 func body_top() -> float:
+	# The Cyclone is low to the floor: high shots pass over it.
+	if state == "attack" and move == "cyclone":
+		return y + 55.0
 	return y + BODY_H
 
 func total_ticks(mv: Dictionary) -> int:
@@ -261,7 +264,16 @@ func update(inp: Dictionary, foe, sim) -> void:
 		if Volt.is_volt(self):
 			Volt.press(self, inp, sim)
 		elif kit.get("kicker", false):
-			pass   # no powers yet
+			var toward: bool = inp.get("right" if face > 0 else "left", false)
+			if state == "air":
+				pass
+			elif inp.get("block", false):
+				pass   # blocking keeps the moves back
+			elif not toward and ki >= 30.0:
+				ki -= 30.0
+				start_move("cyclone")
+				held = inp.duplicate()
+				return
 		elif kit.ki:
 			Powers.press(self, inp, sim)
 		else:
@@ -376,7 +388,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vx = face * float(mv.advance)
 			else:
 				drag(0.8)
-			if t >= total_ticks(mv):
+			if t >= total_ticks(mv) and mv.has("into"):
+				start_move(mv.into)
+			elif t >= total_ticks(mv):
 				state = "air" if y > 0.0 else "normal"
 				move = ""
 				t = 0
