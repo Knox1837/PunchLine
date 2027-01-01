@@ -7,6 +7,7 @@ const CHAIN_LATE := 8   # a chain press is accepted this many ticks into recover
 const BUFFER := 8       # ticks a press made while not actionable stays buffered
 
 const MOVES := {
+	"ricochet": {"startup": 2, "hold": 18, "recovery": 30, "reach": 80.0, "dmg": 11, "chip": 6, "blast": true, "kb": 26.0, "lunge": 0.0, "stop": 10, "stun": 14, "launch": Vector2(8.0, 7.0), "next": {}, "limb": "f1", "low": false, "max_h": 110.0, "name": "RICOCHET!", "air": true, "linger": true, "flat": true, "drift": 16.0},
 	"heel_drop": {"startup": 6, "hold": 60, "recovery": 0, "reach": 90.0, "dmg": 12, "kb": 0.0, "lunge": 0.0, "stop": 10, "stun": 0, "launch": Vector2(2.5, -3.0), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "HEEL DROP!", "air": true, "linger": true, "drift": 4.0, "rehit": [7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60]},
 	"barrage": {"startup": 8, "hold": 28, "recovery": 0, "reach": 108.0, "dmg": 3, "kb": 0.8, "lunge": 1.5, "stop": 4, "stun": 22, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "", "rehit": [15, 22, 29], "into": "barrage_end", "drift": 0.9},
 	"barrage_end": {"startup": 6, "hold": 6, "recovery": 20, "reach": 108.0, "dmg": 6, "kb": 0.0, "lunge": 1.5, "stop": 4, "stun": 0, "launch": Vector2(9.0, 6.0), "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "BARRAGE!"},

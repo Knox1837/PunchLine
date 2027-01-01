@@ -43,6 +43,65 @@ func test_missed_heel_drop(r) -> void:
 			break
 	r.check("a missed Heel Drop leaves him stuck", f.move, "leap_land")
 
+func test_ricochet(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	f.ki = 100.0
+	r.check("too far from the wall for a Ricochet", f.near_back_wall(), false)
+	f.x = -100.0
+	sim.fighters[1].x = 50.0
+	H.run(sim, ["left", "ki"], [], 1)
+	r.check("away + Ki starts the Ricochet", [f.move, f.ki < 61.0], ["rico_back", true])
+	for i in 120:
+		H.idle(sim, 1)
+	r.check("it flies in and hits", sim.fighters[1].hp < 100, true)
+
+func test_ricochet_from_against_the_wall(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	H.run(sim, ["left"], [], 400)
+	foe.x = f.x + 300.0
+	f.ki = 100.0
+	H.run(sim, ["left", "ki"], [], 1)
+	H.idle(sim, 120)
+	r.check("with his back touching the wall it still flies and hits", foe.hp < 100, true)
+
+func test_blocked_ricochet(r) -> void:
+	var sim = _sim()
+	var foe = sim.fighters[1]
+	sim.fighters[0].ki = 100.0
+	sim.fighters[0].x = -100.0
+	foe.x = 50.0
+	H.run(sim, ["left", "ki"], ["block"], 1)
+	H.run(sim, [], ["block"], 120)
+	r.check("blocked, it still hurts and shoves", [foe.hp < 100, foe.x > 90.0], [true, true])
+	r.check("and nobody is left stuck or down", [sim.fighters[0].state, foe.state], ["normal", "normal"])
+
+func test_blocking_takes_less_than_getting_hit(r) -> void:
+	for gap in [150.0, 250.0, 350.0]:
+		var sim = _sim()
+		var foe = sim.fighters[1]
+		sim.fighters[0].ki = 100.0
+		sim.fighters[0].x = -100.0
+		foe.x = -100.0 + gap
+		H.run(sim, ["left", "ki"], ["block"], 1)
+		H.run(sim, [], ["block"], 120)
+		r.check("a blocked Ricochet chips once, %d away" % gap, 100 - foe.hp, 6)
+
+func test_ricochet_knocks_down(r) -> void:
+	var sim = _sim()
+	var foe = sim.fighters[1]
+	sim.fighters[0].ki = 100.0
+	sim.fighters[0].x = -100.0
+	foe.x = 50.0
+	H.run(sim, ["left", "ki"], [], 1)
+	var downed := false
+	for i in 120:
+		H.idle(sim, 1)
+		downed = downed or foe.state == "down"
+	r.check("a clean hit knocks them down", downed, true)
+
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],
 	"P P K": [["punch", "punch", "kick"], ["snap", "high_snap", "spin_hook"]],

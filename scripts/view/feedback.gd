@@ -132,6 +132,9 @@ func _clash_drama() -> void:
 func _effects() -> void:
 	_camera()
 	shake *= 0.85
+	for p in sim.fighters:
+		if p.state == "attack" and p.move == "ricochet" and p.t == 1:
+			shake = maxf(shake, 14.0)
 	for ev in sim.events:
 		if ev.type == "volcano_fire":
 			flash = 0.9

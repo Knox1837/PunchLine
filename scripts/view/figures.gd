@@ -153,6 +153,25 @@ func _draw_impact(m: Dictionary) -> void:
 		draw_line(m.at + spoke * length * (1.0 - k), m.at + spoke * length, Color(1.0, 0.85, 0.4, k), 6.0 * k + 1.0)
 	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
 
+## Ricochet's push off thin air: rings draw in while he coils, then burst.
+func _draw_wind(p) -> void:
+	if p.state == "power" and p.move == "rico_back" and p.rico_cling > 0:
+		var k: float = p.rico_cling / float(p.RICO_CLING)
+		var at := Vector2(p.x - p.face * 22.0, Sim.FLOOR - p.y - 45.0)
+		for n in 3:
+			var q := fposmod(k * 2.0 + n / 3.0, 1.0)
+			_wind_ring(at, 100.0 * (1.0 - q) + 14.0, Color(0.75, 0.95, 1.0, q), 2.0 + 4.0 * k)
+	elif p.state == "attack" and p.move == "ricochet" and p.t < 24:
+		var k: float = p.t / 24.0
+		var at := Vector2(p.rico_from.x - p.face * 22.0, Sim.FLOOR - p.rico_from.y - 45.0)
+		for n in 3:
+			var r: float = 30.0 + (150.0 - n * 40.0) * sqrt(k)
+			_wind_ring(at + Vector2(p.face * n * 40.0 * k, 0.0), r, Color(0.85, 0.97, 1.0, 1.0 - k), 12.0 * (1.0 - k) + 1.0)
+		for n in 9:
+			var d := Vector2.from_angle(PI * (0.6 + n * 0.1))   # streaks thrown backwards
+			d.x *= p.face
+			draw_line(at + d * (40.0 + 150.0 * k), at + d * (80.0 + 170.0 * k), Color(1, 1, 1, 1.0 - k), 3.0)
+
 ## The huge crescent a dropping heel paints.
 func _crescent(p) -> void:
 	if p.state != "attack" or p.move != "guillotine":
@@ -167,10 +186,19 @@ func _crescent(p) -> void:
 	draw_arc(at, 92.0, from, to, 24, Color(Color("ff8a3d"), 0.5 * fade), 22.0, true)
 	draw_arc(at, 98.0, from, to, 24, Color(Color("ffd23f"), 0.9 * fade), 8.0, true)
 
+## A circle seen almost edge on, facing along the stage.
+func _wind_ring(at: Vector2, r: float, color: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for n in 33:
+		var a := n * TAU / 32.0
+		pts.append(at + Vector2(cos(a) * r * 0.35, sin(a) * r))
+	draw_polyline(pts, color, width)
+
 func _fighter(i: int) -> void:
 	if Volt.gone(sim.fighters[i]):
 		return   # up in the sky
 	var p = sim.fighters[i]
+	_draw_wind(p)
 	_crescent(p)
 	# A Ninja lands out of a Substitution or a teleport still half smoke.
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
