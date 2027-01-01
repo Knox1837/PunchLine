@@ -33,6 +33,8 @@ func _escape_prompt(i: int) -> bool:
 ## its kunai while that is on offer, how long until a Substitution when it is
 ## not, and an arrow once it has substituted.
 func _prompts() -> void:
+	if training != null and training.watch:
+		return
 	for i in 2:
 		var p = sim.fighters[i]
 		if _escape_prompt(i) or p.kit.ki or p.hp <= 0:
@@ -85,7 +87,7 @@ func _hud() -> void:
 			for n in p.pouch:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
 		# The training dummy presses nothing, so it is told nothing.
-		var told: bool = training == null or i == 0
+		var told: bool = training == null or (i == 0 and not training.watch)
 		var urgent: bool = p.can_burst() or p.can_warp()
 		var ready: bool = told and not urgent
 		if ready and p.kit.ki and not p.kit.get("static", false) and not p.kit.get("kicker", false) and not p.kit.get("heat", false) and p.ki >= 100.0:
@@ -158,6 +160,12 @@ func _style_rank(i: int, combo: int) -> void:
 
 ## The training arena's readout, down the left side.
 func _training_panel() -> void:
+	if training.watch:
+		_slant("CPU vs CPU", 0, 94, 22, Style.RED, HORIZONTAL_ALIGNMENT_CENTER, 900)
+		_slant("BLUE  %d  -  %d  RED" % training.wins, 0, 118, 18, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, 900)
+		if sim.winner != "":
+			_banner(sim.winner.to_upper(), 210, 46, Style.BONE)
+		return
 	_slant("TRAINING", 0, 94, 22, Style.RED, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	_slant("Dummy %s" % Training.MODE_NAMES[training.mode].to_lower(), 0, 112, 13, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	_slant("COMBO  %d hits   %d damage" % [training.hits, training.damage], 0, 132, 16, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, 900)
