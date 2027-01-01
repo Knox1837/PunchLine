@@ -210,8 +210,8 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
-	var down: bool = p.state == "attack" and str(p.move).begins_with("cyclone")
-	var turning: bool = down
+	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
+	var turning: bool = down and str(p.move).begins_with("cyclone")
 	var order := [0, 1, 2, 3, 4]
 	var far := [0, 1]
 	if turning and sin(anim.twist) < 0.0:
@@ -240,6 +240,8 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		if sin(anim.twist + 0.9) > -0.2:
 			var look: float = cos(anim.twist + 0.9) * p.face
 			draw_line(body.head + Vector2(look * 5.0, 4.0), body.head + Vector2(look * 13.0, 2.0), Color(1, 1, 1, alpha), 4)
+	elif down:
+		draw_line(body.head + gaze.call(4, 4), body.head + gaze.call(13, 2), Color(1, 1, 1, alpha), 4)
 	else:
 		draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)

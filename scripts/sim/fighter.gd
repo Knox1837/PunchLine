@@ -277,6 +277,11 @@ func update(inp: Dictionary, foe, sim) -> void:
 					return
 			elif inp.get("block", false):
 				pass   # blocking keeps the moves back
+			elif toward and ki >= 35.0:
+				ki -= 35.0
+				start_move("barrage")
+				held = inp.duplicate()
+				return
 			elif not toward and ki >= 30.0:
 				ki -= 30.0
 				start_move("cyclone")

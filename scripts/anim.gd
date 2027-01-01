@@ -329,7 +329,7 @@ func _kicker(p) -> void:
 		if ribbons.size() > 9:
 			ribbons.pop_back()
 		return
-	var flips: bool = p.state == "attack" and p.move.begins_with("cyclone")
+	var flips: bool = p.state == "attack" and (p.move.begins_with("cyclone") or p.move.begins_with("barrage"))
 	if not flips:
 		if p.state == "attack" and p.move != "throw":
 			_flourish(p)
@@ -337,7 +337,7 @@ func _kicker(p) -> void:
 			ribbons.clear()
 		return
 	rot = 0.0
-	var second: bool = p.move == "cyclone_rise"
+	var second: bool = p.move in ["cyclone_rise", "barrage_end"]
 	var tick: float = p.t + ((42.0 if p.move.begins_with("cyclone") else 36.0) if second else 0.0)
 	var over: float = smoothstep(0.0, 9.0, tick) * (1.0 - smoothstep(60.0 if p.move.begins_with("cyclone") else 48.0, 74.0 if p.move.begins_with("cyclone") else 68.0, tick))
 	var q: Array = []
@@ -362,6 +362,17 @@ func _kicker(p) -> void:
 		for n in 2:
 			var b: float = a + n * PI
 			feet.append(hip + Vector2(cos(b) * 58.0, -18.0 + sin(b) * 17.0))
+	else:
+		# One hand down, body leaning away, the legs firing in turn.
+		q = [-34.0, -36.0, -2.0, -62.0, -26.0, 0.0, -10.0, -58.0]
+		var heights := [-70.0, -98.0, -48.0, -86.0, -60.0]
+		for n in 2:
+			var beat: float = (tick - 5.0) / 7.0 + n * 0.5
+			var out: float = pow(maxf(0.0, sin(beat * TAU)), 0.5)
+			if second:
+				out = 1.0 if n == 0 else 0.0
+			var high: float = heights[posmod(int(floor(beat)) + n * 2, 5)]
+			feet.append(Vector2(18.0, -96.0 + n * 10.0).lerp(Vector2(76.0, -80.0 if second else high), out))
 	for n in 2:
 		var stand := Vector2(18.0 if n == 0 else -18.0, 0.0)
 		var foot: Vector2 = stand.lerp(feet[n], over)
