@@ -5,6 +5,8 @@ extends RefCounted
 
 const CHAIN_LATE := 8   # a chain press is accepted this many ticks into recovery
 const BUFFER := 8       # ticks a press made while not actionable stays buffered
+# The air moves that flow into each other; the slam ends the flight instead.
+const AIR := ["air_punch", "air_kick", "air_rush", "air_spin", "air_flip"]
 
 const MOVES := {
 	"ricochet": {"signature": true, "startup": 2, "hold": 18, "recovery": 30, "reach": 80.0, "dmg": 11, "chip": 6, "blast": true, "kb": 26.0, "lunge": 0.0, "stop": 10, "stun": 14, "launch": Vector2(8.0, 7.0), "next": {}, "limb": "f1", "low": false, "max_h": 110.0, "name": "RICOCHET!", "air": true, "linger": true, "flat": true, "drift": 16.0},
@@ -25,8 +27,9 @@ const MOVES := {
 	"axe_kick": {"startup": 11, "hold": 7, "recovery": 13, "reach": 130.0, "dmg": 11, "kb": 0.0, "lunge": 1.3, "stop": 10, "stun": 0, "launch": Vector2(1.5, -1.0), "next": {}, "limb": "f1", "low": false, "max_h": 80.0, "name": "AXE KICK!"},
 	"spin_hook": {"startup": 8, "hold": 6, "recovery": 13, "reach": 99.0, "dmg": 10, "kb": 0.0, "lunge": 2.0, "stop": 9, "stun": 0, "launch": Vector2(10.0, 5.0), "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "SPINNING HOOK!"},
 	"grinder": {"startup": 8, "hold": 5, "recovery": 13, "reach": 101.0, "dmg": 7, "kb": 0.0, "lunge": 1.3, "stop": 7, "stun": 0, "launch": Vector2(1.4, 4.5), "next": {}, "limb": "f1", "low": true, "max_h": 0.0, "name": "COFFEE GRINDER!"},
-	"bicycle": {"startup": 5, "hold": 5, "recovery": 7, "reach": 84.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16, "launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
-	"pinwheel": {"startup": 6, "hold": 9, "recovery": 8, "reach": 86.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16, "launch": null, "next": {"punch": "air_slam"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
+	"bicycle": {"startup": 5, "hold": 5, "recovery": 7, "reach": 84.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
+	"knee_drive": {"startup": 6, "hold": 6, "recovery": 8, "reach": 96.0, "dmg": 6, "kb": 5.0, "lunge": 0.0, "stop": 5, "stun": 16, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true, "advance": 9.0, "juggle": Vector2(7.0, 2.0)},
+	"pinwheel": {"startup": 6, "hold": 9, "recovery": 8, "reach": 86.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
 	"air_heel": {"startup": 7, "hold": 6, "recovery": 8, "reach": 90.0, "dmg": 9, "kb": 0.0, "lunge": 0.0, "stop": 9, "stun": 0, "launch": Vector2(3.0, -12.0), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "HEEL DROP!", "air": true},
 	"guillotine": {"signature": true, "startup": 14, "hold": 60, "recovery": 0, "reach": 100.0, "dmg": 14, "kb": 0.0, "lunge": 0.0, "stop": 14, "stun": 0, "launch": Vector2(2.0, -12.0), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "GUILLOTINE!", "air": true, "linger": true, "drift": 4.0, "rehit": [15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74]},
 	"eclipse": {"signature": true, "startup": 24, "hold": 5, "recovery": 34, "reach": 110.0, "dmg": 6, "unblockable": true, "kb": 6.0, "lunge": 2.0, "stop": 12, "stun": 0, "launch": Vector2(1.0, 12.0), "next": {}, "limb": "f1", "low": false, "max_h": 40.0, "name": "", "advance": 4.0, "cine": true},
@@ -83,13 +86,13 @@ const MOVES := {
 	"air_kick": {
 		"startup": 5, "hold": 8, "recovery": 6,
 		"reach": 84.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
 		"air": true,
 	},
 	"air_punch": {
 		"startup": 4, "hold": 5, "recovery": 6,
 		"reach": 82.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"launch": null, "next": {}, "limb": "h1", "low": false,
 		"max_h": 140.0, "name": "", "air": true,
 	},
 	"air_slam": {
@@ -97,6 +100,33 @@ const MOVES := {
 		"reach": 90.0, "dmg": 9, "kb": 0.0, "lunge": 0.0, "stop": 9, "stun": 0,
 		"launch": Vector2(3.0, -12.0), "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "SLAM!",
 		"air": true,
+	},
+	# Toward or away + punch / kick in the air. "juggle" is what it does to a foe
+	# already being juggled; without it the hit just holds the pair up.
+	"air_rush": {
+		"startup": 6, "hold": 6, "recovery": 8,
+		"reach": 96.0, "dmg": 6, "kb": 5.0, "lunge": 0.0, "stop": 5, "stun": 16,
+		"launch": null, "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "advance": 9.0, "juggle": Vector2(7.0, 2.0),
+	},
+	"air_spin": {
+		"startup": 7, "hold": 6, "recovery": 8,
+		"reach": 90.0, "dmg": 5, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16,
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"air": true,
+	},
+	"air_flip": {
+		"startup": 6, "hold": 6, "recovery": 9,
+		"reach": 86.0, "dmg": 5, "kb": 2.0, "lunge": 0.0, "stop": 6, "stun": 16,
+		"launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "juggle": Vector2(1.0, 8.0),
+	},
+	# The Ninja's air rush, with the blade.
+	"air_lunge": {
+		"startup": 8, "hold": 6, "recovery": 11,
+		"reach": 100.0, "dmg": 7, "kb": 5.0, "lunge": 0.0, "stop": 6, "stun": 16,
+		"launch": null, "next": {}, "limb": "h1", "low": false, "max_h": 140.0, "name": "",
+		"air": true, "advance": 9.0, "juggle": Vector2(7.0, 2.0), "sword": true,
 	},
 	# Toward the foe + punch / kick. "advance" is the step-in speed during the wind-up.
 	"elbow": {
@@ -192,7 +222,7 @@ const MOVES := {
 	"air_slash": {
 		"startup": 6, "hold": 5, "recovery": 8,
 		"reach": 88.0, "dmg": 5, "kb": 3.0, "lunge": 0.0, "stop": 5, "stun": 16,
-		"launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "h1", "low": false,
+		"launch": null, "next": {}, "limb": "h1", "low": false,
 		"max_h": 140.0, "name": "", "air": true, "sword": true,
 	},
 	"air_cleave": {

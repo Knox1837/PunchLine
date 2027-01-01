@@ -15,7 +15,13 @@ Or from a terminal (use the path to your Godot program):
 The game opens on an intro screen. Pick each side's fighter and the stage, choose
 whether Red is the CPU or a second player, then press **FIGHT**. Click or tap, or
 use `A` `D` (Blue), left / right (Red), `N` (stage), `P` (CPU) and `Enter`.
-`Esc` during a match returns here.
+`Esc` during a match opens the pause menu, with the combo list, the controls
+and the way back here. An online match goes on while it is open.
+
+**Training** is an arena with no rounds or clock, where Red is a dummy that feels
+every hit and loses nothing. It shows your combo's hits and damage, your best, and
+the moves you just made. From the pause menu, set the dummy to stand, block, hop
+or escape repeated moves, turn the full meter off, or change either fighter.
 
 A match is best of 3 rounds. The pips beside each health bar show rounds won.
 Health, meters, items and hazards start fresh each round. A double knockout
@@ -33,6 +39,11 @@ timed to these clips, and a test fails if a replacement is too long.
 |---|---|---|
 | Move / jump / block | `A` `D` / `Space` / `S` | arrows: left, right / up / down |
 | Punch / kick / Ki | `F` / `G` / `H` | `K` / `L` / `;` |
+
+Change any of these under **Controls**, on the intro screen or the pause menu.
+They are remembered. `Esc`, `Enter`, `R`, `N`, `P`, `M`, `1` and `2` are shortcuts
+and cannot be bound. The key names in this file are the defaults; the **Combo
+list** in the game shows yours.
 
 `P` hands Red to the CPU, `R` restarts the match, `N` switches to the next stage,
 and `1` / `2` cycle Blue's / Red's fighter.
@@ -143,13 +154,37 @@ Press the next button after a hit lands.
 | toward+K, P | Knee, hammer |
 | toward+K, K | Knee, axe kick |
 | dash+P, P | Rush, uppercut |
-| air: P, K, P | Air punch, air kick, slam |
-| air: P P / K P | Slam early |
 
-**Air combos:** after an Uppercut or Flip kick lands, press jump to chase, then use an air string.
+A ground string is capped at 7 hits: the seventh knocks the victim clear. Hitstun
+also shrinks as a string grows, and a held block comes up the moment stun ends.
 
-A string is capped at 7 hits: the seventh knocks the victim clear. Hitstun also
-shrinks as a string grows, and a held block comes up the moment stun ends.
+### Air combos
+
+After an Uppercut or Flip kick lands, press jump to chase. In the air:
+
+| Input | Move |
+|---|---|
+| punch | Air punch |
+| kick | Air kick |
+| toward + punch | Air rush: carries both fighters forward |
+| toward + kick | Air spin |
+| away + kick | Air flip: lifts both higher |
+| away + punch | Slam: ends the combo with a knockdown |
+
+Every fighter has all six. The Kicker does them all with his legs, and his
+Guillotine dive cannot be cancelled.
+
+On a launched opponent, a hit that lands flows straight into any other air move
+and holds both fighters up. A miss leaves nothing more until you land. Against an
+opponent who is only jumping you get one short string: punch, kick, slam.
+
+**Keep it varied.** If you repeat one of your last 3 moves, the screen says
+**REPEAT!** and the victim can tap jump to flip out. Four or more moves in turn
+never repeat. A victim who taps jump at any other time during the combo forfeits
+the next chance. Ki powers and thrown weapons count as moves.
+
+There is no hit limit in the air, but after about 4 seconds the next hit becomes
+a slam, each hit does less than the last, and only the first four build meter.
 
 ### Ki powers (Brawler)
 

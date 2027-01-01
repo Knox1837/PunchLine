@@ -10,10 +10,11 @@ const Powers := preload("res://scripts/sim/powers.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,
 # chance to attack when able, and the delay between ordinary decisions.
+# In the air: chance to flip out of a repeated move, and to pick a fresh one.
 const LEVELS := {
-	"easy": {"react": [7, 11], "block": 0.4, "aggression": 0.4, "think": [8, 16]},
-	"normal": {"react": [4, 7], "block": 0.7, "aggression": 0.6, "think": [4, 9]},
-	"hard": {"react": [2, 4], "block": 0.9, "aggression": 0.8, "think": [2, 5]},
+	"easy": {"react": [7, 11], "block": 0.4, "aggression": 0.4, "think": [8, 16], "escape": 0.15, "vary": 0.35},
+	"normal": {"react": [4, 7], "block": 0.7, "aggression": 0.6, "think": [4, 9], "escape": 0.45, "vary": 0.7},
+	"hard": {"react": [2, 4], "block": 0.9, "aggression": 0.8, "think": [2, 5], "escape": 0.75, "vary": 0.95},
 }
 
 const STALL_LIMIT := 150  # ticks (2.5 s) without any damage
@@ -50,6 +51,7 @@ var charge_to := 0.6      # how full to charge a Kamehameha before letting go
 var seen_power := ""      # foe's power we've already rolled a defence for
 var guard_power := false
 var rolled_warp := false   # already decided whether to take the teleport on offer
+var rolled_stale := false  # already decided whether to flip out of this repeat
 
 func read(me, foe, sim = null) -> Dictionary:
 	return _mind_hazard(me, sim, _decide(me, foe, sim))
@@ -76,6 +78,16 @@ func _decide(me, foe, sim) -> Dictionary:
 	var dist: float = absf(foe.x - me.x)
 	var toward := "right" if foe.x > me.x else "left"
 	var away := "left" if foe.x > me.x else "right"
+
+	# A repeated move offers a way out of the juggle: one roll each time.
+	if me.stale_ttl == 0:
+		rolled_stale = false
+	elif not rolled_stale and not me.stale_shut:
+		rolled_stale = true
+		if randf() < cfg.escape:
+			queue = []
+			plan = _keys(["jump"])
+			return plan
 
 	if not queue.is_empty():
 		plan = queue.pop_front()
@@ -123,11 +135,11 @@ func _decide(me, foe, sim) -> Dictionary:
 	# Follow up a hit that landed, or a jump after a launcher
 	var comboing: bool = (me.state == "attack" and me.connected) or (me.state == "air" and me.chasing)
 	if comboing:
-		plan = _follow_up(me, cfg, plan)
+		plan = _follow_up(me, foe, cfg, plan)
 		return plan
 
 	# Flip out of a launch some of the time
-	if me.state == "launched" and me.t < me.RECOVER_TO and not plan.jump and randf() < cfg.block * 0.08:
+	if me.state == "launched" and not me.air_combo and me.t < me.RECOVER_TO and not plan.jump and randf() < cfg.block * 0.08:
 		plan = _keys(["jump"])
 		return plan
 
@@ -459,17 +471,38 @@ func _keys(keys: Array) -> Dictionary:
 	return out
 
 ## One button at a time, released in between so each press registers.
-func _follow_up(me, cfg: Dictionary, last: Dictionary) -> Dictionary:
+func _follow_up(me, foe, cfg: Dictionary, last: Dictionary) -> Dictionary:
+	if me.state == "air" or Moves.is_air(me.move):
+		return _air_follow(me, foe, cfg, last)
 	if last.punch or last.kick or last.jump or randf() > cfg.aggression * 0.6:
 		return Sim.no_input()
-	if me.state == "air":
-		return _keys(["punch" if randf() < 0.7 else "kick"])
 	var mv: Dictionary = Moves.MOVES[me.move]
 	if mv.get("jump_cancel", false):
 		return _keys(["jump"])
 	if mv.next.is_empty():
 		return Sim.no_input()
 	return _keys([mv.next.keys().pick_random()])
+
+## Keep a juggle going: a fresh move when it is sharp enough to pick one, and a
+## slam once it has had a good run.
+func _air_follow(me, foe, cfg: Dictionary, last: Dictionary) -> Dictionary:
+	var ready: bool = (me.state == "air" and not me.air_used) or (me.state == "attack" and me.connected and me.air_next == "")
+	var near: bool = absf(foe.x - me.x) < 110.0 and absf(foe.y - me.y) < 100.0
+	if not ready or not near or last.punch or last.kick or randf() > cfg.aggression * 0.6:
+		return Sim.no_input()
+	var toward := "right" if foe.x >= me.x else "left"
+	var away := "left" if foe.x >= me.x else "right"
+	var keys := {
+		"air_punch": ["punch"], "air_kick": ["kick"], "air_rush": [toward, "punch"],
+		"air_spin": [toward, "kick"], "air_flip": [away, "kick"],
+	}
+	if foe.air_n >= 6 and randf() < 0.3:
+		return _keys([away, "punch"])
+	var picks: Array = Moves.AIR
+	var fresh: Array = picks.filter(func(m): return not me.kit.swap.get(m, m) in foe.air_recent)
+	if not fresh.is_empty() and randf() < cfg.vary:
+		picks = fresh
+	return _keys(keys[picks.pick_random()])
 
 func _attack(me, dist: float) -> Dictionary:
 	var jab: Dictionary = Moves.MOVES[me.kit.swap.get("jab", "jab")]
