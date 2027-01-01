@@ -15,7 +15,7 @@ const KITS := {
 		"swap": {"jab": "snap", "cross": "high_snap", "kick": "side_kick", "uppercut": "rising_heel",
 			"spin": "turning_kick", "elbow": "skip_knee", "knee": "wheel_kick", "hammer": "scorpion", "flip": "handspring",
 			"rush": "scissor", "slide": "grinder_slide", "roundhouse": "spin_hook", "sweep": "grinder", "axe": "axe_kick",
-			"air_punch": "bicycle", "air_kick": "pinwheel", "air_slam": "air_heel"},
+			"air_punch": "bicycle", "air_kick": "pinwheel", "air_slam": "air_heel", "air_rush": "knee_drive"},
 		"pouch": 0, "refill": 0, "pouch_dmg": 0, "pouch_chip": 0, "air_jumps": 0,
 	},
 	"brawler": {
@@ -50,7 +50,7 @@ const KITS := {
 		"sword": true,
 		"swap": {
 			"jab": "slash", "cross": "cut", "uppercut": "rising", "elbow": "draw_cut", "hammer": "cleave",
-			"rush": "dash_cut", "air_punch": "air_slash", "air_slam": "air_cleave",
+			"rush": "dash_cut", "air_punch": "air_slash", "air_slam": "air_cleave", "air_rush": "air_lunge",
 		},
 		"pouch": 2,
 		"refill": 300,

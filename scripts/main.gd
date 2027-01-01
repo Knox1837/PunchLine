@@ -4,6 +4,7 @@ extends "res://scripts/view/feedback.gd"
 const EclipseCut := preload("res://scripts/view/eclipse_cut.gd")
 const WalkIn := preload("res://scripts/walkin.gd")
 const Victory := preload("res://scripts/victory.gd")
+const Panels := preload("res://scripts/panels.gd")
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
@@ -12,6 +13,7 @@ func _ready() -> void:
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	if not OS.has_feature("mobile"):
 		w.size = Vector2i(1350, 780)
+	controls.load_from()
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = additive
@@ -34,13 +36,16 @@ func _ready() -> void:
 	menu.game = self
 	add_child(menu)
 	add_child(net)
+	var panels := Panels.new()
+	panels.game = self
+	add_child(panels)
 	# Redraw the layer whenever the stage is redrawn.
 	draw.connect(glow.queue_redraw)
 	show_title()
 
 ## A tap or click skips the entrance.
 func _unhandled_input(event: InputEvent) -> void:
-	if walkin > 10 and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+	if walkin > 10 and not paused and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
 		_restart()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -51,6 +56,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## A keyboard shortcut, or the menu button that stands for it on a phone.
 func command(code: int) -> void:
+	if paused:
+		if code == KEY_ESCAPE:
+			back()
+		return
 	if net.handle_key(code):
 		return
 	if on_title:
@@ -58,7 +67,7 @@ func command(code: int) -> void:
 	elif walkin >= 0 and code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		_restart()   # skip the entrance
 	elif code == KEY_ESCAPE:
-		show_title()
+		overlay = "pause"
 	elif code == KEY_R:
 		_restart()
 	elif code == KEY_N:
@@ -69,18 +78,48 @@ func command(code: int) -> void:
 		var i := 0 if code == KEY_1 else 1
 		cycle_fighter(i, 1)
 
+## Out of the screen on top: back to the pause menu, or to what is behind it.
+func back() -> void:
+	overlay = "pause" if overlay != "pause" and not on_title else ""
+
+## A shortcut chosen from the pause menu.
+func command_from_menu(code: int) -> void:
+	overlay = ""
+	command(code)
+
 # --- The intro screen ---
 
 func show_title() -> void:
 	if net.online():
 		return   # leave an online game from its own panel
+	_leave_training()
 	on_title = true
 	_restart()
 
 func start_fight() -> void:
+	_leave_training()
 	on_title = false
 	_restart()
 	walkin = 0
+
+func start_training() -> void:
+	if net.online():
+		return
+	if training == null:
+		before_training = [sim.stage_id, use_ai]
+	training = Training.new()
+	sim.stage_id = "arena"
+	on_title = false
+	use_ai = false
+	_restart()
+
+## Puts back the stage and opponent chosen before training.
+func _leave_training() -> void:
+	if training == null:
+		return
+	training = null
+	sim.stage_id = before_training[0]
+	use_ai = before_training[1]
 
 func choose_stage(id: String) -> void:
 	sim.stage_id = id
@@ -92,6 +131,8 @@ func cycle_fighter(i: int, way: int) -> void:
 	_restart()
 
 func _title_key(code: int) -> void:
+	var blue: Dictionary = controls.keys[0]
+	var red: Dictionary = controls.keys[1]
 	if code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		start_fight()
 	elif code == KEY_N:
@@ -99,10 +140,10 @@ func _title_key(code: int) -> void:
 	elif code == KEY_P:
 		use_ai = mobile or not use_ai
 		_refresh_menu()
-	elif code in [KEY_A, KEY_D, KEY_1]:
-		cycle_fighter(0, -1 if code == KEY_A else 1)
-	elif code in [KEY_LEFT, KEY_RIGHT, KEY_2]:
-		cycle_fighter(1, -1 if code == KEY_LEFT else 1)
+	elif code in [blue.left, blue.right, KEY_1]:
+		cycle_fighter(0, -1 if code == blue.left else 1)
+	elif code in [red.left, red.right, KEY_2]:
+		cycle_fighter(1, -1 if code == red.left else 1)
 
 func _refresh_menu() -> void:
 	if menu != null:
@@ -110,6 +151,7 @@ func _refresh_menu() -> void:
 
 ## A new match: the score goes back to nothing.
 func _restart() -> void:
+	overlay = ""
 	walkin = -1
 	for a in anims:
 		a.forced = ""
@@ -152,6 +194,7 @@ func _new_round() -> void:
 ## A fresh match with nothing left over from the last one, so two computers
 ## start from exactly the same state.
 func start_match(stage_id: String, picks: Array) -> void:
+	_leave_training()
 	sim = Sim.new(stage_id, picks)
 	on_title = false
 	use_ai = mobile and not net.online()   # a phone has no second player
@@ -164,6 +207,8 @@ func _physics_process(_delta: float) -> void:
 		for i in 2:
 			anims[i].update(sim.fighters[i], sim)
 		queue_redraw()
+		return
+	if paused and not net.online():
 		return
 	if walkin >= 0:
 		WalkIn.step(self)
@@ -184,7 +229,10 @@ func _physics_process(_delta: float) -> void:
 ## both players' inputs.
 func tick(inputs: Array = []) -> void:
 	var frozen := sim.freeze > 0
-	if rounds.locked():
+	if training != null:
+		if inputs.is_empty():
+			inputs = [_input_for(0), training.dummy_input(sim)]
+	elif rounds.locked():
 		inputs = [Sim.no_input(), Sim.no_input()]
 	sim.step(inputs if not inputs.is_empty() else [_input_for(0), _input_for(1)])
 	if not frozen:
@@ -193,6 +241,9 @@ func tick(inputs: Array = []) -> void:
 	_volt_effects()
 	voice.update(sim.fighters)
 	sfx.update(sim)
+	if training != null:
+		training.after(sim)   # no rounds to win here
+		return
 	var over := rounds.step(sim)
 	Victory.step(self)
 	if announcer != null:
@@ -209,8 +260,10 @@ func _input_for(i: int) -> Dictionary:
 
 func read_keys(i: int) -> Dictionary:
 	var out := Sim.no_input()
+	if paused:
+		return out   # a menu is taking the keys
 	for action in out:
-		out[action] = Input.is_physical_key_pressed(KEYS[i][action])
+		out[action] = Input.is_physical_key_pressed(controls.keys[i][action])
 	if i == 0 and touch != null:
 		var touched := touch.read()
 		for action in out:
@@ -234,6 +287,8 @@ func _draw() -> void:
 	Scenery.draw(self, st, cam_x, cam_zoom, sim.tick)
 	draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
 	_geyser_warning()
+	if training != null:
+		_training_floor()
 	# The stage darkens while a big power is in play.
 	if dim > 0.01:
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.05, dim))
