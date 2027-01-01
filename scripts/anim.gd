@@ -36,6 +36,7 @@ const BLADES := {
 	"cleave": [[0.35, -70.0], [0.75, -110.0], [1.0, 15.0], [1.6, 35.0], [2.2, 35.0], [3.0, GUARD]],
 	"dash_cut": [[0.5, 175.0, 1.0], [1.0, -5.0, 1.0], [2.0, -70.0, 1.0], [3.0, GUARD]],
 	"air_slash": [[0.5, -120.0], [1.0, 25.0], [2.0, 55.0], [3.0, -70.0]],
+	"air_lunge": [[0.5, 170.0, 1.0], [1.0, -2.0, 1.0], [2.0, -2.0, 1.0], [3.0, -70.0]],
 	"air_cleave": [[0.35, -75.0], [0.75, -115.0], [1.0, 30.0], [2.0, 70.0], [3.0, -70.0]],
 }
 
@@ -114,7 +115,7 @@ static func sample(keys: Array, at: float, start: Array, armed := false) -> Arra
 static func attack_pose(move: String, t: float, start: Array, armed := false) -> Array:
 	var ph := phase(Moves.MOVES[move], t)
 	var out := sample(ATTACKS[move], ph, start, armed)
-	if move == "spin" and ph < 1.0:
+	if move in ["spin", "air_spin"] and ph < 1.0:
 		# Mirror the body through one full turn, facing the foe again at contact.
 		var turn := cos(TAU * smoothstep(0.0, 1.0, ph))
 		for j in range(0, 12, 2):
@@ -211,7 +212,7 @@ func striking(p) -> bool:
 	return ph >= 0.6 and ph <= 2.0
 
 func on_hit(move: String) -> void:
-	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "knee", "slide"] else "hurt_head"
+	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "air_spin", "knee", "slide"] else "hurt_head"
 
 func on_parry() -> void:
 	parry_ttl = 12
@@ -266,8 +267,8 @@ func update(p, sim) -> void:
 			_rest_blade(p)
 		if attacking:
 			pose = attack_pose(p.move, p.t, from, p.kit.sword)
-			if p.move == "flip":
-				var turn := smoothstep(0.6, 2.5, phase(Moves.MOVES.flip, p.t))
+			if p.move in ["flip", "air_flip"]:
+				var turn := smoothstep(0.6, 2.5, phase(Moves.MOVES[p.move], p.t))
 				rot = wrapf(-TAU * turn, -PI, PI)
 			_add_trail(p)
 		else:
