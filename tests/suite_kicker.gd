@@ -120,3 +120,33 @@ func test_kicks_look_different(r) -> void:
 		for j in range(0, 12, 2):
 			apart = maxf(apart, Vector2(his[j], his[j + 1]).distance_to(Vector2(theirs[j], theirs[j + 1])))
 		r.check(slot + " looks like his own kick", [move != slot, apart > 30.0], [true, true])
+
+## A full meter and the foe a step away.
+func _close(gap := 70.0):
+	var sim = _sim()
+	sim.fighters[1].x = 300.0 + gap
+	sim.fighters[0].ki = 100.0
+	return sim
+
+func test_guillotine(r) -> void:
+	var sim = _close()
+	var f = sim.fighters[0]
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 8)
+	H.run(sim, ["ki"], [], 1)
+	r.check("Ki in the air is the Guillotine", [f.move, f.ki], ["guillotine", 75.0])
+	H.idle(sim, 150)
+	r.check("it slams for 14 and the hit refills Ki", [sim.fighters[1].hp, f.ki, f.state], [86, 81.0, "normal"])
+
+func test_missed_guillotine(r) -> void:
+	var sim = _close(500.0)
+	var f = sim.fighters[0]
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 8)
+	H.run(sim, ["ki"], [], 1)
+	for i in 90:
+		H.idle(sim, 1)
+		if f.move == "leap_land":
+			break
+	H.idle(sim, 30)
+	r.check("a missed Guillotine leaves him stuck for long", [f.move, sim.fighters[1].hp], ["leap_land", 100])

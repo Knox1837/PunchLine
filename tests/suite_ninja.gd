@@ -436,7 +436,7 @@ func test_enough_hits_end_the_clone(r) -> void:
 	r.check("elbow and cross wear it down", _of(seen, "clone_hit").map(func(ev): return ev.hp), [Ninja.HP - 6, Ninja.HP - 11])
 	r.check("and the uppercut ends it", [sim.clones.size(), _of(seen, "clone_end").map(func(ev): return ev.struck)], [0, [true]])
 	var heavy: Array = Moves.MOVES.keys().filter(func(m): return int(Moves.MOVES[m].dmg) >= Ninja.HP)
-	r.check("no single strike but the cleave or the Rasengan does it at once", heavy, ["cleave", "rasengan", "air_rasengan"])
+	r.check("only the Guillotine, the cleave or the Rasengan does it at once", heavy, ["guillotine", "cleave", "rasengan", "air_rasengan"])
 
 func test_a_hit_stops_the_clone_repeating(r) -> void:
 	# Red's elbow reaches the clone on the tick it starts to repeat the Ninja's cut.

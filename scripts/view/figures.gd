@@ -153,10 +153,25 @@ func _draw_impact(m: Dictionary) -> void:
 		draw_line(m.at + spoke * length * (1.0 - k), m.at + spoke * length, Color(1.0, 0.85, 0.4, k), 6.0 * k + 1.0)
 	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
 
+## The huge crescent a dropping heel paints.
+func _crescent(p) -> void:
+	if p.state != "attack" or p.move != "guillotine":
+		return
+	var ph: float = Anim.phase(Moves.MOVES[p.move], p.t)
+	if ph < 0.75 or ph > 2.0:
+		return
+	var at := Vector2(p.x, Sim.FLOOR - p.y - 55.0)
+	var from := -PI * 0.65 if p.face > 0 else -PI * 0.35
+	var to := PI * 0.2 if p.face > 0 else -PI * 1.2
+	var fade: float = 1.0 - maxf(0.0, ph - 1.0) * 0.7
+	draw_arc(at, 92.0, from, to, 24, Color(Color("ff8a3d"), 0.5 * fade), 22.0, true)
+	draw_arc(at, 98.0, from, to, 24, Color(Color("ffd23f"), 0.9 * fade), 8.0, true)
+
 func _fighter(i: int) -> void:
 	if Volt.gone(sim.fighters[i]):
 		return   # up in the sky
 	var p = sim.fighters[i]
+	_crescent(p)
 	# A Ninja lands out of a Substitution or a teleport still half smoke.
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
 	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
