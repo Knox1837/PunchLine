@@ -284,7 +284,13 @@ func update(inp: Dictionary, foe, sim) -> void:
 					held = inp.duplicate()
 					return
 			elif inp.get("block", false):
-				pass   # blocking keeps the moves back
+				# The finisher, or nothing: never a cheaper move by accident.
+				if ki >= 100.0:
+					ki = 0.0
+					face = 1 if foe.x >= x else -1
+					start_move("eclipse")
+					held = inp.duplicate()
+					return
 			elif back and ki >= 40.0 and near_back_wall():
 				ki -= 40.0
 				rico_cling = 0

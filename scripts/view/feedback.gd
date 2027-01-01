@@ -100,6 +100,8 @@ func _power_drama() -> void:
 		elif p.move == "laser":
 			wanted = maxf(wanted, 0.3)
 			shake = maxf(shake, 2.0)
+		elif str(p.move).begins_with("eclipse"):
+			wanted = 0.65
 		elif p.move == "volcano":
 			wanted = 0.65
 			if p.t >= Powers.VOLCANO_WARN and p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:

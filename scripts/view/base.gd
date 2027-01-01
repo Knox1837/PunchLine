@@ -32,7 +32,7 @@ const KEYS := [
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
 const TINTS := [Color("4cc9ff"), Color("ff5d73")]
 const SHADOW := Color("b06cff")   # the Ninja's gauge, and its clone
-const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volcano": "VOLCANO BEAM!", "bomb_throw": "SPIRIT BOMB!"}
+const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volcano": "VOLCANO BEAM!", "bomb_throw": "SPIRIT BOMB!", "eclipse": "ECLIPSE!"}
 # item kind: [callout when it is picked up, its color]
 const PICKUPS := {"senzu": ["+25 HP", Color("7dff7d")], "orb": ["+40 KI", Color("ffd23f")], "kunai": ["KUNAI!", Color("dfe8f5")]}
 const STEEL := Color("c9d3e0")
