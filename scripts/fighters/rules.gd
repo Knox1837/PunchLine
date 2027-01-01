@@ -7,6 +7,7 @@ extends RefCounted
 enum {NOT_MINE, TAKEN, TAKEN_AND_DONE}
 
 const Powers := preload("res://scripts/sim/powers.gd")
+const Damage := preload("res://scripts/sim/damage.gd")
 
 ## Multiplies the walking and dashing speed.
 static func on_speed(_f) -> float:
@@ -35,7 +36,7 @@ static func can_pay_burst(f) -> bool:
 
 ## Ki pressed while being hit, once can_burst allows it.
 static func on_burst(f, foe, sim) -> void:
-	f._burst(foe, sim)
+	Damage.burst(f, foe, sim)
 
 static func pay_burst(f) -> void:
 	f.ki -= f.cost(f.BURST_COST)
