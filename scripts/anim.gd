@@ -211,7 +211,7 @@ func striking(p) -> bool:
 	return ph >= 0.6 and ph <= 2.0
 
 func on_hit(move: String) -> void:
-	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "knee", "slide"] else "hurt_head"
+	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "knee", "slide", "side_kick"] else "hurt_head"
 
 func on_parry() -> void:
 	parry_ttl = 12

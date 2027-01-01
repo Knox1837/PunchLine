@@ -294,6 +294,8 @@ func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: 
 	if dist > 120.0 and _wanted_item(me, foe, sim) != null:
 		return null
 	var open: bool = foe.y < 40.0 and not foe.invulnerable()
+	if me.kit.get("kicker", false):
+		return null
 	if me.kit.sword:
 		# Cut a foe that is busy with a power, or one standing unguarded at range.
 		var busy: bool = foe.state == "power"

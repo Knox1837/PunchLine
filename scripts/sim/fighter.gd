@@ -249,6 +249,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 	elif p_ki and state in ["normal", "squat", "air"]:
 		if Volt.is_volt(self):
 			Volt.press(self, inp, sim)
+		elif kit.get("kicker", false):
+			pass   # no powers yet
 		elif kit.ki:
 			Powers.press(self, inp, sim)
 		else:
@@ -330,7 +332,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				held = inp.duplicate()
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 				return
-			var other: bool = (move == kit.swap.get("jab", "jab") and p_kick) or (move == "kick" and p_punch)
+			var other: bool = (move == kit.swap.get("jab", "jab") and p_kick) or (move == kit.swap.get("kick", "kick") and p_punch)
 			if other and t < THROW_SLOP and not hit_done:
 				start_move("throw")
 				held = inp.duplicate()
