@@ -246,12 +246,14 @@ func _oval(c: Vector2, rx: float, ry: float, color: Color) -> void:
 	draw_colored_polygon(pts, color)
 
 ## A gold shoe on the end of a leg: flat on the floor, or pointed along a kick.
-func _shoe(leg: PackedVector2Array, face: float, ground: float, color: Color) -> void:
+func _shoe(leg: PackedVector2Array, face: float, ground: float, color: Color, toe := Vector2.ZERO) -> void:
 	var foot: Vector2 = leg[-1]
 	var shin: Vector2 = foot - leg[-2]
 	# A back foot on the ground still points its toes forward.
 	var planted := foot.y >= ground - 2.0 and shin.x * face < 0.0
 	var dir := Vector2(face, 0.0) if planted or absf(shin.x) < absf(shin.y) else shin.normalized()
+	if toe != Vector2.ZERO:   # turning over: the way the toes point is given
+		dir = Vector2(toe.x * face, toe.y)
 	var pts := PackedVector2Array([foot - dir * 3.0, foot + dir * 11.0])
 	_stroke(pts, Color(KICK_INK, color.a), 15.0)
 	_stroke(pts, color, 9.0)
@@ -339,7 +341,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 				_stroke(limbs[n], c, 14.0 if pass_no == 0 else 8.0)
 				if pass_no == 1 and (n == 1 or n == 4):
 					var gold: Color = color if anim.silhouette else Color(KICK_GOLD.darkened(0.25 if n in far else 0.0), alpha)
-					_shoe(limbs[n], p.face, Sim.FLOOR - p.y, gold)
+					_shoe(limbs[n], p.face, Sim.FLOOR - p.y, gold, anim.bones.get("toe", Vector2.ZERO))
 			else:
 				draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
@@ -361,6 +363,13 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			var arm := PackedVector2Array([limbs[0][1], limbs[0][2]])
 			_stroke(arm, ink, 14.0)
 			_stroke(arm, color, 8.0)
+		if anim.bones.has("strand"):   # one hair out of place
+			var strand := PackedVector2Array()
+			for v in [Vector2(5, -19), Vector2(8, -27), Vector2(14, -30), Vector2(19, -26)]:
+				var r: Vector2 = v.rotated(body.tilt)
+				strand.append(body.head + Vector2(r.x * way, r.y))
+			_stroke(strand, ink, 4.5)
+			_stroke(strand, KICK_HAIR, 2.5)
 		if anim.bones.has("mirror"):
 			_mirror(limbs[3][2], p.face, 0.0, color)
 	if p.kit.sword:
