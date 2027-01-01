@@ -6,22 +6,9 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
 const Style := preload("res://scripts/ui/ui_style.gd")
 const Card := preload("res://scripts/ui/fighter_card.gd")
+const Registry := preload("res://scripts/fighters/registry.gd")
 
-const BLURBS := {
-	"brawler": "Fists and Ki powers",
-	"ninja": "Katana, kunai and double jump",
-	"volt": "Fast hits charge lightning",
-	"kicker": "All legs, spins under shots",
-	"cinder": "Fire dashes and air speed",
-}
 const STATS := ["SPEED", "POWER", "REACH", "AIR"]
-const RATINGS := {   # out of 5, in the order of STATS
-	"brawler": [3, 4, 3, 2],
-	"ninja": [3, 3, 4, 4],
-	"volt": [4, 3, 3, 3],
-	"kicker": [3, 4, 4, 3],
-	"cinder": [5, 2, 3, 5],
-}
 
 var game: Node2D   # main.gd
 var root: Control
@@ -114,10 +101,11 @@ func refresh() -> void:
 	for i in 2:
 		var id: String = game.sim.picks[i]
 		fighter_names[i].text = Roster.get_kit(id).name.to_upper()
-		blurbs[i].text = BLURBS.get(id, "")
+		var card: Dictionary = Registry.KITS[id].CARD
+		blurbs[i].text = card.blurb
 		for s in STATS.size():
 			for n in 5:
-				pips[i][s][n].color = game.TINTS[i] if n < RATINGS[id][s] else Color(1, 1, 1, 0.12)
+				pips[i][s][n].color = game.TINTS[i] if n < card.ratings[s] else Color(1, 1, 1, 0.12)
 		var mine: bool = side == i
 		side_buttons[i].text = "%s  %s" % [["BLUE", "RED"][i], "- PICKING" if mine else "- click to pick"]
 		Style.style(side_buttons[i], game.TINTS[i].darkened(0.45) if mine else Style.NIGHT, Style.BONE, game.TINTS[i])
