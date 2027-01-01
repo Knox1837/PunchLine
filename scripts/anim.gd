@@ -378,7 +378,7 @@ func _kicker(p) -> void:
 ## His ordinary kicks: the flips that turn the whole body, and the foot ribbons.
 func _flourish(p) -> void:
 	var ph := phase(Moves.MOVES[p.move], p.t)
-	if p.move == "axe_kick":
+	if p.move in ["axe_kick", "guillotine"]:
 		rot = wrapf(TAU * smoothstep(0.1, 1.0, ph), -PI, PI)
 	elif p.move == "pinwheel":
 		rot = wrapf(TAU * smoothstep(1.0, 2.0, ph), -PI, PI)

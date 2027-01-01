@@ -120,6 +120,8 @@ const LEAP_DIST := 260.0
 const LEAP_COOLDOWN := 180
 const LEAP_LAND := 20     # stuck this long after a heel drop that missed or was blocked
 var leap_cd := 0
+const GUILLOTINE_LAND := 36
+var land_ticks := LEAP_LAND   # how long this landing holds him
 const LEAP_GRACE := 10   # a touch pad cannot hold down and up at once
 var guard_t := 0
 var sub_cd := 0           # ticks until the Substitution is ready again
@@ -266,7 +268,13 @@ func update(inp: Dictionary, foe, sim) -> void:
 		elif kit.get("kicker", false):
 			var toward: bool = inp.get("right" if face > 0 else "left", false)
 			if state == "air":
-				pass
+				if ki >= 25.0:
+					ki -= 25.0
+					face = 1 if foe.x >= x else -1
+					start_move("guillotine")
+					vy = maxf(vy, 7.0)   # room to turn over
+					held = inp.duplicate()
+					return
 			elif inp.get("block", false):
 				pass   # blocking keeps the moves back
 			elif not toward and ki >= 30.0:
@@ -339,7 +347,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vy -= gravity
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
-					var stuck: bool = move == "heel_drop" and (not connected or foe.state == "blockstun")
+					# Only the Heel Drop is also punished for being blocked.
+					var whiffed: bool = not connected and not (guarded and move != "heel_drop")
+					var stuck: bool = move in ["heel_drop", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
+					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
 					state = "power" if stuck else "normal"
 					move = "leap_land" if stuck else ""
 					t = 0
@@ -375,6 +386,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 					held = inp.duplicate()
 					return
 			t += 1
+			if move == "guillotine" and t == int(mv.startup):
+				vy = minf(vy, -9.0)   # the leg comes down and he with it
 			if mv.has("rehit") and t in mv.rehit and not (mv.has("linger") and connected):
 				hit_done = false
 			# A heel drop stays live until it connects or he lands.
@@ -434,7 +447,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			elif move == "leap_land":
 				t += 1
 				drag(0.6)
-				if t >= LEAP_LAND:
+				if t >= land_ticks:
 					state = "normal"
 					move = ""
 					t = 0
