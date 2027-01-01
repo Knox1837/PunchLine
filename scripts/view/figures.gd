@@ -187,6 +187,12 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
 	if sheathed:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
+	# The Kicker's foot ribbons, behind the figure.
+	if p.kit.get("kicker", false):
+		for f in 2:
+			for n in range(1, anim.ribbons.size()):
+				var k: float = 1.0 - float(n) / anim.ribbons.size()
+				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
 	# Dark outline first, then the colour.
 	for pass_no in 2:
 		for n in limbs.size():
@@ -230,7 +236,10 @@ func _skeleton(p, anim) -> Dictionary:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	var up := Vector2(4, -16).rotated(anim.rot + anim.bow)
-	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y), "rattle": rattle}
+	var head := neck + Vector2(up.x * p.face, up.y)
+	if p.kit.get("kicker", false) and p.state == "attack" and neck.y > hip.y:
+		head = neck + (neck - hip).normalized() * 16.0
+	return {"limbs": limbs, "neck": neck, "head": head, "rattle": rattle}
 
 ## Fading silhouettes behind dashes, air chases and finishers.
 func _leave_ghosts() -> void:
