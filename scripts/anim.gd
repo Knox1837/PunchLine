@@ -160,6 +160,7 @@ static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
 ## Where a Flash Cut is on its timeline: the cutscene plays between the wind-up and the dash.
 var forced := ""   # a pose the entrance holds, whatever the fighter is doing
 var stowed := false   # the katana is back in its scabbard
+var silhouette := false   # drawn as one flat shape: no gold, hair, fire or steel
 var bow := 0.0        # how far the head follows a bow, on top of rot
 var cross := 0.0      # how far the Kicker has settled into his figure four
 

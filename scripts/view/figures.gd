@@ -256,12 +256,12 @@ func _shoe(leg: PackedVector2Array, face: float, ground: float, color: Color) ->
 	_stroke(pts, Color(KICK_INK, color.a), 15.0)
 	_stroke(pts, color, 9.0)
 
-func _hair(head: Vector2, face: float, tilt: float, alpha: float) -> void:
+func _hair(head: Vector2, face: float, tilt: float, alpha: float, color := KICK_HAIR) -> void:
 	var pts := PackedVector2Array()
 	for v in [Vector2(13, -7), Vector2(17, -17), Vector2(5, -21), Vector2(-8, -20), Vector2(-23, -13), Vector2(-16, -10), Vector2(-21, 1), Vector2(-13, -2), Vector2(-9, -9), Vector2(3, -10)]:
 		var r: Vector2 = v.rotated(tilt)
 		pts.append(head + Vector2(r.x * face, r.y))
-	draw_colored_polygon(pts, Color(KICK_HAIR, alpha))
+	draw_colored_polygon(pts, Color(color, alpha))
 	pts.append(pts[0])
 	draw_polyline(pts, Color(KICK_INK, alpha), 2.5, true)
 
@@ -278,7 +278,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		return Vector2(v.x * p.face, v.y)
 	# The katana rides on the back while the hands are busy with a power.
 	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
-	if sheathed:
+	if sheathed and not anim.silhouette:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
 	# The Kicker's foot ribbons, behind the figure.
 	if p.kit.get("kicker", false):
@@ -286,7 +286,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			for n in range(1, anim.ribbons.size()):
 				var k: float = 1.0 - float(n) / anim.ribbons.size()
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
-	var fiery: bool = p.kit.get("heat", false)
+	var fiery: bool = p.kit.get("heat", false) and not anim.silhouette
 	var fire: Dictionary = CinderFX.palette(color)
 	if fiery:
 		CinderFX.behind(self, p, body, anim.wake, fire, Sim.FLOOR, sim.tick, alpha)
@@ -312,7 +312,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			if kicker:
 				_stroke(limbs[n], c, 14.0 if pass_no == 0 else 8.0)
 				if pass_no == 1 and (n == 1 or n == 4):
-					var gold := Color(KICK_GOLD.darkened(0.25 if n in far else 0.0), alpha)
+					var gold: Color = color if anim.silhouette else Color(KICK_GOLD.darkened(0.25 if n in far else 0.0), alpha)
 					_shoe(limbs[n], p.face, Sim.FLOOR - p.y, gold)
 			else:
 				draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
@@ -329,7 +329,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		var way: float = p.face
 		if turning and cos(anim.twist + 0.9) < 0.0:
 			way = -way
-		_hair(body.head, way, PI if down else body.tilt, alpha)
+		_hair(body.head, way, PI if down else body.tilt, alpha, color if anim.silhouette else KICK_HAIR)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
 	if turning:
@@ -347,7 +347,9 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		draw_line(body.head + gaze.call(3, -4), body.head + gaze.call(14, -3), Color(fire.coal, alpha) if fiery else Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
-	if p.kit.sword and anim.stowed:
+	if p.kit.sword and anim.silhouette:
+		pass
+	elif p.kit.sword and anim.stowed:
 		_katana(mouth, mouth + lean.call(back.x, back.y) * Anim.BLADE, alpha)
 	elif p.kit.sword and not sheathed:
 		var point: Vector2 = anim.tip(p) + body.rattle
