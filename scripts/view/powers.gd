@@ -86,6 +86,7 @@ func _draw_glow() -> void:
 		return
 	glow.draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
 	_volt_glow()
+	_fire_glow()
 	if _beams_locked():
 		FX.clash_glow(glow, _clash_at(), _clash_size(), sim.tick)
 	for i in 2:

@@ -7,6 +7,7 @@ const Main := preload("res://scripts/main.gd")
 const Controls := preload("res://scripts/controls.gd")
 const MoveList := preload("res://scripts/move_list.gd")
 const Training := preload("res://scripts/training.gd")
+const Demo := preload("res://scripts/combo_demo.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Quiet := preload("res://tests/suite_rounds.gd").Quiet
 
@@ -92,6 +93,36 @@ class Mute extends "res://scripts/voice.gd":
 	func update(_fighters) -> void:
 		pass
 
+## Every row of every list, played until it starts over.
+func test_every_demo_does_what_it_says(t) -> void:
+	var c = Controls.new()
+	for id in Roster.ORDER:
+		for section in MoveList.for_kit(id, c):
+			for row in section[1]:
+				var demo = Demo.new()
+				demo.play(id, row[2], row[3])
+				var run: int = demo.runs
+				var seen := {}
+				var landed := {}
+				for i in 900:
+					demo.step()
+					if demo.runs != run:
+						break
+					var p = demo.sim.fighters[0]
+					if p.move != "":
+						seen[p.move] = true
+					seen[p.state] = true
+					for ev in demo.sim.events:
+						seen[ev.type] = true
+						if ev.type == "hit" and ev.i == 0:
+							landed[ev.move] = true
+						if ev.type == "clone_spawn":
+							seen["clone"] = true
+				var missing: Array = Array(row[4].split(" ")).filter(func(w): return not seen.has(w))
+				t.check("%s demo: %s" % [id, row[1]], [missing, demo.runs > run], [[], true])
+				if "combos" in section[0]:
+					t.check("%s demo connects: %s" % [id, row[1]], row[4] in landed, true)
+
 func _game():
 	var game = Main.new()
 	game.voice.free()
@@ -149,6 +180,25 @@ func test_training_has_no_round_intro(t) -> void:
 	game.start_training()
 	game.tick([H.inp(["right"]), H.inp([])])
 	t.check("you can move at once", game.sim.fighters[0].x > 300.0, true)
+
+func test_cpu_against_cpu(t) -> void:
+	var game = _game()
+	game.sim.picks = ["cinder", "ninja"]
+	game.start_watch()
+	t.check("both are on the screen", [game.training.watch, game.sim.fighters[0].kit_id, game.sim.fighters[1].kit_id], [true, "cinder", "ninja"])
+	seed(7)
+	var rounds := 0
+	for i in 12000:
+		game.tick()
+		rounds = game.training.wins[0] + game.training.wins[1]
+		if rounds >= 2:
+			break
+	t.check("they fight to a finish, again and again", rounds, 2)
+	game.training.watch = false
+	game.set_watch(false)
+	t.check("and it can be switched off", [game.training.watch, game.sim.fighters[1].hp], [false, 90])
+	game.show_title()
+	t.check("the title leaves it", game.training, null)
 
 func test_training_dummy_modes_and_meter(t) -> void:
 	var d = Training.new()

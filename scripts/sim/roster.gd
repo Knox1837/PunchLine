@@ -3,7 +3,7 @@ extends RefCounted
 ## "brawler" reproduces the original fighter exactly.
 
 const DEFAULT := "brawler"
-const ORDER := ["brawler", "ninja", "volt", "kicker"]
+const ORDER := ["brawler", "ninja", "volt", "kicker", "cinder"]
 
 const KITS := {
 	"kicker": {
@@ -29,6 +29,22 @@ const KITS := {
 		"pouch_dmg": 0,   # a pouch kunai is lighter than one picked up
 		"pouch_chip": 0,
 		"air_jumps": 0,   # jumps it can make before landing again
+	},
+	"cinder": {
+		"name": "Cinder",
+		"hp": 80,
+		"ki": true,       # Heat, kept where Ki is
+		"heat": true,
+		"start_ki": 0.0,
+		"gain": 7.0,      # Heat for a hit that lands
+		"snap": 1,        # ticks cut from every recovery
+		"sword": false,
+		"swap": {},
+		"pouch": 0,
+		"refill": 0,
+		"pouch_dmg": 0,
+		"pouch_chip": 0,
+		"air_jumps": 1,
 	},
 	"volt": {
 		"name": "Volt",
