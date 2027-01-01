@@ -366,7 +366,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				return
 			if air and (p_punch or p_kick):
 				air_next = air_move("punch" if p_punch else "kick", inp)
-			if air and air_next != "" and air_next != move and connected and not move in Air.SLAMS:
+			if air and air_next != "" and air_next != move and connected and _can_flow(foe):
 				_follow_on(foe)
 				held = inp.duplicate()
 				return
@@ -395,7 +395,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				drag(0.8)
 			if t >= total_ticks(mv):
 				# The same move again waits for this one to finish.
-				if air and air_next != "" and connected and y > 0.0 and not move in Air.SLAMS:
+				if air and air_next != "" and connected and y > 0.0 and foe.air_combo and not move in Air.SLAMS:
 					_follow_on(foe)
 					held = inp.duplicate()
 					return
@@ -493,6 +493,15 @@ func air_move(button: String, inp: Dictionary) -> String:
 	else:
 		name = "air_spin" if way > 0.0 else ("air_flip" if way < 0.0 else "air_kick")
 	return kit.swap.get(name, name)
+
+## Any air move flows into any other on a juggled foe. Against one who is only
+## jumping there is just the short string: punch, kick, slam.
+func _can_flow(foe) -> bool:
+	if move in Air.SLAMS:
+		return false
+	if foe.air_combo or air_next in Air.SLAMS:
+		return true
+	return move == kit.swap.get("air_punch", "air_punch") and air_next == "air_kick"
 
 ## Start the air move waiting in air_next, turned toward the foe.
 func _follow_on(foe) -> void:
