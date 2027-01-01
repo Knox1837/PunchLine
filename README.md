@@ -60,8 +60,10 @@ and `1` / `2` cycle Blue's / Red's fighter.
 
 On Android and iOS the game shows touch controls: a direction pad on the left
 (up jumps, down blocks) and Punch, Kick, Ki and Throw on the right. `MENU`
-replaces the keyboard shortcuts. An offline match pauses while the menu or the
-online panel is open. A phone plays against the CPU or a friend online.
+replaces the keyboard shortcuts. Choose **Move buttons** from MENU to drag the
+pad and action buttons into place; tap **DONE** to save the layout. An offline
+match pauses while the menu or the online panel is open. A phone plays against
+the CPU or a friend online.
 
 To try this layout on a computer, with the mouse as one finger:
 
