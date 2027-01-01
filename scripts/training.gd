@@ -4,11 +4,13 @@ extends RefCounted
 
 const Sim := preload("res://scripts/sim.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const AI := preload("res://scripts/ai.gd")
 
 const MODES := ["stand", "block", "jump", "escape"]
 const MODE_NAMES := {"stand": "Stands still", "block": "Blocks", "jump": "Hops", "escape": "Escapes repeats"}
 const HOP_EVERY := 70
 const LOG_LENGTH := 6
+const AFTER_KO := 150   # ticks a CPU fight lingers on the winner
 
 var mode := "stand"
 var full_meter := true
@@ -19,6 +21,37 @@ var moves: Array[String] = []   # the latest moves, newest last
 var fresh := true  # the dummy has recovered, so the next hit starts a new combo
 var doing := ""
 var doing_t := 0
+
+var watch := false      # two CPUs fight for real while you look on
+var wins := [0, 0]      # of the CPU rounds
+var bots: Array = []
+var over := 0           # ticks since a CPU round ended
+
+## Starts or stops a CPU fight, with the score at nothing.
+func set_watch(on: bool) -> void:
+	watch = on
+	wins = [0, 0]
+	over = 0
+	bots = [AI.new(), AI.new()] if on else []
+
+## What the two CPUs press.
+func watch_inputs(sim) -> Array:
+	return [bots[0].read(sim.fighters[0], sim.fighters[1], sim), bots[1].read(sim.fighters[1], sim.fighters[0], sim)]
+
+## One tick of a CPU fight after the rules. True when a new round is due.
+func referee(sim) -> bool:
+	if sim.winner == "":
+		return false
+	if over == 0:
+		for i in 2:
+			if sim.fighters[i].hp > 0:
+				wins[i] += 1
+	over += 1
+	if over < AFTER_KO:
+		return false
+	over = 0
+	bots = [AI.new(), AI.new()]
+	return true
 
 func next_mode() -> void:
 	mode = MODES[(MODES.find(mode) + 1) % MODES.size()]

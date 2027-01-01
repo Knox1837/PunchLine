@@ -113,6 +113,18 @@ func start_training() -> void:
 	use_ai = false
 	_restart()
 
+## The training arena with both fighters played by the CPU.
+func start_watch() -> void:
+	start_training()
+	if training != null:
+		set_watch(true)
+
+## CPU fights are watched on the chosen stage; practice is on the plain arena.
+func set_watch(on: bool) -> void:
+	training.set_watch(on)
+	sim.stage_id = before_training[0] if on else "arena"
+	_restart()
+
 ## Puts back the stage and opponent chosen before training.
 func _leave_training() -> void:
 	if training == null:
@@ -168,6 +180,7 @@ func _new_round() -> void:
 		# Stand them further apart, one under each side's plate.
 		sim.fighters[0].x = 250.0
 		sim.fighters[1].x = 650.0
+		cam_x = 450.0
 	anims = [Anim.new(), Anim.new()]
 	shades = {}
 	puffs = []
@@ -190,6 +203,9 @@ func _new_round() -> void:
 	slowmo = 0
 	zoom = 1.0
 	_camera(true)
+	if on_title:
+		# Close in, so the two being picked fill their sides.
+		cam_zoom = 1.4
 
 ## A fresh match with nothing left over from the last one, so two computers
 ## start from exactly the same state.
@@ -229,7 +245,10 @@ func _physics_process(_delta: float) -> void:
 ## both players' inputs.
 func tick(inputs: Array = []) -> void:
 	var frozen := sim.freeze > 0
-	if training != null:
+	if training != null and training.watch:
+		if inputs.is_empty():
+			inputs = training.watch_inputs(sim)
+	elif training != null:
 		if inputs.is_empty():
 			inputs = [_input_for(0), training.dummy_input(sim)]
 	elif rounds.locked():
@@ -242,7 +261,10 @@ func tick(inputs: Array = []) -> void:
 	voice.update(sim.fighters)
 	sfx.update(sim)
 	if training != null:
-		training.after(sim)   # no rounds to win here
+		if not training.watch:
+			training.after(sim)   # no rounds to win here
+		elif training.referee(sim):
+			_new_round()
 		return
 	var over := rounds.step(sim)
 	Victory.step(self)

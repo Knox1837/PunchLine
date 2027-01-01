@@ -12,7 +12,8 @@ Or from a terminal (use the path to your Godot program):
 
 ## Starting a match
 
-The game opens on an intro screen. Pick each side's fighter and the stage, choose
+The game opens on the character select screen. Click **BLUE** or **RED** to say
+whose fighter you are picking, click a fighter's card, pick the stage, choose
 whether Red is the CPU or a second player, then press **FIGHT**. Click or tap, or
 use `A` `D` (Blue), left / right (Red), `N` (stage), `P` (CPU) and `Enter`.
 `Esc` during a match opens the pause menu, with the combo list, the controls
@@ -22,6 +23,13 @@ and the way back here. An online match goes on while it is open.
 every hit and loses nothing. It shows your combo's hits and damage, your best, and
 the moves you just made. From the pause menu, set the dummy to stand, block, hop
 or escape repeated moves, turn the full meter off, or change either fighter.
+
+**CPU vs CPU** (on the select screen, or in the training pause menu) has the CPU
+play both fighters, round after round, and keeps score. Change either fighter or
+the stage from the pause menu.
+
+The **Combo list** shows each fighter's moves on the left. Click one and it is
+performed on a dummy on the right, with the key being pressed lit up.
 
 A match is best of 3 rounds. The pips beside each health bar show rounds won.
 Health, meters, items and hazards start fresh each round. A double knockout
