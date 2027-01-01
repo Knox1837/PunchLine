@@ -1,6 +1,7 @@
 extends "res://scripts/view/feedback.gd"
 ## The game itself: menus, input, the tick and the order things are drawn in.
 
+const EclipseCut := preload("res://scripts/view/eclipse_cut.gd")
 const WalkIn := preload("res://scripts/walkin.gd")
 const Victory := preload("res://scripts/victory.gd")
 
@@ -286,6 +287,8 @@ func _draw() -> void:
 			_flash_cut()
 		elif sim.cine.get("kind", "") == "kunai":
 			_kunai_cut()
+		elif sim.cine.get("kind", "") == "eclipse":
+			EclipseCut.draw(self)
 		else:
 			_volcano_cut()
 	elif not on_title and walkin < 0 and Victory.time(self) < 0:

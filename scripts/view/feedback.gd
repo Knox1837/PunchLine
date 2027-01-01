@@ -100,6 +100,8 @@ func _power_drama() -> void:
 		elif p.move == "laser":
 			wanted = maxf(wanted, 0.3)
 			shake = maxf(shake, 2.0)
+		elif str(p.move).begins_with("eclipse"):
+			wanted = 0.65
 		elif p.move == "volcano":
 			wanted = 0.65
 			if p.t >= Powers.VOLCANO_WARN and p.t < Powers.VOLCANO_WARN + Powers.VOLCANO_FIRE:
@@ -132,6 +134,9 @@ func _clash_drama() -> void:
 func _effects() -> void:
 	_camera()
 	shake *= 0.85
+	for p in sim.fighters:
+		if p.state == "attack" and p.move == "ricochet" and p.t == 1:
+			shake = maxf(shake, 14.0)
 	for ev in sim.events:
 		if ev.type == "volcano_fire":
 			flash = 0.9
