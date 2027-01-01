@@ -357,6 +357,25 @@ Flash Step arrives in front of the opponent, or behind a Marked one, which uses
 up the Mark. His elbow and uppercut are
 Thunder Fist and Lightning Uppercut.
 
+**Cinder** is the fast one, and at home in the air: 80 health, quicker on his
+feet, quicker to recover from a strike, and a double jump. His meter is **Heat**.
+It starts empty and fills as his hits land; the hotter he is the faster he moves,
+and from 60 each hit does 1 more. A full bar burns him, slowly, until he spends
+some (never to a knockout).
+
+| Move | Input | Heat |
+|---|---|---|
+| Scarf Whip: long reach, drags them into the air | Ki | free |
+| Flare Dash: takes off toward them | toward + Ki | free |
+| Air dash, twice a flight | Ki in the air (hold a direction) | free |
+| Fire Pillar: launches | block + Ki | 30 |
+| Comet: diving strike that ends a combo | block + Ki in the air | 25 |
+| Supernova | away + Ki at full Heat | all |
+| Combo breaker | Ki while being hit | 35 |
+
+An air hit that lands can be dashed out of, and an attack can be thrown straight
+out of a dash.
+
 ## Stages
 
 `N` cycles through the stages. Stage rules are data in `scripts/sim/stage.gd`.

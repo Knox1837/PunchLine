@@ -11,6 +11,7 @@ const BLURBS := {
 	"ninja": "Katana, kunai and double jump",
 	"volt": "Fast hits charge lightning",
 	"kicker": "All legs, spins under shots",
+	"cinder": "Fire dashes and air speed",
 }
 
 var game: Node2D   # main.gd

@@ -295,7 +295,7 @@ func _draw() -> void:
 	if sim.fighters.any(func(p): return Volt.gone(p)):
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.08, 0.45))
 	for i in 2:
-		_trail(anims[i].trail, VoltFX.OUTER if Volt.is_volt(sim.fighters[i]) else TINTS[i])
+		_trail(anims[i].trail, VoltFX.OUTER if Volt.is_volt(sim.fighters[i]) else (CinderFX.FLAME if sim.fighters[i].kit.get("heat", false) else TINTS[i]))
 	for c in sim.clones:
 		if shades.has(c.owner):
 			_trail(shades[c.owner].trail, SHADOW)

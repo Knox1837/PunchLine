@@ -204,6 +204,8 @@ func _fighter(i: int) -> void:
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
 	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
 	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(ticks), 0.0, 1.0) if landing else 1.0)
+	if p.kit.get("heat", false):
+		CinderFX.powers(self, p, Sim.FLOOR, sim.tick)
 
 ## A shadow clone: its owner's figure in violet, flickering as its time runs out,
 ## under a bar of the health it has left.
@@ -236,6 +238,9 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			for n in range(1, anim.ribbons.size()):
 				var k: float = 1.0 - float(n) / anim.ribbons.size()
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
+	var fiery: bool = p.kit.get("heat", false)
+	if fiery:
+		CinderFX.scarf(self, p, neck, sim.tick, alpha)
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
 	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
@@ -253,6 +258,8 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
+	if fiery:
+		CinderFX.heat(self, p, neck, limbs[2][1], [limbs[1][2], limbs[4][2]], sim.tick, alpha)
 	# The face and headband turn with the head.
 	var gaze := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot + anim.nod + anim.bow)
@@ -313,7 +320,7 @@ func _leave_ghosts() -> void:
 	for i in 2:
 		var p = sim.fighters[i]
 		var finisher: bool = anims[i].striking(p) and Moves.MOVES[p.move].name != ""
-		if (p.state == "dash" or p.chasing or finisher) and sim.tick % 3 == 0:
+		if (p.state == "dash" or p.chasing or p.flare > 0 or finisher) and sim.tick % 3 == 0:
 			var body := _skeleton(p, anims[i])
 			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
 
