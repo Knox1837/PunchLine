@@ -5,6 +5,7 @@ extends RefCounted
 const Anim := preload("res://scripts/anim.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
 const Eclipse := preload("res://scripts/sim/eclipse.gd")
+const CinderFX := preload("res://scripts/cinder_fx.gd")
 
 const GOLD := Color("ffd23f")
 const EMBER := Color("ff8a3d")
@@ -13,6 +14,7 @@ const NIGHT := Color("0a0518")
 const INK := Color("0a0814")
 const LIMB := 66.0       # how thick a limb is in the close-up
 const HAND_DROP := 40.0  # the close-up hand sits this far down, clear of their chin
+const CLOSE_UP := 6.4    # how many times life size their head is there
 
 # Poses used nowhere else: [neck, hip, hand1, hand2, foot1, foot2], as in anim_data.gd.
 const SPLIT := [-32, -76, 0, -52, -52, -54, -30, -34, 40, -108, -6, -2]
@@ -65,7 +67,7 @@ static func draw(game) -> void:
 	elif t < Eclipse.CLOSE:
 		_stillness(game, m, i, t)
 	elif t < Eclipse.PUNCH + Eclipse.SNAP:
-		_close_up(game, i, t)
+		_close_up(game, m, i, t)
 	elif t < Eclipse.PUNCH + Eclipse.SNAP + 10:
 		_impact_frame(game, m, i, t - Eclipse.PUNCH - Eclipse.SNAP)
 	else:
@@ -198,7 +200,7 @@ static func _stillness(game, m: Transform2D, i: int, t: int) -> void:
 		game.draw_circle(at, 1.5 + n % 3, Color(CORONA if n % 2 == 0 else GOLD, 0.6))
 
 ## The inch: fingertips on the chest, the hand curls into a fist, and it goes.
-static func _close_up(game, i: int, t: int) -> void:
+static func _close_up(game, m: Transform2D, i: int, t: int) -> void:
 	var since: int = t - Eclipse.CLOSE
 	var blow: int = t - Eclipse.PUNCH
 	var mine: Color = game.TINTS[i]
@@ -220,11 +222,7 @@ static func _close_up(game, i: int, t: int) -> void:
 		var u := (y - 335.0) / 70.0
 		spine.append(Vector2(608.0 - (y - 250.0) * 0.08 + dent * exp(-u * u), y))
 	var head := Vector2(660.0 - dent * 0.6, 166.0)
-	_limb(game, [spine[1], Vector2(752, 378), Vector2(716, 540)], LIMB, theirs.darkened(0.35))
-	_limb(game, spine, LIMB, theirs)
-	game.draw_circle(head, 106.0, INK)
-	game.draw_circle(head, 96.0, theirs)
-	game.draw_line(head + Vector2(-76, -12), head + Vector2(-22, -2), Color.WHITE, 22.0)
+	_their_upper_body(game, m, i, spine, head)
 
 	# His arm: bent at the elbow, which only barely opens as it strikes.
 	var slide := Vector2(112.0 * push, HAND_DROP) + shake
@@ -267,11 +265,45 @@ static func _close_up(game, i: int, t: int) -> void:
 				game.draw_arc(at, 24.0 + q * 34.0, -1.3, 1.3, 32, Color(1, 1, 1, maxf(0.0, 1.0 - q / 8.0)), 14.0 - q)
 		_burst(game, at, 1.0 - blow / float(Eclipse.SNAP + 2), 190.0)
 
+## Their head, back and arm in close-up, dressed as whoever they are.
+static func _their_upper_body(game, m: Transform2D, i: int, spine: Array, head: Vector2) -> void:
+	var kit: Dictionary = game.sim.fighters[1 - i].kit
+	var color: Color = game.TINTS[1 - i]
+	var edge := INK
+	var eye := Color.WHITE
+	var fire: Dictionary = CinderFX.palette(color)
+	var fiery: bool = kit.get("heat", false)
+	if fiery:
+		color = fire.coal
+		edge = fire.outer
+		eye = fire.coal
+	if kit.sword:   # the katana rides on their back
+		game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2.ONE * CLOSE_UP, 0.0, spine[1]))
+		game._katana(Vector2(13, -20), Vector2(-11, 42))
+		game.draw_set_transform_matrix(m)
+	_limb(game, [spine[1], Vector2(752, 378), Vector2(716, 540)], LIMB, color.darkened(0.35), edge)
+	_limb(game, spine, LIMB, color, edge)
+	if fiery:
+		game.draw_polyline(PackedVector2Array(spine), fire.mid, 22.0, true)
+		game.draw_polyline(PackedVector2Array(spine), fire.core, 8.0, true)
+	game.draw_circle(head, 106.0, edge)
+	game.draw_circle(head, 96.0, color)
+	# Drawn life size and blown up, so the features match the fight.
+	game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2.ONE * CLOSE_UP, 0.0, head))
+	if fiery:
+		CinderFX.head(game, Vector2.ZERO, fire, 1.0)
+	if kit.get("kicker", false):
+		game._hair(Vector2.ZERO, -1.0, 0.0, 1.0)
+	if kit.sword:
+		game._headband(Vector2.ZERO, func(x: float, y: float) -> Vector2: return Vector2(-x, y), 1.0)
+	game.draw_line(Vector2(-3, -4), Vector2(-14, -3), eye, 4.0)
+	game.draw_set_transform_matrix(m)
+
 ## A thick jointed line with an ink edge.
-static func _limb(game, points: Array, width: float, color: Color) -> void:
+static func _limb(game, points: Array, width: float, color: Color, edge := INK) -> void:
 	for pass_no in 2:
 		var w := width + 12.0 if pass_no == 0 else width
-		var c := INK if pass_no == 0 else color
+		var c := edge if pass_no == 0 else color
 		for n in range(1, points.size()):
 			game.draw_line(points[n - 1], points[n], c, w, true)
 		for p in points:
@@ -289,8 +321,11 @@ static func _impact_frame(game, m: Transform2D, i: int, since: int) -> void:
 		var wide := 0.006 + fmod(n * 0.618, 1.0) * 0.02
 		game.draw_colored_polygon(PackedVector2Array([fist + Vector2.from_angle(a) * near,
 			fist + Vector2.from_angle(a - wide) * 1000.0, fist + Vector2.from_angle(a + wide) * 1000.0]), color)
-	_figure(game, m, 1 - i, -1, RECOIL, 0.0, 3.3, fist + Vector2(56.0, 0.0), [0, 2, 0.4], color, 1.0)
+	var them := _make(game, 1 - i, -1, RECOIL, 0.0)
+	them.anim.silhouette = true
+	_show(game, m, them, 3.3, fist + Vector2(56.0, 0.0), [0, 2, 0.4], color, 1.0)
 	var fig := _make(game, i, 1, PUNCHED, 0.0)
+	fig.anim.silhouette = true
 	_show(game, m, fig, 3.3, fist, [4, 4, 0.0], color, 1.0)
 	_fist(game, fist, 3.3, color)
 
@@ -438,7 +473,8 @@ static func _fist(game, at: Vector2, size: float, color: Color) -> void:
 static func _make(game, i: int, face: int, pose: Array, turn: float) -> Dictionary:
 	var doll = Fighter.new(0.0, face, "", game.sim.picks[i])
 	doll.y = 400.0   # well clear of the floor, which would flatten the limbs
-	doll.state = "attack"   # a head below the hips then hangs properly
+	# "attack" hangs a head below the hips properly; "power" puts a katana away.
+	doll.state = "power" if doll.kit.sword else "attack"
 	var anim := Anim.new()
 	anim.pose = pose.duplicate()
 	anim.rot = turn

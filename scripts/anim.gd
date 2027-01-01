@@ -22,6 +22,7 @@ const SHEATHED := 175.0  # the blade's angle in the scabbard a Flash Cut is draw
 const MOUTH := Vector2(8.0, -7.0)   # where that scabbard opens, from the hip
 const SCABBARD := 56.0   # and how long it is
 const ARMED := {"idle": "ready", "block": "ward"}   # what a sword does to a stance
+const LEGGED := {"block": "leg_block", "parry": "leg_parry"}   # and what the Kicker does instead
 const SPIN := 20         # ticks a somersault takes
 
 # The katana through each cut: [phase, degrees, flat], as for ATTACKS. The blade
@@ -113,9 +114,10 @@ static func sample(keys: Array, at: float, start: Array, armed := false) -> Arra
 		prev_at = next_at
 	return prev.duplicate()
 
-static func attack_pose(move: String, t: float, start: Array, armed := false) -> Array:
+## keys names another clip to play on this move's timing.
+static func attack_pose(move: String, t: float, start: Array, armed := false, keys := "") -> Array:
 	var ph := phase(Moves.MOVES[move], t)
-	var out := sample(ATTACKS[move], ph, start, armed)
+	var out := sample(ATTACKS[keys if keys else move], ph, start, armed)
 	if move in ["spin", "air_spin", "turning_kick", "wheel_kick", "spin_hook", "grinder"] and ph < 1.0:
 		# Mirror the body through one full turn, facing the foe again at contact.
 		var turn := cos(TAU * smoothstep(0.0, 1.0, ph))
@@ -160,7 +162,10 @@ static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
 ## Where a Flash Cut is on its timeline: the cutscene plays between the wind-up and the dash.
 var forced := ""   # a pose the entrance holds, whatever the fighter is doing
 var stowed := false   # the katana is back in its scabbard
+var silhouette := false   # drawn as one flat shape: no gold, hair, fire or steel
 var bow := 0.0        # how far the head follows a bow, on top of rot
+var bones := {}       # every joint, posed by hand: drawn instead of the pose
+var cross := 0.0      # how far the Kicker has settled into his figure four
 
 func _flash_at(p, sim) -> float:
 	var c: Dictionary = sim.cine
@@ -187,8 +192,12 @@ func joint(p, j: int, q: Array = pose) -> Vector2:
 	var v := hip + (Vector2(q[j], q[j + 1]) - hip).rotated(rot)
 	return Vector2(p.x + v.x * p.face, Sim.FLOOR - p.y + v.y)
 
+## The Kicker throws with a leg: the same move to the sim, its own clip here.
+func _own_clip(p) -> String:
+	return "leg_throw" if p.move == "throw" and p.kit.get("kicker", false) else ""
+
 func striking_joint(p) -> int:
-	return LIMB[Moves.MOVES[p.move].limb]
+	return LIMB["f1" if _own_clip(p) else Moves.MOVES[p.move].limb]
 
 ## Screen position of the katana's point (or a spot `along` it), for a pose and a blade.
 func tip(p, q: Array = pose, deg: float = blade, squash: float = flat, along := 1.0) -> Vector2:
@@ -239,6 +248,8 @@ func update(p, sim) -> void:
 		wake.push_front([joint(p, 0), joint(p, 4), joint(p, 6), joint(p, 8), joint(p, 10)])
 		if wake.size() > 7:
 			wake.pop_back()
+	if p.kit.get("kicker", false):
+		_settle(p, sim)
 	var struck: bool = last_hp >= 0 and p.hp < last_hp
 	last_hp = p.hp
 	for q in trail:
@@ -271,7 +282,7 @@ func update(p, sim) -> void:
 		else:
 			_rest_blade(p)
 		if attacking:
-			pose = attack_pose(p.move, p.t, from, p.kit.sword)
+			pose = attack_pose(p.move, p.t, from, p.kit.sword, _own_clip(p))
 			if p.kit.get("kicker", false):
 				_kicker(p)
 			if p.move in ["flip", "air_flip"]:
@@ -306,13 +317,23 @@ func update(p, sim) -> void:
 	if p.kit.get("kicker", false):
 		_kicker(p)
 
+## Into the figure four while he stands idle, and quickly out of it to act.
+func _settle(p, sim) -> void:
+	var idle: bool = forced == "" and p.state == "normal" and absf(p.vx) < 0.1 and p.y <= 0.0 \
+		and not p.blocking and not HOLDS.has(p.move) and parry_ttl == 0 and burst_ttl == 0 \
+		and (p.hp > 0 or sim.winner == "")
+	if last_hp < 0:   # a fresh round starts in it
+		cross = 1.0 if idle else 0.0
+	else:
+		cross = move_toward(cross, 1.0 if idle else 0.0, 0.12 if idle else 0.34)
+
 ## The Kicker's own touches: folded arms at rest, and his handstand moves,
 ## worked out tick by tick. `ribbons` holds where his feet have just been.
 var ribbons: Array = []
 var twist := 0.0   # how far round the Cyclone has turned the upper body
 
 func _kicker(p) -> void:
-	if p.state == "normal" and absf(p.vx) < 0.1:
+	if p.state == "normal" and absf(p.vx) < 0.1 and not p.blocking and parry_ttl == 0:
 		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
 	if p.state == "power" and p.move == "leap":
 		if p.t < 14:
@@ -343,7 +364,7 @@ func _kicker(p) -> void:
 		return
 	var flips: bool = p.state == "attack" and (p.move.begins_with("cyclone") or p.move.begins_with("barrage"))
 	if not flips:
-		if p.state == "attack" and p.move != "throw":
+		if p.state == "attack":
 			_flourish(p)
 		else:
 			ribbons.clear()
@@ -454,6 +475,8 @@ func _grip(p) -> void:
 
 ## A stance by name: a sword changes how a fighter stands and guards.
 func _named(p, id: String) -> Array:
+	if p.kit.get("kicker", false):
+		return POSES[LEGGED.get(id, id)]
 	return POSES[ARMED.get(id, id) if p.kit.sword else id]
 
 func _goal(p, sim) -> Dictionary:
@@ -484,7 +507,7 @@ func _goal(p, sim) -> Dictionary:
 	if burst_ttl > 0:
 		return {"pose": POSES.burst, "rot": 0.0}
 	if parry_ttl > 0:
-		return {"pose": POSES.parry, "rot": 0.0}
+		return {"pose": _named(p, "parry"), "rot": 0.0}
 	if p.blocking:
 		return {"pose": _named(p, "block"), "rot": 0.0}
 	if HOLDS.has(p.move):
@@ -545,7 +568,7 @@ func _add_trail(p) -> void:
 		var ph := phase(mv, t)
 		if t <= 0.0 or ph < (0.5 if cut else 0.55) or ph > (1.9 if cut else 1.6):
 			continue
-		var q := attack_pose(p.move, t, from, p.kit.sword)
+		var q := attack_pose(p.move, t, from, p.kit.sword, _own_clip(p))
 		if cut:
 			# A blade sweeps a crescent: its point, and a spot nearer the hilt.
 			var b := blade_at(p.move, t, blade_from)

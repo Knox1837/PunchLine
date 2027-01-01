@@ -25,6 +25,9 @@ const POSES := {
 	"idle": [2, -92, 0, -48, 24, -82, 12, -74, 20, 0, -18, 0],
 	"block": [-4, -88, -4, -46, 18, -98, 20, -80, 22, 0, -20, 0],
 	"parry": [8, -90, 2, -47, 44, -104, 2, -72, 30, 0, -22, 0],
+	# The Kicker guards with a raised shin and parries with a flick of it, arms folded.
+	"leg_block": [-10, -88, -6, -48, 6, -72, -16, -72, 18, -46, -10, 0],
+	"leg_parry": [-12, -90, -4, -50, 2, -74, -20, -72, 44, -82, -8, 0],
 	"burst": [0, -98, 0, -52, 48, -122, -46, -122, 30, 0, -30, 0],
 	"dash": [26, -78, 8, -42, -24, -62, -34, -72, 32, -2, -38, -10],
 	"backdash": [-18, -86, -6, -44, 24, -88, 12, -76, 28, -6, -28, -12],
@@ -57,6 +60,19 @@ const POSES := {
 
 # Timed clips: [phase, pose]. Phase 0 = start, 1 = the contact tick,
 # 2 = end of the hold, 3 = end of recovery. A String names an entry in POSES.
+# The Kicker is posed joint by joint where twelve numbers cannot bend him
+# enough. x is forward, and negative y is up from the floor.
+const JOINTS := ["neck", "hip", "ne", "nh", "fe", "fh", "nk", "nf", "fk", "ff"]
+# His stance: arms folded, one leg crossed over the other.
+const FIGURE_FOUR := [-7, -92, 5, -50, -18, -72, 12, -82, 10, -72, -15, -82, 36, -39, 3, -31, 0, -25, -3, 0]
+const CHIN_UP := -0.22
+
+static func joints(v: Array) -> Dictionary:
+	var out := {}
+	for n in JOINTS.size():
+		out[JOINTS[n]] = Vector2(v[n * 2], v[n * 2 + 1])
+	return out
+
 const ATTACKS := {
 	"ricochet": [
 		[0.5, [-38,-76,0,-56,-18,-60,-52,-62,76,-56,8,-34]],
@@ -305,6 +321,14 @@ const ATTACKS := {
 		[1.0, [18, -84, 4, -46, 56, -80, 48, -70, 32, 0, -24, 0]],
 		[1.6, [-4, -96, 0, -50, 30, -138, 16, -130, 26, 0, -24, 0]],
 		[2.0, [-24, -86, -2, -48, -30, -130, -42, -116, 26, 0, -30, 0]],
+		[3.0, "idle"],
+	],
+	# The Kicker's throw, arms folded: the foot lifts, hooks, and flicks them away.
+	"leg_throw": [
+		[0.5, [-4, -90, -2, -50, 10, -74, -14, -72, 30, -34, -8, 0]],
+		[1.0, [-14, -88, -2, -50, 0, -72, -24, -70, 58, -92, -8, 0]],
+		[1.8, [-26, -82, -4, -50, -12, -66, -36, -64, 34, -144, -6, 0]],
+		[2.4, [-22, -84, -4, -50, -8, -68, -32, -66, 38, -136, -6, 0]],
 		[3.0, "idle"],
 	],
 	"elbow": [
