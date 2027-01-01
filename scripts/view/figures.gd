@@ -251,7 +251,9 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		color = Color(fire.coal, alpha)
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
-	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
+	# Not while he is still tipping over, or getting back up.
+	var inverted: bool = neck.y > limbs[2][1].y
+	var down: bool = inverted and p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
 	var turning: bool = down and str(p.move).begins_with("cyclone")
 	var order := [0, 1, 2, 3, 4]
 	var far := [0, 1]
