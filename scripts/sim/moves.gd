@@ -5,6 +5,8 @@ extends RefCounted
 
 const CHAIN_LATE := 8   # a chain press is accepted this many ticks into recovery
 const BUFFER := 8       # ticks a press made while not actionable stays buffered
+# The air moves that flow into each other; the slam ends the flight instead.
+const AIR := ["air_punch", "air_kick", "air_rush", "air_spin", "air_flip"]
 
 const MOVES := {
 	"jab": {
