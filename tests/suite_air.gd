@@ -306,6 +306,32 @@ func test_air_rush_lands_from_near_and_far(r) -> void:
 				missed.append(gap)
 		r.check("air: the %s's rush does not fly past" % kit, missed, [])
 
+func test_air_to_air_gets_no_juggle(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.state = "air"
+	var got := []
+	for keys in [["punch"], ["kick"], ["right", "punch"]]:
+		got.append(air_hit(sim, keys, 25))
+	r.check("air: a foe who was not launched gets only punch, kick", got, ["air_punch", "air_kick", ""])
+	r.check("air: and is in no air combo", red.air_combo, false)
+
+func test_powers_and_blades_do_not_juggle_a_throw(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.juggle = 3
+	sim.power_hit(sim.fighters[0], red, 5, Vector2.ZERO, 0.0)
+	r.check("air: a power on a thrown foe starts no air combo", red.air_combo, false)
+	sim = juggle_sim()
+	red = sim.fighters[1]
+	red.juggle = 3
+	sim.thrown.append({"kind": "kunai", "x": red.x - 16.0, "y": red.y + 70.0, "vx": 16.0, "owner": 0, "dmg": 7, "chip": 1})
+	H.idle(sim, 1)
+	r.check("air: nor does a blade", [red.hp, red.air_combo], [93, false])
+
+func test_online_version_moved_on(r) -> void:
+	r.check("air: old copies are turned away online", preload("res://scripts/net.gd").PROTOCOL, 5)
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:
@@ -380,13 +406,12 @@ func test_throw_still_cannot_be_juggled(r) -> void:
 		if red.state == "launched":
 			break
 	var before: int = red.hp
-	sim.power_hit(sim.fighters[0], red, 1, Vector2.ZERO, 0.0)
 	r.check("air: a thrown foe was launched", red.juggle, 3)
 	red.x = sim.fighters[0].x + 50.0
 	red.y = 20.0
 	sim.fighters[0].start_move("jab")
 	H.idle(sim, 20)
-	r.check("air: a melee hit cannot juggle a throw", red.hp, before - 1)
+	r.check("air: a melee hit cannot juggle a throw", red.hp, before)
 
 func test_meter_stops_after_four_air_hits(r) -> void:
 	var sim = juggle_sim()

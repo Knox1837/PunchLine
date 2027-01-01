@@ -127,8 +127,9 @@ After an Uppercut or Flip kick lands, press jump to chase. In the air:
 | away + kick | Air flip: lifts both higher |
 | away + punch | Slam: ends the combo with a knockdown |
 
-A hit that lands flows straight into any other air move and holds both fighters
-up. A miss leaves nothing more until you land.
+On a launched opponent, a hit that lands flows straight into any other air move
+and holds both fighters up. A miss leaves nothing more until you land. Against an
+opponent who is only jumping you get one short string: punch, kick, slam.
 
 **Keep it varied.** If you repeat one of your last 3 moves, the screen says
 **REPEAT!** and the victim can tap jump to flip out. Four or more moves in turn
