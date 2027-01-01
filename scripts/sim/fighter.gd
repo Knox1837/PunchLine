@@ -11,6 +11,7 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
 const Air := preload("res://scripts/sim/air.gd")
+const Cinder := preload("res://scripts/sim/cinder.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -116,6 +117,10 @@ var air_next := ""       # the air move pressed during this one
 var cyclone_used := false   # Volt Cyclone is once per jump
 var air_jumps := 0       # jumps left before landing (see roster.gd)
 var chasing := false     # jumped after a launched foe
+var flare := 0           # ticks left of a flare dash (see cinder.gd)
+var flare_dir := 1.0     # the way it flies
+var flares := 0          # dashes used since landing
+var burn := 0            # ticks toward the next point lost to full Heat
 var charge := 0.0
 var ki_hold := 0         # ticks Ki was held past the point a blast would fire
 var held: Dictionary = {}
@@ -174,7 +179,7 @@ func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT)
 	kit = Roster.get_kit(kit0)
 	max_hp = int(kit.hp)
 	hp = max_hp
-	ki = 25.0 if kit.ki else 0.0
+	ki = float(kit.get("start_ki", 25.0)) if kit.ki else 0.0
 	pouch = int(kit.pouch)
 
 ## True on the tick a key goes from up to down.
@@ -183,6 +188,8 @@ func pressed(inp: Dictionary, key: String) -> bool:
 
 func speed() -> float:
 	var s: float = OVERDRIVE_SPEED if overdrive > 0 else 1.0
+	if Cinder.is_cinder(self):
+		s *= Cinder.speed(self)
 	return s * Volt.OVERLOAD_SPEED if Volt.overloaded(self) else s
 
 ## What a Ki power costs right now. Full-meter powers don't use this.
@@ -219,7 +226,8 @@ func body_top() -> float:
 	return y + BODY_H
 
 func total_ticks(mv: Dictionary) -> int:
-	return int(mv.startup) + int(mv.hold) + int(mv.recovery)
+	# A quick fighter is done sooner, but never before the move is.
+	return int(mv.startup) + int(mv.hold) + maxi(0, int(mv.recovery) - int(kit.get("snap", 0)))
 
 func start_move(name: String) -> void:
 	name = kit.swap.get(name, name)
@@ -235,6 +243,7 @@ func start_move(name: String) -> void:
 	buffer_ttl = 0
 	connected = false
 	air_next = ""
+	flare = 0
 	if Moves.is_air(name) and y > 0.0:
 		air_used = true
 	guarded = false
@@ -282,6 +291,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	Ninja.restock(self)
 	_tick_overdrive(sim)
 	Volt.update(self)
+	Cinder.update(self)
 	if rasengan > 0:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
@@ -290,6 +300,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 		Volt.rush(self, foe, sim)
 	elif p_ki and can_warp():
 		Ninja.warp(self, foe, sim)
+	elif p_ki and Cinder.is_cinder(self) and Cinder.press(self, inp, foe, sim):
+		held = inp.duplicate()
+		if flare == 0:
+			return
 	elif p_ki and state in ["normal", "squat", "air"]:
 		if Volt.is_volt(self):
 			Volt.press(self, inp, sim)
@@ -382,7 +396,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 			if (p_punch or p_kick) and move == "" and not air_used:
 				face = 1 if foe.x >= x else -1
 				start_move(air_move("punch" if p_punch else "kick", inp))
-			_pull()
+			if flare > 0:
+				Cinder.fly(self, foe)
+			else:
+				_pull()
 			y += vy
 			if y <= 0.0:
 				y = 0.0

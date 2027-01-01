@@ -12,7 +12,8 @@ Or from a terminal (use the path to your Godot program):
 
 ## Starting a match
 
-The game opens on an intro screen. Pick each side's fighter and the stage, choose
+The game opens on the character select screen. Click **BLUE** or **RED** to say
+whose fighter you are picking, click a fighter's card, pick the stage, choose
 whether Red is the CPU or a second player, then press **FIGHT**. Click or tap, or
 use `A` `D` (Blue), left / right (Red), `N` (stage), `P` (CPU) and `Enter`.
 `Esc` during a match opens the pause menu, with the combo list, the controls
@@ -22,6 +23,13 @@ and the way back here. An online match goes on while it is open.
 every hit and loses nothing. It shows your combo's hits and damage, your best, and
 the moves you just made. From the pause menu, set the dummy to stand, block, hop
 or escape repeated moves, turn the full meter off, or change either fighter.
+
+**CPU vs CPU** (on the select screen, or in the training pause menu) has the CPU
+play both fighters, round after round, and keeps score. Change either fighter or
+the stage from the pause menu.
+
+The **Combo list** shows each fighter's moves on the left. Click one and it is
+performed on a dummy on the right, with the key being pressed lit up.
 
 A match is best of 3 rounds. The pips beside each health bar show rounds won.
 Health, meters, items and hazards start fresh each round. A double knockout
@@ -356,6 +364,25 @@ Overload, which turns Chain Rush into Lightning Barrage.
 Flash Step arrives in front of the opponent, or behind a Marked one, which uses
 up the Mark. His elbow and uppercut are
 Thunder Fist and Lightning Uppercut.
+
+**Cinder** is the fast one, and at home in the air: 80 health, quicker on his
+feet, quicker to recover from a strike, and a double jump. His meter is **Heat**.
+It starts empty and fills as his hits land; the hotter he is the faster he moves,
+and from 60 each hit does 1 more. A full bar burns him, slowly, until he spends
+some (never to a knockout).
+
+| Move | Input | Heat |
+|---|---|---|
+| Scarf Whip: long reach, drags them into the air | Ki | free |
+| Flare Dash: takes off toward them | toward + Ki | free |
+| Air dash, twice a flight | Ki in the air (hold a direction) | free |
+| Fire Pillar: launches | block + Ki | 30 |
+| Comet: diving strike that ends a combo | block + Ki in the air | 25 |
+| Supernova | away + Ki at full Heat | all |
+| Combo breaker | Ki while being hit | 35 |
+
+An air hit that lands can be dashed out of, and an attack can be thrown straight
+out of a dash.
 
 ## Stages
 

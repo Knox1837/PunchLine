@@ -17,7 +17,7 @@ func _init() -> void:
 		var d := _run(id, false)
 		print("%-7s bot-vs-bot: ko %3d%% mean %4d ticks, dmg/1000t %5.1f | vs dummy: ko %3d%% mean %4d ticks, %3d hits per 100 attacks started | per bot-vs-bot match: %.2f geyser burns, %.1f snowballs thrown, %.1f landed, %.1f kunai picked up, %.1f thrown, %.1f landed, %.1f knocked loose" % [
 			id, a.ko * 100 / MATCHES, a.ticks / MATCHES, a.dmg * 1000.0 / maxf(1, a.ticks), d.ko * 100 / MATCHES, d.ticks / MATCHES, d.hits * 100 / maxi(1, d.swings), (a.burns[0] + a.burns[1]) / float(MATCHES), a.thrown / float(MATCHES), a.snowed / float(MATCHES), a.armed / float(MATCHES), a.blades / float(MATCHES), a.cut / float(MATCHES), a.loose / float(MATCHES)])
-	for pair in [["ninja", "brawler"], ["ninja", "ninja"]]:
+	for pair in [["ninja", "brawler"], ["ninja", "ninja"], ["cinder", "brawler"], ["cinder", "ninja"]]:
 		for id in Stage.ORDER:
 			var a := _run(id, true, pair)
 			var n := float(MATCHES)

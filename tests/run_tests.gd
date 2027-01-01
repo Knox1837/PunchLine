@@ -20,6 +20,7 @@ const SUITES := [
 	preload("res://tests/suite_air.gd"),
 	preload("res://tests/suite_kicker.gd"),
 	preload("res://tests/suite_ui.gd"),
+	preload("res://tests/suite_cinder.gd"),
 ]
 var failed := 0
 
