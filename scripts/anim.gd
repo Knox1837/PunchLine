@@ -321,10 +321,16 @@ func _kicker(p) -> void:
 			if ribbons.size() > 9:
 				ribbons.pop_back()
 		return
+	if p.state == "power" and p.move == "rico_back":
+		# A tucked back flip to the wall and straight off it.
+		var wall: bool = p.rico_cling > 0
+		pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]   # stays tucked: he only touches off
+		rot = 0.0 if wall else wrapf(-TAU * minf(1.0, p.t / 22.0), -PI, PI)
+		return
 	if p.state == "power" and p.move == "leap_land":
 		pose = [12, -62, -2, -30, 30, -18, -20, -40, 30, 0, -22, 0]
 		rot = 0.0
-	if p.state == "attack" and p.move == "heel_drop":
+	if p.state == "attack" and p.move in ["heel_drop", "ricochet"]:
 		ribbons.push_front([joint(p, 8), joint(p, 10)])
 		if ribbons.size() > 9:
 			ribbons.pop_back()

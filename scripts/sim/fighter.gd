@@ -124,6 +124,13 @@ const GUILLOTINE_LAND := 36
 var land_ticks := LEAP_LAND   # how long this landing holds him
 const LEAP_GRACE := 10   # a touch pad cannot hold down and up at once
 var guard_t := 0
+const RICO_RANGE := 220.0   # how close to the wall behind him he must be
+const RICO_SPEED := 8.0
+const RICO_MAX := 50
+const RICO_HEIGHT := 45.0
+const RICO_CLING := 8
+var rico_from := Vector2.ZERO   # where he pushed off, for the wind burst
+var rico_cling := 0
 var sub_cd := 0           # ticks until the Substitution is ready again
 var warp := 0             # ticks left to teleport to a kunai that landed
 var warp_dir := 1         # the way that kunai was flying
@@ -267,6 +274,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			Volt.press(self, inp, sim)
 		elif kit.get("kicker", false):
 			var toward: bool = inp.get("right" if face > 0 else "left", false)
+			var back: bool = inp.get("left" if face > 0 else "right", false)
 			if state == "air":
 				if ki >= 25.0:
 					ki -= 25.0
@@ -277,6 +285,15 @@ func update(inp: Dictionary, foe, sim) -> void:
 					return
 			elif inp.get("block", false):
 				pass   # blocking keeps the moves back
+			elif back and ki >= 40.0 and near_back_wall():
+				ki -= 40.0
+				rico_cling = 0
+				state = "power"
+				move = "rico_back"
+				t = 0
+				blocking = false
+				held = inp.duplicate()
+				return
 			elif toward and ki >= 35.0:
 				ki -= 35.0
 				start_move("barrage")
@@ -350,11 +367,13 @@ func update(inp: Dictionary, foe, sim) -> void:
 			var air: bool = Moves.is_air(move)
 			if air:
 				vy -= gravity
+				if flying():
+					vy = 0.0
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
 					# Only the Heel Drop is also punished for being blocked.
 					var whiffed: bool = not connected and not (guarded and move != "heel_drop")
-					var stuck: bool = move in ["heel_drop", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
+					var stuck: bool = move in ["heel_drop", "ricochet", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
 					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
 					state = "power" if stuck else "normal"
 					move = "leap_land" if stuck else ""
@@ -398,7 +417,11 @@ func update(inp: Dictionary, foe, sim) -> void:
 			# A heel drop stays live until it connects or he lands.
 			if mv.has("linger") and t > int(mv.startup) and not (connected or guarded):
 				hit_done = false
-			if mv.has("drift"):
+			if mv.has("flat") and (connected or guarded):
+				vx = -face * 3.0   # springs off whatever he hit
+			elif mv.has("flat") and t > int(mv.startup) + int(mv.hold):
+				vx *= 0.85
+			elif mv.has("drift"):
 				vx = face * float(mv.drift)
 			elif air:
 				vx *= 0.95
@@ -447,7 +470,9 @@ func update(inp: Dictionary, foe, sim) -> void:
 				knocked_away = false
 				grace = WAKE_GRACE
 		"power":
-			if move == "leap":
+			if move == "rico_back":
+				_tick_rico()
+			elif move == "leap":
 				_tick_leap(p_kick)
 			elif move == "leap_land":
 				t += 1
@@ -488,6 +513,34 @@ func _tick_leap(p_kick: bool) -> void:
 		t = 0
 		vy = 0.0
 		halt()
+
+func near_back_wall() -> bool:
+	var gap: float = x - (LEFT + MARGIN) if face > 0 else WIDTH - MARGIN - x
+	return gap <= RICO_RANGE
+
+func flying() -> bool:
+	if state != "attack" or connected or guarded or move != "ricochet":
+		return false
+	var mv: Dictionary = Moves.MOVES.ricochet
+	return t < int(mv.startup) + int(mv.hold)
+
+## Ricochet: spring back to the wall behind, cling, then kick off it.
+## He can be hit out of any of it.
+func _tick_rico() -> void:
+	t += 1
+	var at_wall: bool = x <= LEFT + MARGIN + 70.0 if face > 0 else x >= WIDTH - MARGIN - 70.0
+	# Started right by the wall, he still has to hop: a kick from the floor lands at once.
+	if (not at_wall or y < RICO_HEIGHT) and t < RICO_MAX:
+		vx = 0.0 if at_wall else -face * RICO_SPEED
+		y = minf(RICO_HEIGHT, y + 6.0)
+		return
+	vx = 0.0
+	rico_cling += 1
+	if rico_cling >= RICO_CLING:
+		rico_cling = 0
+		rico_from = Vector2(x, y)
+		start_move("ricochet")
+		vy = 0.0
 
 ## A dead stop where the floor has grip; on a slippery one the momentum carries on.
 func halt() -> void:
