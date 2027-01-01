@@ -3,6 +3,7 @@ extends RefCounted
 const H := preload("res://tests/helpers.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Anim := preload("res://scripts/anim.gd")
+const AI := preload("res://scripts/ai.gd")
 
 func _sim():
 	var sim = H.sim_at(300.0, 700.0)
@@ -219,6 +220,27 @@ func test_eclipse(r) -> void:
 	H.idle(sim, 500)
 	r.check("it does 30, and its first kick refills a little", [sim.fighters[1].hp, f.ki], [70, 6.0])
 	r.check("and both are back on their feet", [f.state, f.y, sim.fighters[1].state, sim.cine], ["normal", 0.0, "normal", {}])
+
+func test_eclipse_cannot_be_blocked(r) -> void:
+	# Guard held from the start, then raised late enough to be a parry.
+	for raise in [0, 20]:
+		var sim = _close()
+		H.run(sim, ["block", "ki"], [], 1)
+		H.idle(sim, raise)
+		H.run(sim, [], ["block"], 500)
+		r.check("a guard raised after %d ticks does not stop the Eclipse" % raise, sim.fighters[1].hp, 70)
+
+func test_cpu_jumps_the_eclipse(r) -> void:
+	var escaped := 0
+	for n in 20:
+		seed(n)
+		var sim = _close()
+		var cpu = AI.new()
+		H.run(sim, ["block", "ki"], [], 1)
+		for i in 60:
+			sim.step([H.inp([]), cpu.read(sim.fighters[1], sim.fighters[0], sim)])
+		escaped += 1 if sim.fighters[1].hp == 100 else 0
+	r.check("the CPU jumps the Eclipse more often than not", escaped > 10, true)
 
 func test_jumped_eclipse(r) -> void:
 	var sim = _close()
