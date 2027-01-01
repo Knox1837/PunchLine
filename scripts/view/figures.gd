@@ -265,6 +265,32 @@ func _hair(head: Vector2, face: float, tilt: float, alpha: float, color := KICK_
 	pts.append(pts[0])
 	draw_polyline(pts, Color(KICK_INK, alpha), 2.5, true)
 
+## The Kicker's round hand mirror, held at `hand`. `angle` spins it about the
+## middle of the glass, where he looks back out of it in `tint`, and `size`
+## shrinks it about the same point when it is far away.
+func _mirror(hand: Vector2, face: float, angle: float, tint: Color, size := 1.0) -> void:
+	var middle := Vector2(3.0, -19.0)
+	var at := func(x: float, y: float) -> Vector2:
+		var v := (Vector2(x, y) - middle).rotated(angle) * size + middle
+		return hand + Vector2(v.x * face, v.y)
+	var grip := PackedVector2Array([at.call(0, 6), at.call(2.5, -4)])
+	_stroke(grip, KICK_INK, 9.0 * size)
+	_stroke(grip, KICK_GOLD, 5.0 * size)
+	for knob in [[at.call(0, 7), 3.5], [at.call(2.5, -4), 3.5], [at.call(3, -35), 3.0]]:
+		draw_circle(knob[0], (knob[1] + 1.8) * size, KICK_INK)
+		draw_circle(knob[0], knob[1] * size, KICK_GOLD)
+	var c: Vector2 = at.call(3, -19)
+	_oval(c, 13.5 * size, 16.5 * size, KICK_INK)
+	_oval(c, 12.0 * size, 15.0 * size, KICK_GOLD)
+	_oval(c, 9.5 * size, 12.5 * size, KICK_GOLD.darkened(0.35))
+	_oval(c, 8.5 * size, 11.5 * size, Color("a9cfe6"))
+	var h := c + Vector2(-0.5 * face, 2.0) * size
+	draw_circle(h, 4.8 * size, tint.lightened(0.15))
+	var tuft := [Vector2(-5, -2), Vector2(-2, -7), Vector2(5, -6), Vector2(3, -3)]
+	draw_colored_polygon(PackedVector2Array(tuft.map(func(v): return h + Vector2(v.x * face, v.y) * size)), KICK_HAIR)
+	draw_line(h + Vector2(-3 * face, 0) * size, h + Vector2(-0.5 * face, 0) * size, Color.WHITE, 1.5 * size)
+	draw_line(c + Vector2(-5.5, -1.7) * size, c + Vector2(-0.9, -8.3) * size, Color(1, 1, 1, 0.9), 1.5 * size, true)
+
 func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	var body := _skeleton(p, anim)
 	var limbs: Array = body.limbs
@@ -330,6 +356,13 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		if turning and cos(anim.twist + 0.9) < 0.0:
 			way = -way
 		_hair(body.head, way, PI if down else body.tilt, alpha, color if anim.silhouette else KICK_HAIR)
+		if anim.bones.has("comb"):
+			# The forearm sweeps back over the top of the hair.
+			var arm := PackedVector2Array([limbs[0][1], limbs[0][2]])
+			_stroke(arm, ink, 14.0)
+			_stroke(arm, color, 8.0)
+		if anim.bones.has("mirror"):
+			_mirror(limbs[3][2], p.face, 0.0, color)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
 	if turning:
@@ -367,6 +400,11 @@ func _skeleton(p, anim) -> Dictionary:
 	var rattle := Vector2.ZERO
 	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
 		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	if not anim.bones.is_empty():
+		var posed := _on_screen(p, anim.bones)
+		var nape: Vector2 = posed[2][0]
+		var lift := Vector2(4, -16).rotated(anim.bow)
+		return {"limbs": posed, "neck": nape, "head": nape + Vector2(lift.x * p.face, lift.y), "tilt": anim.bow, "rattle": rattle}
 	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
 	var neck: Vector2 = at.call(0)
 	var hip: Vector2 = at.call(2)
