@@ -50,7 +50,7 @@ func _ready() -> void:
 
 ## True while a menu, the intro screen or the online panel is up.
 func covered() -> bool:
-	return menu.visible or game.on_title or game.net.panel_open()
+	return menu.visible or game.paused or game.on_title or game.net.panel_open()
 
 static func solid_panel() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -173,14 +173,18 @@ func _build_menu() -> void:
 	box.add_theme_constant_override("separation", 8)
 	menu.add_child(box)
 	_button(box, "Resume", _toggle_menu)
+	_button(box, "Combo list", _open_combos)
 	_button(box, "Restart", _choose.bind(KEY_R))
 	_button(box, "Next stage", _choose.bind(KEY_N))
 	mine_button = _button(box, "My fighter", _choose.bind(KEY_1))
 	cpu_button = _button(box, "CPU fighter", _choose.bind(KEY_2))
 	_button(box, "Play with a friend", _choose.bind(KEY_M))
-	title_button = _button(box, "Character select", _choose.bind(KEY_ESCAPE))
+	title_button = _button(box, "Character select", _to_title)
 
 func _toggle_menu() -> void:
+	if game.training != null:
+		game.overlay = "pause"   # the dummy's settings are there
+		return
 	menu.visible = not menu.visible
 	if not menu.visible:
 		return
@@ -190,6 +194,14 @@ func _toggle_menu() -> void:
 	cpu_button.text = "CPU fighter: %s" % game.sim.fighters[1].kit.name
 	cpu_button.visible = not online
 	title_button.visible = not online
+
+func _open_combos() -> void:
+	menu.visible = false
+	game.overlay = "combos"
+
+func _to_title() -> void:
+	menu.visible = false
+	game.show_title()
 
 func _choose(key: int) -> void:
 	menu.visible = false

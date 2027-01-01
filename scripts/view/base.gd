@@ -24,11 +24,10 @@ const Touch := preload("res://scripts/touch.gd")
 const Rounds := preload("res://scripts/sim/rounds.gd")
 const Menu := preload("res://scripts/menu.gd")
 const Announcer := preload("res://scripts/announcer.gd")
+const Controls := preload("res://scripts/controls.gd")
+const Training := preload("res://scripts/training.gd")
+const Style := preload("res://scripts/ui_style.gd")
 
-const KEYS := [
-	{"left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "block": KEY_S, "punch": KEY_F, "kick": KEY_G, "ki": KEY_H},
-	{"left": KEY_LEFT, "right": KEY_RIGHT, "jump": KEY_UP, "block": KEY_DOWN, "punch": KEY_K, "kick": KEY_L, "ki": KEY_SEMICOLON},
-]
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
 const TINTS := [Color("4cc9ff"), Color("ff5d73")]
 const SHADOW := Color("b06cff")   # the Ninja's gauge, and its clone
@@ -36,11 +35,17 @@ const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volca
 # item kind: [callout when it is picked up, its color]
 const PICKUPS := {"senzu": ["+25 HP", Color("7dff7d")], "orb": ["+40 KI", Color("ffd23f")], "kunai": ["KUNAI!", Color("dfe8f5")]}
 const STEEL := Color("c9d3e0")
-const KI_KEYS := ["H", ";"]   # what each side's Ki key (see KEYS) is called on screen
 
 var sim := Sim.new()
 var rounds := Rounds.new()
 var on_title := false   # the intro screen is up
+var controls := Controls.new()
+var overlay := ""   # the menu screen over the game: "", "pause", "controls" or "combos"
+var paused: bool:
+	get:
+		return overlay != ""
+var training: Training   # only in the training arena
+var before_training: Array = []
 var walkin := -1   # ticks into the entrance, -1 when there is none
 var menu: Menu
 var announcer: Announcer
