@@ -22,6 +22,7 @@ const SHEATHED := 175.0  # the blade's angle in the scabbard a Flash Cut is draw
 const MOUTH := Vector2(8.0, -7.0)   # where that scabbard opens, from the hip
 const SCABBARD := 56.0   # and how long it is
 const ARMED := {"idle": "ready", "block": "ward"}   # what a sword does to a stance
+const LEGGED := {"block": "leg_block", "parry": "leg_parry"}   # and what the Kicker does instead
 const SPIN := 20         # ticks a somersault takes
 
 # The katana through each cut: [phase, degrees, flat], as for ATTACKS. The blade
@@ -332,7 +333,7 @@ var ribbons: Array = []
 var twist := 0.0   # how far round the Cyclone has turned the upper body
 
 func _kicker(p) -> void:
-	if p.state == "normal" and absf(p.vx) < 0.1:
+	if p.state == "normal" and absf(p.vx) < 0.1 and not p.blocking and parry_ttl == 0:
 		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
 	if p.state == "power" and p.move == "leap":
 		if p.t < 14:
@@ -474,6 +475,8 @@ func _grip(p) -> void:
 
 ## A stance by name: a sword changes how a fighter stands and guards.
 func _named(p, id: String) -> Array:
+	if p.kit.get("kicker", false):
+		return POSES[LEGGED.get(id, id)]
 	return POSES[ARMED.get(id, id) if p.kit.sword else id]
 
 func _goal(p, sim) -> Dictionary:
@@ -504,7 +507,7 @@ func _goal(p, sim) -> Dictionary:
 	if burst_ttl > 0:
 		return {"pose": POSES.burst, "rot": 0.0}
 	if parry_ttl > 0:
-		return {"pose": POSES.parry, "rot": 0.0}
+		return {"pose": _named(p, "parry"), "rot": 0.0}
 	if p.blocking:
 		return {"pose": _named(p, "block"), "rot": 0.0}
 	if HOLDS.has(p.move):
