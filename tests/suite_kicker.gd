@@ -1,6 +1,8 @@
 extends RefCounted
 
 const H := preload("res://tests/helpers.gd")
+const Moves := preload("res://scripts/sim/moves.gd")
+const Anim := preload("res://scripts/anim.gd")
 
 func _sim():
 	var sim = H.sim_at(300.0, 700.0)
@@ -12,6 +14,12 @@ func _sim():
 
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],
+	"P P K": [["punch", "punch", "kick"], ["snap", "high_snap", "spin_hook"]],
+	"P K": [["punch", "kick"], ["snap", "grinder"]],
+	"K K K": [["kick", "kick", "kick"], ["side_kick", "turning_kick", "axe_kick"]],
+	"K K P": [["kick", "kick", "punch"], ["side_kick", "turning_kick", "scorpion"]],
+	"K P P": [["kick", "punch", "punch"], ["side_kick", "high_snap", "rising_heel"]],
+	"K P K": [["kick", "punch", "kick"], ["side_kick", "high_snap", "spin_hook"]],
 }
 
 ## Presses the buttons in turn, each once the move before it has landed.
@@ -34,3 +42,50 @@ func _string(presses: Array, first_held: Array = []) -> Array:
 func test_strings(r) -> void:
 	for input in STRINGS:
 		r.check(input + " chains", _string(STRINGS[input][0]), STRINGS[input][1])
+	r.check("toward+P K P chains", _string(["punch", "kick", "punch"], ["right"]), ["skip_knee", "wheel_kick", "scorpion"])
+	r.check("toward+K K chains", _string(["kick", "kick"], ["right"]), ["wheel_kick", "axe_kick"])
+	r.check("away+K is the Handspring", _string(["kick"], ["left"]), ["handspring"])
+
+func test_no_hand_strikes(r) -> void:
+	var f = _sim().fighters[0]
+	for slot in ["jab", "cross", "uppercut", "roundhouse", "sweep", "kick", "spin", "axe", "elbow", "knee",
+			"hammer", "flip", "rush", "slide", "air_punch", "air_kick", "air_slam"]:
+		var move: String = f.kit.swap.get(slot, slot)
+		r.check(slot + " is a kick with a pose", [Moves.MOVES[move].limb.begins_with("f"), Anim.ATTACKS.has(move)], [true, true])
+
+func test_dash_and_air_strings(r) -> void:
+	for opener in [["punch", ["punch", "punch"], ["scissor", "rising_heel"]], ["jump", ["punch", "kick", "punch"], ["bicycle", "pinwheel", "air_heel"]]]:
+		var sim = _sim()
+		var f = sim.fighters[0]
+		sim.fighters[1].x = 370.0
+		var presses: Array = opener[1]
+		if opener[0] == "jump":
+			H.tap(sim, 0, "jump")
+			H.idle(sim, 6)
+		else:
+			sim.fighters[1].x = 450.0
+			H.tap(sim, 0, "right")
+			H.tap(sim, 0, "right")
+		var seen: Array = []
+		var next := 0
+		for i in 150:
+			if next < presses.size() and (next == 0 or (f.hit_done and seen.size() == next)):
+				H.run(sim, [presses[next]], [], 1)
+				next += 1
+			else:
+				H.idle(sim, 1)
+			if f.state == "attack" and (seen.is_empty() or seen.back() != f.move):
+				seen.append(f.move)
+		r.check("%s chains" % " into ".join(opener[2]), seen, opener[2])
+
+## Every kick button move is his own, and does not look like the shared one.
+func test_kicks_look_different(r) -> void:
+	var f = _sim().fighters[0]
+	for slot in ["kick", "spin", "axe", "knee", "flip", "slide", "air_kick", "sweep", "roundhouse"]:
+		var move: String = f.kit.swap.get(slot, slot)
+		var his: Array = Anim.attack_pose(move, Moves.MOVES[move].startup, Anim.POSES.idle)
+		var theirs: Array = Anim.attack_pose(slot, Moves.MOVES[slot].startup, Anim.POSES.idle)
+		var apart := 0.0
+		for j in range(0, 12, 2):
+			apart = maxf(apart, Vector2(his[j], his[j + 1]).distance_to(Vector2(theirs[j], theirs[j + 1])))
+		r.check(slot + " looks like his own kick", [move != slot, apart > 30.0], [true, true])
