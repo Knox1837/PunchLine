@@ -21,6 +21,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
+const Air := preload("res://scripts/sim/air.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -247,6 +248,7 @@ func _apply_hit(hit: Dictionary) -> void:
 	var blocked: bool = not thrown and foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
+	var spike := false
 	if blocked and foe.parry > 0 and foe.state == "normal":
 		if shade == null:
 			p.get_parried(dir, self)
@@ -279,18 +281,22 @@ func _apply_hit(hit: Dictionary) -> void:
 			p.combo = 1
 	else:
 		# Hits on a launched foe are juggles; the foe stays launched.
-		if foe.state == "launched":
+		if foe.state == "launched" or foe.air_combo:
 			if foe.juggle >= 3:
-				return  # juggle cap: they fall out invulnerable
-			foe.juggle += 1
-			foe.t = 0   # a fresh window to recover in
+				return   # thrown: no follow-up
+			Air.begin(foe)
+			foe.state = "launched"
+			foe.stun = 0
+			foe.t = 0
 			p.combo += 1
 			striker.connected = true
-			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
-			dmg += Volt.overload_bonus(p)
+			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + Volt.overload_bonus(p)
+			if shade == null:
+				foe.air_n += 1
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
-			var l = mv.launch
+			spike = foe.air_ticks >= Air.LIMIT or hit.move in Air.SLAMS
+			var l = Air.SPIKE if spike else mv.launch
 			if l != null:
 				foe.vx = dir * float(l.x)
 				foe.vy = float(l.y)
@@ -327,11 +333,18 @@ func _apply_hit(hit: Dictionary) -> void:
 					# A throw ends in a knockdown with no follow-up.
 					foe.juggle = 3
 					foe.bounced = true
+			spike = hit.move in Air.SLAMS
+	if spike:
+		# Slammed: down it goes, and nothing follows it there.
+		foe.knocked_away = true
+		foe.bounced = true
 	if not blocked:
 		foe.count_hit(dir, self)
 		_gain(p, foe, mv, shade != null)
 		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
 			foe.mark = Volt.MARK_TICKS
+	if spike:
+		Air.end(foe)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,
@@ -340,6 +353,8 @@ func _apply_hit(hit: Dictionary) -> void:
 ## What a landed hit builds: Ki, or for the Ninja shadow, and only its own sword
 ## earns that. A clone's hit builds nothing for its owner.
 func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
+	if foe.air_combo and foe.air_n > Air.GAIN_HITS:
+		return
 	if by_clone:
 		pass
 	elif Volt.is_volt(att):
@@ -360,6 +375,9 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, 
 		foe.hp = maxi(0, foe.hp - maxi(1, int(dmg * chip)))
 		foe.vx = dir * 4.0
 		return
+	var juggled: bool = foe.state == "launched" or foe.air_combo
+	if juggled:
+		Air.begin(foe)
 	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": stop}, dmg, self)
 	if att.x == foe.x:
 		foe.face = -dir
@@ -369,6 +387,13 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, 
 		foe.vy = launch.y
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
+	if juggled:
+		foe.state = "launched"
+		foe.stun = 0
+		if launch == Vector2.ZERO:
+			foe.vy = maxf(foe.vy, 6.5)
+			foe.y = maxf(foe.y, 1.0)
+		foe.air_n += 1
 	foe.count_hit(dir, self)
 	if gain:
 		_gain(att, foe)
