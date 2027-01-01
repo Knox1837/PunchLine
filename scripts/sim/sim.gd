@@ -20,8 +20,6 @@ const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
-const Volt := preload("res://scripts/fighters/volt/rules.gd")
-const Cinder := preload("res://scripts/fighters/cinder/rules.gd")
 const Air := preload("res://scripts/sim/air.gd")
 const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
 
@@ -30,8 +28,6 @@ const PUSH_H := 40.0
 const MARGIN := 25.0
 const BLOCK_CHIP := 1
 const BLOCKSTUN := 10
-const KICK_GAIN := 9.0         # the Kicker's Temper for a kick that hits
-const KICK_BLOCK_GAIN := 3.0   # and for one that is blocked
 
 var fighters: Array = []
 var picks: Array = [Roster.DEFAULT, Roster.DEFAULT]   # each player's character
@@ -290,8 +286,7 @@ func _apply_hit(hit: Dictionary) -> void:
 		foe.blocking = false
 		if shade == null:
 			p.combo = 1
-			if _builds_temper(p, mv):
-				p.ki = minf(100.0, p.ki + KICK_BLOCK_GAIN)
+			p.rules.on_blocked_strike(p, mv)
 	else:
 		# Hits on a launched foe are juggles; the foe stays launched.
 		if foe.state == "launched" or foe.air_combo:
@@ -303,7 +298,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			foe.t = 0
 			p.combo += 1
 			striker.connected = true
-			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + Volt.overload_bonus(p) + Cinder.bonus(p)
+			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + p.rules.on_damage_bonus(p)
 			if shade == null:
 				foe.air_n += 1
 			foe.hp = maxi(0, foe.hp - dmg)
@@ -332,7 +327,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			else:
 				p.combo = 1
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
-			dmg += Volt.overload_bonus(p) + Cinder.bonus(p)
+			dmg += p.rules.on_damage_bonus(p)
 			foe.take_hit(striker, mv, dmg, self)
 			striker.connected = true
 			if mv.launch != null:
@@ -359,8 +354,7 @@ func _apply_hit(hit: Dictionary) -> void:
 	if not blocked:
 		foe.count_hit(dir, self)
 		_gain(p, foe, mv, shade != null)
-		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
-			foe.mark = Volt.MARK_TICKS
+		p.rules.on_hit_landed(p, foe, mv)
 		if mv.get("cine", false) and shade == null and foe.hp > 0:
 			Eclipse.start(self, i)
 	if spike:
@@ -375,21 +369,9 @@ func _apply_hit(hit: Dictionary) -> void:
 func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 	if foe.air_combo and foe.air_n > Air.GAIN_HITS:
 		return
-	if by_clone:
-		pass
-	elif Volt.is_volt(att):
-		Volt.landed(att)
-	elif att.kit.ki:
-		att.ki = minf(100.0, att.ki + (KICK_GAIN if _builds_temper(att, mv) else float(mv.get("temper", att.kit.get("gain", 6.0)))))
-	else:
-		Ninja.gain(att, mv, self)
-	if foe.kit.ki and not Volt.is_volt(foe):
-		foe.ki = minf(100.0, foe.ki + 4.0)
-
-## His ordinary kicks build Temper fast. Signature moves do not, or the ones that
-## hit several times would pay for themselves.
-func _builds_temper(att, mv: Dictionary) -> bool:
-	return att.kit.get("kicker", false) and String(mv.get("limb", "")).begins_with("f") and not mv.get("signature", false)
+	if not by_clone:
+		att.rules.on_build_meter(att, mv, self)
+	foe.rules.on_hurt(foe)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
 ## src and use name the move it came from, for a shot that outlives it.

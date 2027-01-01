@@ -51,7 +51,7 @@ func _state(sim) -> String:
 func _vars(f) -> Array:
 	var names := []
 	for p in f.get_property_list():
-		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.name != "kit":
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name in ["kit", "rules"]:
 			names.append(p.name)
 	names.sort()
 	return names.map(func(k): return f.get(k))

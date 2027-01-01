@@ -8,10 +8,10 @@ const Powers := preload("res://scripts/sim/powers.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
+const Air := preload("res://scripts/sim/air.gd")
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Volt := preload("res://scripts/fighters/volt/rules.gd")
-const Air := preload("res://scripts/sim/air.gd")
-const Cinder := preload("res://scripts/fighters/cinder/rules.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0
@@ -129,6 +129,7 @@ var title := ""
 var walk := 0.0
 var kit_id := Roster.DEFAULT
 var kit: Dictionary = {}  # the character's numbers (see roster.gd)
+var rules: GDScript       # where it differs from the rest (see fighters/rules.gd)
 var max_hp := 100
 var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
@@ -177,6 +178,7 @@ func _init(x0: float, face0: int, title0: String, kit0: String = Roster.DEFAULT)
 	title = title0
 	kit_id = kit0
 	kit = Roster.get_kit(kit0)
+	rules = Registry.rules_for(kit0)
 	max_hp = int(kit.hp)
 	hp = max_hp
 	ki = float(kit.get("start_ki", 25.0)) if kit.ki else 0.0
@@ -188,9 +190,7 @@ func pressed(inp: Dictionary, key: String) -> bool:
 
 func speed() -> float:
 	var s: float = OVERDRIVE_SPEED if overdrive > 0 else 1.0
-	if Cinder.is_cinder(self):
-		s *= Cinder.speed(self)
-	return s * Volt.OVERLOAD_SPEED if Volt.overloaded(self) else s
+	return s * rules.on_speed(self)
 
 ## What a Ki power costs right now. Full-meter powers don't use this.
 func cost(ki_cost: float) -> float:
@@ -290,70 +290,23 @@ func update(inp: Dictionary, foe, sim) -> void:
 	warp_cd = maxi(0, warp_cd - 1)
 	Ninja.restock(self)
 	_tick_overdrive(sim)
-	Volt.update(self)
-	Cinder.update(self)
+	Volt.wear_off(self)
+	rules.on_tick(self)
 	if rasengan > 0:
 		# Being hit scatters it.
 		rasengan = 0 if state in ["hitstun", "launched", "down", "getup"] else rasengan - 1
 
-	if p_ki and Volt.can_rush(self, foe):
-		Volt.rush(self, foe, sim)
-	elif p_ki and can_warp():
-		Ninja.warp(self, foe, sim)
-	elif p_ki and Cinder.is_cinder(self) and Cinder.press(self, inp, foe, sim):
+	var taken: int = rules.on_ki_first(self, inp, foe, sim) if p_ki else rules.NOT_MINE
+	if taken == rules.TAKEN_AND_DONE or taken == rules.TAKEN and flare > 0:
 		held = inp.duplicate()
-		if flare == 0:
+	if taken == rules.TAKEN_AND_DONE:
+		return
+	if taken == rules.NOT_MINE and p_ki and state in ["normal", "squat", "air"]:
+		if rules.on_ki(self, inp, foe, sim):
+			held = inp.duplicate()
 			return
-	elif p_ki and state in ["normal", "squat", "air"]:
-		if Volt.is_volt(self):
-			Volt.press(self, inp, sim)
-		elif kit.get("kicker", false):
-			var toward: bool = inp.get("right" if face > 0 else "left", false)
-			var back: bool = inp.get("left" if face > 0 else "right", false)
-			if state == "air":
-				if ki >= 25.0:
-					ki -= 25.0
-					face = 1 if foe.x >= x else -1
-					start_move("guillotine")
-					vy = maxf(vy, 7.0)   # room to turn over
-					held = inp.duplicate()
-					return
-			elif inp.get("block", false):
-				# The finisher, or nothing: never a cheaper move by accident.
-				if ki >= 100.0:
-					ki = 0.0
-					face = 1 if foe.x >= x else -1
-					start_move("eclipse")
-					held = inp.duplicate()
-					return
-			elif back and ki >= 40.0 and near_back_wall():
-				ki -= 40.0
-				rico_cling = 0
-				state = "power"
-				move = "rico_back"
-				t = 0
-				blocking = false
-				held = inp.duplicate()
-				return
-			elif toward and ki >= 35.0:
-				ki -= 35.0
-				start_move("barrage")
-				held = inp.duplicate()
-				return
-			elif not toward and ki >= 30.0:
-				ki -= 30.0
-				start_move("cyclone")
-				held = inp.duplicate()
-				return
-		elif kit.ki:
-			Powers.press(self, inp, sim)
-		else:
-			Ninja.press(self, inp, sim)
-	elif p_ki and can_burst():
-		if kit.ki:
-			_burst(foe, sim)
-		else:
-			Ninja.substitute(self, foe, sim)
+	elif taken == rules.NOT_MINE and p_ki and can_burst():
+		rules.on_burst(self, foe, sim)
 
 	# A Rasengan can be driven in straight out of a teleport, without waiting to arrive.
 	if p_punch and rasengan > 0 and state == "power" and move == "warp":
@@ -397,7 +350,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				face = 1 if foe.x >= x else -1
 				start_move(air_move("punch" if p_punch else "kick", inp))
 			if flare > 0:
-				Cinder.fly(self, foe)
+				rules.on_flare(self, foe)
 			else:
 				_pull()
 			y += vy
@@ -538,19 +491,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				knocked_away = false
 				grace = WAKE_GRACE
 		"power":
-			if move == "rico_back":
-				_tick_rico()
-			elif move == "leap":
-				_tick_leap(p_kick)
-			elif move == "leap_land":
-				t += 1
-				drag(0.6)
-				if t >= land_ticks:
-					state = "normal"
-					move = ""
-					t = 0
-			else:
-				Powers.tick(self, inp, foe, sim)
+			rules.on_power(self, inp, foe, sim, p_kick)
 
 	var rushing: bool = state == "attack" and Moves.is_air(move) and Moves.MOVES[move].has("advance") and t <= int(Moves.MOVES[move].startup)
 	# The Kicker's dives fly their own line.
@@ -562,29 +503,6 @@ func update(inp: Dictionary, foe, sim) -> void:
 		walk += 0.25
 	held = inp.duplicate()
 
-## The Leap: a crouch anyone can hit him out of, then one fixed arc with no
-## steering. Its height is the same under any gravity, so the Moon cannot throw
-## him off the screen.
-func _tick_leap(p_kick: bool) -> void:
-	t += 1
-	if t < LEAP_CROUCH:
-		return
-	var up := sqrt(2.0 * gravity * LEAP_HEIGHT)
-	if t == LEAP_CROUCH:
-		vy = up
-		vx = face * LEAP_DIST / (2.0 * up / gravity)
-	vy -= gravity
-	y = maxf(0.0, y + vy)
-	if p_kick and vy < up * 0.45:
-		start_move("heel_drop")
-		vy = minf(vy, -2.0)
-	elif y <= 0.0:
-		state = "normal"
-		move = ""
-		t = 0
-		vy = 0.0
-		halt()
-
 func near_back_wall() -> bool:
 	var gap: float = x - (LEFT + MARGIN) if face > 0 else WIDTH - MARGIN - x
 	return gap <= RICO_RANGE
@@ -594,24 +512,6 @@ func flying() -> bool:
 		return false
 	var mv: Dictionary = Moves.MOVES.ricochet
 	return t < int(mv.startup) + int(mv.hold)
-
-## Ricochet: spring back to the wall behind, cling, then kick off it.
-## He can be hit out of any of it.
-func _tick_rico() -> void:
-	t += 1
-	var at_wall: bool = x <= LEFT + MARGIN + 70.0 if face > 0 else x >= WIDTH - MARGIN - 70.0
-	# Started right by the wall, he still has to hop: a kick from the floor lands at once.
-	if (not at_wall or y < RICO_HEIGHT) and t < RICO_MAX:
-		vx = 0.0 if at_wall else -face * RICO_SPEED
-		y = minf(RICO_HEIGHT, y + 6.0)
-		return
-	vx = 0.0
-	rico_cling += 1
-	if rico_cling >= RICO_CLING:
-		rico_cling = 0
-		rico_from = Vector2(x, y)
-		start_move("ricochet")
-		vy = 0.0
 
 ## A dead stop where the floor has grip; on a slippery one the momentum carries on.
 func halt() -> void:
@@ -677,10 +577,7 @@ func _follow_on(foe) -> void:
 ## A combo breaker: Ki pressed while being hit. It costs Ki, or for a
 ## character without Ki it waits on a cooldown.
 func can_burst() -> bool:
-	var paid: bool = ki >= cost(BURST_COST) if kit.ki else sub_cd == 0
-	if Volt.is_volt(self):
-		paid = ki >= cost(Volt.BURST_COST) and sub_cd == 0
-	return state in ["hitstun", "launched"] and not knocked_away and paid and hp > 0
+	return state in ["hitstun", "launched"] and not knocked_away and rules.can_pay_burst(self) and hp > 0
 
 func _thrust() -> void:
 	air_used = air_used or y > 0.0
@@ -696,11 +593,7 @@ func wants_weapon() -> bool:
 	return weapon == "" and (int(kit.pouch) == 0 or pouch < int(kit.pouch))
 
 func _burst(foe, sim) -> void:
-	if Volt.is_volt(self):
-		ki -= cost(Volt.BURST_COST)
-		sub_cd = Volt.BURST_COOLDOWN
-	else:
-		ki -= cost(BURST_COST)
+	rules.pay_burst(self)
 	state = "air" if y > 0.0 else "normal"
 	t = 0
 	stun = 0
@@ -752,24 +645,13 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		return
 	blocking = bool(inp.get("block", false))
 	guard_t = LEAP_GRACE if blocking else maxi(0, guard_t - 1)
-	if p_jump and guard_t > 0 and leap_cd == 0 and kit.get("kicker", false):
-		state = "power"
-		move = "leap"
-		t = 0
-		guard_t = 0
-		blocking = false
-		leap_cd = LEAP_COOLDOWN
-		halt()
+	if p_jump and guard_t > 0 and rules.on_guard_jump(self):
 		return
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS
 			parry_cd = PARRY_COOLDOWN
-		if p_kick and Volt.can_clap(self):
-			Volt.clap(self)
-			return
-		if p_punch and Volt.can_cage(self):
-			Volt.cage(self, foe)
+		if rules.on_guard_attack(self, p_punch, p_kick, foe):
 			return
 		if p_punch and sim.stage.snowballs:
 			Snow.scoop(self)

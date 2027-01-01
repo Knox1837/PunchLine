@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/fighters/rules.gd"
 ## Volt's rules: the Static meter, the Mark and its powers. All timings in ticks.
 
 const GAIN := 12.0          # Static for each unblocked punch or kick
@@ -90,12 +90,15 @@ const STEP_GAP := 55.0      # how far from the foe it arrives
 static func is_volt(f) -> bool:
 	return f.kit.get("static", false)
 
-static func update(f) -> void:
+## What Volt leaves on a fighter wears off, whoever that fighter is.
+static func wear_off(f) -> void:
 	f.mark = maxi(0, f.mark - 1)
 	f.idle_ticks += 1
 	f.cage_cd = maxi(0, f.cage_cd - 1)
 	# The cage holds only while its victim is still stunned.
 	f.caged = maxi(0, f.caged - 1) if f.state == "hitstun" else 0
+
+static func update(f) -> void:
 	if not is_volt(f):
 		return
 	if f.overload > 0:
@@ -365,3 +368,50 @@ static func _end(f) -> void:
 	f.state = "air" if f.y > 0.0 else "normal"
 	f.move = ""
 	f.t = 0
+
+# --- The sim's hooks ---
+
+static func on_speed(f) -> float:
+	return OVERLOAD_SPEED if overloaded(f) else 1.0
+
+static func on_damage_bonus(f) -> int:
+	return overload_bonus(f)
+
+static func on_tick(f) -> void:
+	update(f)
+
+static func on_ki_first(f, _inp: Dictionary, foe, sim) -> int:
+	if not can_rush(f, foe):
+		return NOT_MINE
+	rush(f, foe, sim)
+	return TAKEN
+
+static func on_ki(f, inp: Dictionary, _foe, sim) -> bool:
+	press(f, inp, sim)
+	return false
+
+static func can_pay_burst(f) -> bool:
+	return f.ki >= f.cost(BURST_COST) and f.sub_cd == 0
+
+static func pay_burst(f) -> void:
+	f.ki -= f.cost(BURST_COST)
+	f.sub_cd = BURST_COOLDOWN
+
+static func on_guard_attack(f, punch: bool, kick: bool, foe) -> bool:
+	if kick and can_clap(f):
+		clap(f)
+		return true
+	if punch and can_cage(f):
+		cage(f, foe)
+		return true
+	return false
+
+static func on_build_meter(att, _mv: Dictionary, _sim) -> void:
+	landed(att)
+
+static func on_hurt(_f) -> void:
+	pass   # its meter is filled only by landing hits
+
+static func on_hit_landed(_att, foe, mv: Dictionary) -> void:
+	if String(mv.limb).begins_with("f"):
+		foe.mark = MARK_TICKS

@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/fighters/rules.gd"
 ## Cinder's rules: Heat (kept where Ki is), the flare dash and the fire powers.
 ## Heat makes it faster and hit harder; a full bar burns it until some is spent.
 
@@ -95,3 +95,23 @@ static func fly(f, foe) -> void:
 	var gap: float = (foe.x - f.x) * f.flare_dir
 	var aimed: bool = gap > 0.0 and absf(foe.y - f.y) < 110.0
 	f.vx = f.flare_dir * (clampf(gap - FLARE_GAP, 0.0, FLARE_SPEED) if aimed else FLARE_SPEED)
+
+# --- The sim's hooks ---
+
+static func on_speed(f) -> float:
+	return speed(f)
+
+static func on_damage_bonus(f) -> int:
+	return bonus(f)
+
+static func on_tick(f) -> void:
+	update(f)
+
+static func on_flare(f, foe) -> void:
+	fly(f, foe)
+
+static func on_ki_first(f, inp: Dictionary, foe, sim) -> int:
+	if not press(f, inp, foe, sim):
+		return NOT_MINE
+	# A dash still flies this tick; anything else starts on the next.
+	return TAKEN_AND_DONE if f.flare == 0 else TAKEN

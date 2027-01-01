@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/fighters/rules.gd"
 ## The Ninja's own rules. It has no Ki: the Ki button throws a kunai from the
 ## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the
 ## combo breaker is a Substitution on a cooldown. A kunai that lands can be
@@ -293,3 +293,24 @@ static func _shot(sim, c: Dictionary, foe) -> int:
 				flying.erase(b)
 				return int(b.get("dmg", SHOT))
 	return 0
+
+# --- The sim's hooks ---
+
+static func on_ki_first(f, _inp: Dictionary, foe, sim) -> int:
+	if not f.can_warp():
+		return NOT_MINE
+	warp(f, foe, sim)
+	return TAKEN
+
+static func on_ki(f, inp: Dictionary, _foe, sim) -> bool:
+	press(f, inp, sim)
+	return false
+
+static func can_pay_burst(f) -> bool:
+	return f.sub_cd == 0
+
+static func on_burst(f, foe, sim) -> void:
+	substitute(f, foe, sim)
+
+static func on_build_meter(att, mv: Dictionary, sim) -> void:
+	gain(att, mv, sim)

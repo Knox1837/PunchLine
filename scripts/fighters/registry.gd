@@ -9,3 +9,8 @@ const KITS := {
 	"kicker": preload("res://scripts/fighters/kicker/kit.gd"),
 	"cinder": preload("res://scripts/fighters/cinder/kit.gd"),
 }
+
+## The rules of one fighter (see rules.gd). Loaded when first asked for, as the
+## rules themselves lead back to the roster.
+static func rules_for(id: String) -> GDScript:
+	return load("res://scripts/fighters/%s/rules.gd" % (id if id in ORDER else "brawler"))
