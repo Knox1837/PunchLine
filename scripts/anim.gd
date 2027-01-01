@@ -161,6 +161,7 @@ static func power_blade(move: String, at: float, start: Vector2) -> Vector2:
 var forced := ""   # a pose the entrance holds, whatever the fighter is doing
 var stowed := false   # the katana is back in its scabbard
 var bow := 0.0        # how far the head follows a bow, on top of rot
+var cross := 0.0      # how far the Kicker has settled into his figure four
 
 func _flash_at(p, sim) -> float:
 	var c: Dictionary = sim.cine
@@ -239,6 +240,8 @@ func update(p, sim) -> void:
 		wake.push_front([joint(p, 0), joint(p, 4), joint(p, 6), joint(p, 8), joint(p, 10)])
 		if wake.size() > 7:
 			wake.pop_back()
+	if p.kit.get("kicker", false):
+		_settle(p, sim)
 	var struck: bool = last_hp >= 0 and p.hp < last_hp
 	last_hp = p.hp
 	for q in trail:
@@ -305,6 +308,16 @@ func update(p, sim) -> void:
 		_tremble(sim.tick, 0.5 + 1.5 * p.charge)
 	if p.kit.get("kicker", false):
 		_kicker(p)
+
+## Into the figure four while he stands idle, and quickly out of it to act.
+func _settle(p, sim) -> void:
+	var idle: bool = forced == "" and p.state == "normal" and absf(p.vx) < 0.1 and p.y <= 0.0 \
+		and not p.blocking and not HOLDS.has(p.move) and parry_ttl == 0 and burst_ttl == 0 \
+		and (p.hp > 0 or sim.winner == "")
+	if last_hp < 0:   # a fresh round starts in it
+		cross = 1.0 if idle else 0.0
+	else:
+		cross = move_toward(cross, 1.0 if idle else 0.0, 0.12 if idle else 0.34)
 
 ## The Kicker's own touches: folded arms at rest, and his handstand moves,
 ## worked out tick by tick. `ribbons` holds where his feet have just been.
