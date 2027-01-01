@@ -222,6 +222,77 @@ func _shade(c: Dictionary) -> void:
 		draw_rect(bar.grow(1.5), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * c.body.hp / c.body.max_hp, bar.size.y)), SHADOW.lightened(0.4))
 
+const Data := preload("res://scripts/anim_data.gd")
+const KICK_GOLD := Color("ffd23f")
+const KICK_HAIR := Color("a24a2c")
+const KICK_INK := Color("0a0814")
+
+## Segment by segment with round joints, so a sharp bend does not spike.
+func _stroke(pts: PackedVector2Array, color: Color, width: float) -> void:
+	if color.a < 1.0:   # faded, it must be one shape or the overlaps bead it
+		for shape in Geometry2D.offset_polyline(pts, width * 0.5, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND):
+			if not Geometry2D.is_polygon_clockwise(shape):
+				draw_colored_polygon(shape, color)
+		return
+	for n in range(1, pts.size()):
+		draw_line(pts[n - 1], pts[n], color, width, true)
+	for pt in pts:
+		draw_circle(pt, width * 0.5, color)
+
+func _oval(c: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for n in 24:
+		pts.append(c + Vector2(cos(n * TAU / 24.0) * rx, sin(n * TAU / 24.0) * ry))
+	draw_colored_polygon(pts, color)
+
+## A gold shoe on the end of a leg: flat on the floor, or pointed along a kick.
+func _shoe(leg: PackedVector2Array, face: float, ground: float, color: Color, toe := Vector2.ZERO) -> void:
+	var foot: Vector2 = leg[-1]
+	var shin: Vector2 = foot - leg[-2]
+	# A back foot on the ground still points its toes forward.
+	var planted := foot.y >= ground - 2.0 and shin.x * face < 0.0
+	var dir := Vector2(face, 0.0) if planted or absf(shin.x) < absf(shin.y) else shin.normalized()
+	if toe != Vector2.ZERO:   # turning over: the way the toes point is given
+		dir = Vector2(toe.x * face, toe.y)
+	var pts := PackedVector2Array([foot - dir * 3.0, foot + dir * 11.0])
+	_stroke(pts, Color(KICK_INK, color.a), 15.0)
+	_stroke(pts, color, 9.0)
+
+func _hair(head: Vector2, face: float, tilt: float, alpha: float, color := KICK_HAIR) -> void:
+	var pts := PackedVector2Array()
+	for v in [Vector2(13, -7), Vector2(17, -17), Vector2(5, -21), Vector2(-8, -20), Vector2(-23, -13), Vector2(-16, -10), Vector2(-21, 1), Vector2(-13, -2), Vector2(-9, -9), Vector2(3, -10)]:
+		var r: Vector2 = v.rotated(tilt)
+		pts.append(head + Vector2(r.x * face, r.y))
+	draw_colored_polygon(pts, Color(color, alpha))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(KICK_INK, alpha), 2.5, true)
+
+## The Kicker's round hand mirror, held at `hand`. `angle` spins it about the
+## middle of the glass, where he looks back out of it in `tint`, and `size`
+## shrinks it about the same point when it is far away.
+func _mirror(hand: Vector2, face: float, angle: float, tint: Color, size := 1.0) -> void:
+	var middle := Vector2(3.0, -19.0)
+	var at := func(x: float, y: float) -> Vector2:
+		var v := (Vector2(x, y) - middle).rotated(angle) * size + middle
+		return hand + Vector2(v.x * face, v.y)
+	var grip := PackedVector2Array([at.call(0, 6), at.call(2.5, -4)])
+	_stroke(grip, KICK_INK, 9.0 * size)
+	_stroke(grip, KICK_GOLD, 5.0 * size)
+	for knob in [[at.call(0, 7), 3.5], [at.call(2.5, -4), 3.5], [at.call(3, -35), 3.0]]:
+		draw_circle(knob[0], (knob[1] + 1.8) * size, KICK_INK)
+		draw_circle(knob[0], knob[1] * size, KICK_GOLD)
+	var c: Vector2 = at.call(3, -19)
+	_oval(c, 13.5 * size, 16.5 * size, KICK_INK)
+	_oval(c, 12.0 * size, 15.0 * size, KICK_GOLD)
+	_oval(c, 9.5 * size, 12.5 * size, KICK_GOLD.darkened(0.35))
+	_oval(c, 8.5 * size, 11.5 * size, Color("a9cfe6"))
+	var h := c + Vector2(-0.5 * face, 2.0) * size
+	draw_circle(h, 4.8 * size, tint.lightened(0.15))
+	var tuft := [Vector2(-5, -2), Vector2(-2, -7), Vector2(5, -6), Vector2(3, -3)]
+	draw_colored_polygon(PackedVector2Array(tuft.map(func(v): return h + Vector2(v.x * face, v.y) * size)), KICK_HAIR)
+	draw_line(h + Vector2(-3 * face, 0) * size, h + Vector2(-0.5 * face, 0) * size, Color.WHITE, 1.5 * size)
+	draw_line(c + Vector2(-5.5, -1.7) * size, c + Vector2(-0.9, -8.3) * size, Color(1, 1, 1, 0.9), 1.5 * size, true)
+
 func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	var body := _skeleton(p, anim)
 	var limbs: Array = body.limbs
@@ -235,7 +306,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		return Vector2(v.x * p.face, v.y)
 	# The katana rides on the back while the hands are busy with a power.
 	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
-	if sheathed:
+	if sheathed and not anim.silhouette:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
 	# The Kicker's foot ribbons, behind the figure.
 	if p.kit.get("kicker", false):
@@ -243,15 +314,18 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 			for n in range(1, anim.ribbons.size()):
 				var k: float = 1.0 - float(n) / anim.ribbons.size()
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
-	var fiery: bool = p.kit.get("heat", false)
+	var fiery: bool = p.kit.get("heat", false) and not anim.silhouette
 	var fire: Dictionary = CinderFX.palette(color)
 	if fiery:
 		CinderFX.behind(self, p, body, anim.wake, fire, Sim.FLOOR, sim.tick, alpha)
 		ink = Color(fire.outer, alpha)
 		color = Color(fire.coal, alpha)
+	var kicker: bool = p.kit.get("kicker", false)
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
-	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
+	# Not while he is still tipping over, or getting back up.
+	var inverted: bool = neck.y > limbs[2][1].y
+	var down: bool = inverted and p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
 	var turning: bool = down and str(p.move).begins_with("cyclone")
 	var order := [0, 1, 2, 3, 4]
 	var far := [0, 1]
@@ -263,7 +337,13 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	for pass_no in 2:
 		for n in order:
 			var c := ink if pass_no == 0 else (color.darkened(0.35) if n in far else color)
-			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
+			if kicker:
+				_stroke(limbs[n], c, 14.0 if pass_no == 0 else 8.0)
+				if pass_no == 1 and (n == 1 or n == 4):
+					var gold: Color = color if anim.silhouette else Color(KICK_GOLD.darkened(0.25 if n in far else 0.0), alpha)
+					_shoe(limbs[n], p.face, Sim.FLOOR - p.y, gold, anim.bones.get("toe", Vector2.ZERO))
+			else:
+				draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
 	if fiery:
@@ -271,8 +351,27 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		CinderFX.head(self, body.head, fire, alpha)
 	# The face and headband turn with the head.
 	var gaze := func(x: float, y: float) -> Vector2:
-		var v := Vector2(x, y).rotated(anim.rot + anim.nod + anim.bow)
+		var v := Vector2(x, y).rotated(body.tilt + anim.nod)
 		return Vector2(v.x * p.face, v.y)
+	if kicker:
+		var way: float = p.face
+		if turning and cos(anim.twist + 0.9) < 0.0:
+			way = -way
+		_hair(body.head, way, PI if down else body.tilt, alpha, color if anim.silhouette else KICK_HAIR)
+		if anim.bones.has("comb"):
+			# The forearm sweeps back over the top of the hair.
+			var arm := PackedVector2Array([limbs[0][1], limbs[0][2]])
+			_stroke(arm, ink, 14.0)
+			_stroke(arm, color, 8.0)
+		if anim.bones.has("strand"):   # one hair out of place
+			var strand := PackedVector2Array()
+			for v in [Vector2(5, -19), Vector2(8, -27), Vector2(14, -30), Vector2(19, -26)]:
+				var r: Vector2 = v.rotated(body.tilt)
+				strand.append(body.head + Vector2(r.x * way, r.y))
+			_stroke(strand, ink, 4.5)
+			_stroke(strand, KICK_HAIR, 2.5)
+		if anim.bones.has("mirror"):
+			_mirror(limbs[3][2], p.face, 0.0, color)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
 	if turning:
@@ -290,7 +389,9 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		draw_line(body.head + gaze.call(3, -4), body.head + gaze.call(14, -3), Color(fire.coal, alpha) if fiery else Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
-	if p.kit.sword and anim.stowed:
+	if p.kit.sword and anim.silhouette:
+		pass
+	elif p.kit.sword and anim.stowed:
 		_katana(mouth, mouth + lean.call(back.x, back.y) * Anim.BLADE, alpha)
 	elif p.kit.sword and not sheathed:
 		var point: Vector2 = anim.tip(p) + body.rattle
@@ -308,6 +409,11 @@ func _skeleton(p, anim) -> Dictionary:
 	var rattle := Vector2.ZERO
 	if sim.freeze > 0 and p.state in ["hitstun", "blockstun", "launched"]:
 		rattle.x = minf(sim.freeze, 5.0) * (1.0 if sim.tick % 2 == 0 else -1.0)
+	if not anim.bones.is_empty():
+		var posed := _on_screen(p, anim.bones)
+		var nape: Vector2 = posed[2][0]
+		var lift := Vector2(4, -16).rotated(anim.bow)
+		return {"limbs": posed, "neck": nape, "head": nape + Vector2(lift.x * p.face, lift.y), "tilt": anim.bow, "rattle": rattle}
 	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
 	var neck: Vector2 = at.call(0)
 	var hip: Vector2 = at.call(2)
@@ -315,14 +421,36 @@ func _skeleton(p, anim) -> Dictionary:
 	var elbow: float = knee   # straight arms hold him up in the Cyclone
 	var limbs := [_bend(neck, at.call(6), -p.face * elbow), _bend(hip, at.call(10), p.face * knee),
 		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face * elbow), _bend(hip, at.call(8), p.face * knee)]
+	var tilt: float = anim.rot + anim.bow
+	if anim.cross > 0.0:
+		var stance := _on_screen(p, Data.joints(Data.FIGURE_FOUR))
+		# The upper body still breathes and sinks on landing.
+		var breath := Vector2(0, anim.pose[1] - Data.POSES.idle[1])
+		for n in limbs.size():
+			for m in limbs[n].size():
+				var high: bool = n == 0 or n == 3 or (n == 2 and m == 0)
+				limbs[n][m] = limbs[n][m].lerp(stance[n][m] + rattle + (breath if high else Vector2.ZERO), anim.cross)
+		neck = limbs[2][0]
+		tilt += Data.CHIN_UP * anim.cross
 	for limb in limbs:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
-	var up := Vector2(4, -16).rotated(anim.rot + anim.bow)
+	var up := Vector2(4, -16).rotated(tilt)
 	var head := neck + Vector2(up.x * p.face, up.y)
 	if p.kit.get("kicker", false) and p.state == "attack" and neck.y > hip.y:
 		head = neck + (neck - hip).normalized() * 16.0
-	return {"limbs": limbs, "neck": neck, "head": head, "rattle": rattle}
+		tilt = Vector2((neck.x - hip.x) * p.face, neck.y - hip.y).angle() + PI / 2.0
+	return {"limbs": limbs, "neck": neck, "head": head, "tilt": tilt, "rattle": rattle}
+
+## Hand-posed joints on screen, as limbs in the same order as _skeleton's.
+func _on_screen(p, bones: Dictionary) -> Array:
+	var on := func(key: String) -> Vector2:
+		var v: Vector2 = bones[key]
+		return Vector2(p.x + v.x * p.face, Sim.FLOOR - p.y + v.y)
+	var out: Array = []
+	for keys in [["neck", "fe", "fh"], ["hip", "fk", "ff"], ["neck", "hip"], ["neck", "ne", "nh"], ["hip", "nk", "nf"]]:
+		out.append(PackedVector2Array(keys.map(on)))
+	return out
 
 ## Fading silhouettes behind dashes, air chases and finishers.
 func _leave_ghosts() -> void:
