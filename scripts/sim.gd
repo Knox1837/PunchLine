@@ -22,12 +22,15 @@ const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
 const Air := preload("res://scripts/sim/air.gd")
+const Eclipse := preload("res://scripts/sim/eclipse.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
 const MARGIN := 25.0
 const BLOCK_CHIP := 1
 const BLOCKSTUN := 10
+const KICK_GAIN := 9.0         # the Kicker's Temper for a kick that hits
+const KICK_BLOCK_GAIN := 3.0   # and for one that is blocked
 
 var fighters: Array = []
 var picks: Array = [Roster.DEFAULT, Roster.DEFAULT]   # each player's character
@@ -132,6 +135,8 @@ func step(inputs: Array) -> void:
 		var marked: bool = cine.get("kind", "") == "kunai"
 		if marked:
 			Ninja.ambush(self)
+		elif cine.get("kind", "") == "eclipse":
+			Eclipse.step(self)
 		if cine.t >= cine.get("len", Powers.VOLCANO_CUT):
 			var i: int = cine.owner
 			cine = {}
@@ -192,7 +197,7 @@ func _resolve_melee() -> void:
 		if p.state != "attack" or p.hit_done:
 			continue
 		var mv: Dictionary = Moves.MOVES[p.move]
-		if p.t != int(mv.startup):
+		if p.t != int(mv.startup) and not p.t in mv.get("rehit", []) and not (mv.has("flat") and p.t > int(mv.startup)):
 			continue
 		p.hit_done = true
 		p.vx += p.face * float(mv.lunge)
@@ -249,7 +254,7 @@ func _apply_hit(hit: Dictionary) -> void:
 	var mv: Dictionary = Moves.MOVES[hit.move]
 	var dir: int = hit.face
 	var thrown: bool = mv.get("throw", false)
-	var blocked: bool = not thrown and foe.blocking and foe.face == -dir
+	var blocked: bool = not thrown and not mv.get("unblockable", false) and foe.blocking and foe.face == -dir
 	var impact_x: float = hit.x + dir * float(mv.reach) * 0.7
 	var impact_y: float = foe.y + 70.0
 	var spike := false
@@ -275,14 +280,17 @@ func _apply_hit(hit: Dictionary) -> void:
 		})
 		return
 	if blocked:
+		striker.guarded = true
 		foe.hp = maxi(0, foe.hp - int(mv.get("chip", BLOCK_CHIP)))
-		foe.vx = dir * float(mv.kb) * 0.6
+		foe.vx = dir * float(mv.kb) * (1.0 if mv.has("blast") else 0.6)   # a blast shoves through a guard
 		foe.state = "blockstun"
 		foe.stun = BLOCKSTUN
 		foe.t = 0
 		foe.blocking = false
 		if shade == null:
 			p.combo = 1
+			if _builds_temper(p, mv):
+				p.ki = minf(100.0, p.ki + KICK_BLOCK_GAIN)
 	else:
 		# Hits on a launched foe are juggles; the foe stays launched.
 		if foe.state == "launched" or foe.air_combo:
@@ -341,7 +349,7 @@ func _apply_hit(hit: Dictionary) -> void:
 					foe.juggle = 3
 					foe.bounced = true
 			spike = hit.move in Air.SLAMS
-	if not blocked and mv.get("air", false) and not spike and foe.air_combo and foe.y > 0.0 and striker.state == "attack":
+	if not blocked and mv.get("air", false) and not mv.get("linger", false) and not spike and foe.air_combo and foe.y > 0.0 and striker.state == "attack":
 		Air.follow(striker, foe)
 	if spike:
 		# Slammed: down it goes, and nothing follows it there.
@@ -352,6 +360,8 @@ func _apply_hit(hit: Dictionary) -> void:
 		_gain(p, foe, mv, shade != null)
 		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
 			foe.mark = Volt.MARK_TICKS
+		if mv.get("cine", false) and shade == null and foe.hp > 0:
+			Eclipse.start(self, i)
 	if spike:
 		Air.end(foe)
 	emit({
@@ -369,11 +379,16 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 	elif Volt.is_volt(att):
 		Volt.landed(att)
 	elif att.kit.ki:
-		att.ki = minf(100.0, att.ki + 6.0)
+		att.ki = minf(100.0, att.ki + (KICK_GAIN if _builds_temper(att, mv) else float(mv.get("temper", 6.0))))
 	else:
 		Ninja.gain(att, mv, self)
 	if foe.kit.ki and not Volt.is_volt(foe):
 		foe.ki = minf(100.0, foe.ki + 4.0)
+
+## His ordinary kicks build Temper fast. Signature moves do not, or the ones that
+## hit several times would pay for themselves.
+func _builds_temper(att, mv: Dictionary) -> bool:
+	return att.kit.get("kicker", false) and String(mv.get("limb", "")).begins_with("f") and not mv.get("signature", false)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
 ## src and use name the move it came from, for a shot that outlives it.

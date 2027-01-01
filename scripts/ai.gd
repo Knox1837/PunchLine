@@ -93,6 +93,10 @@ func _decide(me, foe, sim) -> Dictionary:
 		plan = queue.pop_front()
 		return plan
 
+	if me.state == "power" and me.move == "leap":
+		plan = _keys(["kick"] if me.vy < 0.0 and dist < 120.0 else [])
+		return plan
+
 	# Anti-stall: if nobody has been hurt for a while, stop waiting and force the fight
 	if me.hp != last_hp or foe.hp != last_foe_hp:
 		last_hp = me.hp
@@ -189,7 +193,7 @@ func _decide(me, foe, sim) -> Dictionary:
 		if in_danger and foe.t <= int(a.startup) + 1:
 			plan = Sim.no_input()
 			if foe.t >= react_at and will_block:
-				plan.block = true
+				plan["jump" if a.get("unblockable", false) else "block"] = true
 			elif foe.t < react_at:
 				wait = 0
 				plan[away] = true   # back off until we've reacted
@@ -306,6 +310,22 @@ func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: 
 	if dist > 120.0 and _wanted_item(me, foe, sim) != null:
 		return null
 	var open: bool = foe.y < 40.0 and not foe.invulnerable()
+	if me.kit.get("kicker", false):
+		if open and me.state == "air" and dist < 150.0 and me.ki >= 25.0 and randf() < 0.1:
+			return _tap(["ki"])
+		if not open or me.y > 0.0:
+			return null
+		if me.ki >= 100.0 and dist < 160.0:
+			return _tap(["block", "ki"])
+		if dist > 150.0 and dist < 380.0 and me.ki >= 40.0 and me.near_back_wall() and randf() < 0.3:
+			return _tap(["left" if toward == "right" else "right", "ki"])
+		if dist > 200.0 and dist < 320.0 and me.leap_cd == 0 and randf() < 0.3:
+			return _tap(["block", "jump"])
+		if dist < 130.0 and me.ki >= 35.0 and randf() < 0.5:
+			return _tap([toward, "ki"])
+		if dist < 200.0 and me.ki >= 30.0 and randf() < 0.3:
+			return _tap(["ki"])
+		return null
 	if me.kit.sword:
 		# Cut a foe that is busy with a power, or one standing unguarded at range.
 		var busy: bool = foe.state == "power"

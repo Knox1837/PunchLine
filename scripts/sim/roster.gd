@@ -3,9 +3,21 @@ extends RefCounted
 ## "brawler" reproduces the original fighter exactly.
 
 const DEFAULT := "brawler"
-const ORDER := ["brawler", "ninja", "volt"]
+const ORDER := ["brawler", "ninja", "volt", "kicker"]
 
 const KITS := {
+	"kicker": {
+		"name": "Kicker",
+		"hp": 90,
+		"ki": true,       # Temper, kept where Ki is
+		"kicker": true,
+		"sword": false,
+		"swap": {"jab": "snap", "cross": "high_snap", "kick": "side_kick", "uppercut": "rising_heel",
+			"spin": "turning_kick", "elbow": "skip_knee", "knee": "wheel_kick", "hammer": "scorpion", "flip": "handspring",
+			"rush": "scissor", "slide": "grinder_slide", "roundhouse": "spin_hook", "sweep": "grinder", "axe": "axe_kick",
+			"air_punch": "bicycle", "air_kick": "pinwheel", "air_slam": "air_heel", "air_rush": "knee_drive"},
+		"pouch": 0, "refill": 0, "pouch_dmg": 0, "pouch_chip": 0, "air_jumps": 0,
+	},
 	"brawler": {
 		"name": "Brawler",
 		"hp": 100,

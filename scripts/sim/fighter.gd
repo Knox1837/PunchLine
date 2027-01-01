@@ -110,6 +110,7 @@ var tap_dir := 0
 var tap_ttl := 0
 var dash_dir := 0
 var connected := false   # the current move landed unblocked
+var guarded := false     # or was stopped by a block
 var air_used := false    # a whiffed air move is the last until landing
 var air_next := ""       # the air move pressed during this one
 var cyclone_used := false   # Volt Cyclone is once per jump
@@ -127,6 +128,23 @@ var max_hp := 100
 var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
 var refills: Array = []   # ticks until each thrown one is replaced
+const LEAP_CROUCH := 14
+const LEAP_HEIGHT := 150.0
+const LEAP_DIST := 260.0
+const LEAP_COOLDOWN := 180
+const LEAP_LAND := 20     # stuck this long after a heel drop that missed or was blocked
+var leap_cd := 0
+const GUILLOTINE_LAND := 36
+var land_ticks := LEAP_LAND   # how long this landing holds him
+const LEAP_GRACE := 10   # a touch pad cannot hold down and up at once
+var guard_t := 0
+const RICO_RANGE := 220.0   # how close to the wall behind him he must be
+const RICO_SPEED := 8.0
+const RICO_MAX := 50
+const RICO_HEIGHT := 45.0
+const RICO_CLING := 8
+var rico_from := Vector2.ZERO   # where he pushed off, for the wind burst
+var rico_cling := 0
 var sub_cd := 0           # ticks until the Substitution is ready again
 var warp := 0             # ticks left to teleport to a kunai that landed
 var warp_dir := 1         # the way that kunai was flying
@@ -195,6 +213,9 @@ func invulnerable() -> bool:
 	return state in ["down", "getup"] or grace > 0 or (knocked_away and state == "launched")
 
 func body_top() -> float:
+	# The Cyclone is low to the floor: high shots pass over it.
+	if state == "attack" and move == "cyclone":
+		return y + 55.0
 	return y + BODY_H
 
 func total_ticks(mv: Dictionary) -> int:
@@ -216,6 +237,7 @@ func start_move(name: String) -> void:
 	air_next = ""
 	if Moves.is_air(name) and y > 0.0:
 		air_used = true
+	guarded = false
 	if Moves.MOVES.get(name, {}).get("orb", false):
 		rasengan = 0
 	# Air moves keep the jump's momentum.
@@ -253,6 +275,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if chain_hits == 0:
 		rushed = false
 	sub_cd = maxi(0, sub_cd - 1)
+	leap_cd = maxi(0, leap_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
 	warp = maxi(0, warp - 1)
 	warp_cd = maxi(0, warp_cd - 1)
@@ -270,6 +293,44 @@ func update(inp: Dictionary, foe, sim) -> void:
 	elif p_ki and state in ["normal", "squat", "air"]:
 		if Volt.is_volt(self):
 			Volt.press(self, inp, sim)
+		elif kit.get("kicker", false):
+			var toward: bool = inp.get("right" if face > 0 else "left", false)
+			var back: bool = inp.get("left" if face > 0 else "right", false)
+			if state == "air":
+				if ki >= 25.0:
+					ki -= 25.0
+					face = 1 if foe.x >= x else -1
+					start_move("guillotine")
+					vy = maxf(vy, 7.0)   # room to turn over
+					held = inp.duplicate()
+					return
+			elif inp.get("block", false):
+				# The finisher, or nothing: never a cheaper move by accident.
+				if ki >= 100.0:
+					ki = 0.0
+					face = 1 if foe.x >= x else -1
+					start_move("eclipse")
+					held = inp.duplicate()
+					return
+			elif back and ki >= 40.0 and near_back_wall():
+				ki -= 40.0
+				rico_cling = 0
+				state = "power"
+				move = "rico_back"
+				t = 0
+				blocking = false
+				held = inp.duplicate()
+				return
+			elif toward and ki >= 35.0:
+				ki -= 35.0
+				start_move("barrage")
+				held = inp.duplicate()
+				return
+			elif not toward and ki >= 30.0:
+				ki -= 30.0
+				start_move("cyclone")
+				held = inp.duplicate()
+				return
 		elif kit.ki:
 			Powers.press(self, inp, sim)
 		else:
@@ -341,10 +402,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 			var air: bool = Moves.is_air(move)
 			if air:
 				_pull()
+				if flying():
+					vy = 0.0
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
-					state = "normal"
-					move = ""
+					# Only the Heel Drop is also punished for being blocked.
+					var whiffed: bool = not connected and not (guarded and move != "heel_drop")
+					var stuck: bool = move in ["heel_drop", "ricochet", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
+					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
+					state = "power" if stuck else "normal"
+					move = "leap_land" if stuck else ""
+					t = 0
 					vy = 0.0
 					held = inp.duplicate()
 					return
@@ -359,7 +427,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 				held = inp.duplicate()
 				sim.emit({"type": "jump", "i": sim.idx_of(self)})
 				return
-			var other: bool = (move == kit.swap.get("jab", "jab") and p_kick) or (move == "kick" and p_punch)
+			var other: bool = (move == kit.swap.get("jab", "jab") and p_kick) or (move == kit.swap.get("kick", "kick") and p_punch)
 			if other and t < THROW_SLOP and not hit_done:
 				start_move("throw")
 				held = inp.duplicate()
@@ -383,7 +451,20 @@ func update(inp: Dictionary, foe, sim) -> void:
 					held = inp.duplicate()
 					return
 			t += 1
-			if mv.has("advance") and t <= int(mv.startup):
+			if move == "guillotine" and t == int(mv.startup):
+				vy = minf(vy, -9.0)   # the leg comes down and he with it
+			if mv.has("rehit") and t in mv.rehit and not (mv.has("linger") and connected):
+				hit_done = false
+			# A heel drop stays live until it connects or he lands.
+			if mv.has("linger") and t > int(mv.startup) and not (connected or guarded):
+				hit_done = false
+			if mv.has("flat") and (connected or guarded):
+				vx = -face * 3.0   # springs off whatever he hit
+			elif mv.has("flat") and t > int(mv.startup) + int(mv.hold):
+				vx *= 0.85
+			elif mv.has("drift"):
+				vx = face * float(mv.drift)
+			elif mv.has("advance") and t <= int(mv.startup):
 				var step := float(mv.advance)
 				if air:
 					# An air rush closes the gap and stops there, not out the far side.
@@ -393,9 +474,11 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vx *= 0.95
 			else:
 				drag(0.8)
-			if t >= total_ticks(mv):
+			if t >= total_ticks(mv) and mv.has("into"):
+				start_move(mv.into)
+			elif t >= total_ticks(mv):
 				# The same move again waits for this one to finish.
-				if air and air_next != "" and connected and y > 0.0 and foe.air_combo and not move in Air.SLAMS:
+				if air and air_next != "" and connected and y > 0.0 and foe.air_combo and _can_flow(foe):
 					_follow_on(foe)
 					held = inp.duplicate()
 					return
@@ -438,15 +521,80 @@ func update(inp: Dictionary, foe, sim) -> void:
 				knocked_away = false
 				grace = WAKE_GRACE
 		"power":
-			Powers.tick(self, inp, foe, sim)
+			if move == "rico_back":
+				_tick_rico()
+			elif move == "leap":
+				_tick_leap(p_kick)
+			elif move == "leap_land":
+				t += 1
+				drag(0.6)
+				if t >= land_ticks:
+					state = "normal"
+					move = ""
+					t = 0
+			else:
+				Powers.tick(self, inp, foe, sim)
 
 	var rushing: bool = state == "attack" and Moves.is_air(move) and Moves.MOVES[move].has("advance") and t <= int(Moves.MOVES[move].startup)
-	if chasing and not rushing and (state == "air" or Moves.is_air(move)):
+	# The Kicker's dives fly their own line.
+	var diving: bool = Moves.MOVES.get(move, {}).get("linger", false)
+	if chasing and not rushing and not diving and (state == "air" or Moves.is_air(move)):
 		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
 	x = clampf(x + vx, LEFT + MARGIN, WIDTH - MARGIN)
 	if state == "normal" and vx != 0.0 and not skid:
 		walk += 0.25
 	held = inp.duplicate()
+
+## The Leap: a crouch anyone can hit him out of, then one fixed arc with no
+## steering. Its height is the same under any gravity, so the Moon cannot throw
+## him off the screen.
+func _tick_leap(p_kick: bool) -> void:
+	t += 1
+	if t < LEAP_CROUCH:
+		return
+	var up := sqrt(2.0 * gravity * LEAP_HEIGHT)
+	if t == LEAP_CROUCH:
+		vy = up
+		vx = face * LEAP_DIST / (2.0 * up / gravity)
+	vy -= gravity
+	y = maxf(0.0, y + vy)
+	if p_kick and vy < up * 0.45:
+		start_move("heel_drop")
+		vy = minf(vy, -2.0)
+	elif y <= 0.0:
+		state = "normal"
+		move = ""
+		t = 0
+		vy = 0.0
+		halt()
+
+func near_back_wall() -> bool:
+	var gap: float = x - (LEFT + MARGIN) if face > 0 else WIDTH - MARGIN - x
+	return gap <= RICO_RANGE
+
+func flying() -> bool:
+	if state != "attack" or connected or guarded or move != "ricochet":
+		return false
+	var mv: Dictionary = Moves.MOVES.ricochet
+	return t < int(mv.startup) + int(mv.hold)
+
+## Ricochet: spring back to the wall behind, cling, then kick off it.
+## He can be hit out of any of it.
+func _tick_rico() -> void:
+	t += 1
+	var at_wall: bool = x <= LEFT + MARGIN + 70.0 if face > 0 else x >= WIDTH - MARGIN - 70.0
+	# Started right by the wall, he still has to hop: a kick from the floor lands at once.
+	if (not at_wall or y < RICO_HEIGHT) and t < RICO_MAX:
+		vx = 0.0 if at_wall else -face * RICO_SPEED
+		y = minf(RICO_HEIGHT, y + 6.0)
+		return
+	vx = 0.0
+	rico_cling += 1
+	if rico_cling >= RICO_CLING:
+		rico_cling = 0
+		rico_from = Vector2(x, y)
+		start_move("ricochet")
+		vy = 0.0
 
 ## A dead stop where the floor has grip; on a slippery one the momentum carries on.
 func halt() -> void:
@@ -497,11 +645,12 @@ func air_move(button: String, inp: Dictionary) -> String:
 ## Any air move flows into any other on a juggled foe. Against one who is only
 ## jumping there is just the short string: punch, kick, slam.
 func _can_flow(foe) -> bool:
-	if move in Air.SLAMS:
+	# A slam, or one of the Kicker's dives, is seen through.
+	if move in Air.SLAMS or Moves.MOVES[move].get("linger", false):
 		return false
 	if foe.air_combo or air_next in Air.SLAMS:
 		return true
-	return move == kit.swap.get("air_punch", "air_punch") and air_next == "air_kick"
+	return move == kit.swap.get("air_punch", "air_punch") and air_next == kit.swap.get("air_kick", "air_kick")
 
 ## Start the air move waiting in air_next, turned toward the foe.
 func _follow_on(foe) -> void:
@@ -585,6 +734,16 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		_dash(tapped, sim)
 		return
 	blocking = bool(inp.get("block", false))
+	guard_t = LEAP_GRACE if blocking else maxi(0, guard_t - 1)
+	if p_jump and guard_t > 0 and leap_cd == 0 and kit.get("kicker", false):
+		state = "power"
+		move = "leap"
+		t = 0
+		guard_t = 0
+		blocking = false
+		leap_cd = LEAP_COOLDOWN
+		halt()
+		return
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS
