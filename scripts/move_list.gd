@@ -43,6 +43,7 @@ const AIR_NAMES := {
 	"ninja": ["Air slash", "Air kick", "Air lunge", "Air spin", "Air flip", "Air cleave: slam"],
 	"volt": ["Air punch", "Air kick", "Air rush", "Air spin", "Air flip", "Slam"],
 	"kicker": ["Bicycle", "Pinwheel", "Knee drive", "Air spin", "Air flip", "Heel Drop: slam"],
+	"cinder": ["Air punch", "Air kick", "Air rush", "Air spin", "Air flip", "Slam"],
 }
 const AIR_INPUTS := ["{p}", "{k}", "toward + {p}", "toward + {k}", "away + {k}", "away + {p}"]
 const AIR_NOTES := ["", "", " (carries you both)", "", " (lifts you both)", " (ends the combo)"]
@@ -71,6 +72,17 @@ const SPECIALS := {
 		["{b} + {s}, then {p}", "Rasengan"],
 		["{j} in the air", "Double jump"],
 		["{s} while being hit", "Substitution"],
+	],
+	"cinder": [
+		["{s}", "Scarf Whip (long reach, launches)"],
+		["toward + {s}", "Flare Dash"],
+		["{s} in the air", "Air dash (twice a flight)"],
+		["{j} in the air", "Double jump"],
+		["{s} after an air hit", "Dash out of it and keep going"],
+		["{b} + {s}, 30 heat", "Fire Pillar (launches)"],
+		["{b} + {s} in the air, 25 heat", "Comet dive (ends the combo)"],
+		["away + {s}, full heat", "Supernova"],
+		["{s} while being hit, 35 heat", "Combo breaker"],
 	],
 	"volt": [
 		["tap {s}", "Spark Shot"],

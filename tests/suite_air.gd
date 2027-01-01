@@ -330,7 +330,7 @@ func test_powers_and_blades_do_not_juggle_a_throw(r) -> void:
 	r.check("air: nor does a blade", [red.hp, red.air_combo], [93, false])
 
 func test_online_version_moved_on(r) -> void:
-	r.check("air: old copies are turned away online", preload("res://scripts/net.gd").PROTOCOL, 5)
+	r.check("air: old copies are turned away online", preload("res://scripts/net.gd").PROTOCOL, 6)
 
 func test_kicker_air_moves_are_all_kicks(r) -> void:
 	var got := []

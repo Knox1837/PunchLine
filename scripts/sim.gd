@@ -21,6 +21,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
+const Cinder := preload("res://scripts/sim/cinder.gd")
 const Air := preload("res://scripts/sim/air.gd")
 const Eclipse := preload("res://scripts/sim/eclipse.gd")
 
@@ -302,7 +303,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			foe.t = 0
 			p.combo += 1
 			striker.connected = true
-			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + Volt.overload_bonus(p)
+			var dmg: int = Air.damage(float(mv.dmg) * power, foe.air_n) + Volt.overload_bonus(p) + Cinder.bonus(p)
 			if shade == null:
 				foe.air_n += 1
 			foe.hp = maxi(0, foe.hp - dmg)
@@ -331,7 +332,7 @@ func _apply_hit(hit: Dictionary) -> void:
 			else:
 				p.combo = 1
 			var dmg: int = max(1, roundi(float(mv.dmg) * Moves.combo_scale(p.combo) * power))
-			dmg += Volt.overload_bonus(p)
+			dmg += Volt.overload_bonus(p) + Cinder.bonus(p)
 			foe.take_hit(striker, mv, dmg, self)
 			striker.connected = true
 			if mv.launch != null:
@@ -379,7 +380,7 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 	elif Volt.is_volt(att):
 		Volt.landed(att)
 	elif att.kit.ki:
-		att.ki = minf(100.0, att.ki + (KICK_GAIN if _builds_temper(att, mv) else float(mv.get("temper", 6.0))))
+		att.ki = minf(100.0, att.ki + (KICK_GAIN if _builds_temper(att, mv) else float(mv.get("temper", att.kit.get("gain", 6.0)))))
 	else:
 		Ninja.gain(att, mv, self)
 	if foe.kit.ki and not Volt.is_volt(foe):
