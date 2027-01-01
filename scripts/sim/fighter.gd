@@ -93,6 +93,12 @@ var air_combo := false        # being juggled (see air.gd)
 var air_n := 0                # hits taken in this air combo
 var air_ticks := 0
 var hang := 0                 # ticks of light gravity after an air hit
+var use_id := 0               # counts the moves this fighter has started
+var air_recent: Array[String] = []   # the last moves to hit in this air combo
+var air_use := -1             # the use_id of the last one counted
+var stale_ttl := 0            # ticks left to tap jump out of a repeated move
+var stale_lock := false       # jumped at the wrong time: the next repeat offers nothing
+var stale_shut := false       # this window is the one that was forfeited
 var bounced := false
 var combo := 0
 var chain_hits := 0     # hits taken in the current string
@@ -195,6 +201,7 @@ func total_ticks(mv: Dictionary) -> int:
 
 func start_move(name: String) -> void:
 	name = kit.swap.get(name, name)
+	use_id += 1
 	state = "attack"
 	move = name
 	t = 0
@@ -275,6 +282,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 	# A Rasengan can be driven in straight out of a teleport, without waiting to arrive.
 	if p_punch and rasengan > 0 and state == "power" and move == "warp":
 		_thrust()
+
+	# A repeated move opens a way out of an air combo; jumping at any other time
+	# gives up the next one.
+	if p_jump and air_combo:
+		if stale_ttl == 0:
+			stale_lock = true
+		elif not stale_shut and state in ["launched", "hitstun"] and not knocked_away and hp > 0:
+			_recover(sim)
+			held = inp.duplicate()
+			return
+	stale_ttl = maxi(0, stale_ttl - 1)
 
 	match state:
 		"normal":

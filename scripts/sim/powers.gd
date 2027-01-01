@@ -133,7 +133,7 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 					f.t = BLAST_TICK - 1
 				return
 			if f.t == BLAST_TICK:
-				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f)})
+				sim.projectiles.append({"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * 12.0, "owner": sim.idx_of(f), "src": f.move, "use": f.use_id})
 			if f.t >= 24:
 				_end(f)
 		"kame_charge":
@@ -156,7 +156,7 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 		"bomb_charge":
 			f.charge = minf(1.0, f.t / 60.0)
 			if not holding and f.t >= 60:
-				sim.bomb = {"x": f.x, "y": 200.0, "vx": (foe.x - f.x) / 50.0, "vy": 0.0, "owner": sim.idx_of(f)}
+				sim.bomb = {"x": f.x, "y": 200.0, "vx": (foe.x - f.x) / 50.0, "vy": 0.0, "owner": sim.idx_of(f), "src": f.move, "use": f.use_id}
 				_begin(f, "bomb_throw")
 		"bomb_throw":
 			if f.t >= 26:
@@ -220,7 +220,7 @@ static func _piercing(sim, p: Dictionary, owner, foe) -> void:
 	# The blow comes from the way the shot flies, whichever way Volt faces now.
 	var face: int = owner.face
 	owner.face = int(signf(p.vx))
-	sim.power_hit(owner, foe, p.dmg, Vector2(7.0, 10.0) if dragon else Vector2.ZERO, 0.25 if dragon else 0.3, 12 if dragon else 7, false)
+	sim.power_hit(owner, foe, p.dmg, Vector2(7.0, 10.0) if dragon else Vector2.ZERO, 0.25 if dragon else 0.3, 12 if dragon else 7, false, p.get("src", ""), p.get("use", -1))
 	owner.face = face
 	if not dragon and not guarded and foe.hp < before:
 		foe.mark = Volt.MARK_TICKS
@@ -240,11 +240,11 @@ static func step_world(sim) -> void:
 				# No Static back, or it would pay for itself. A block stops the Mark.
 				var before: int = foe.hp
 				var guarded: bool = foe.blocking and foe.face == -owner.face
-				sim.power_hit(owner, foe, p.dmg, Vector2.ZERO, 0.34, 4, false)
+				sim.power_hit(owner, foe, p.dmg, Vector2.ZERO, 0.34, 4, false, p.get("src", ""), p.get("use", -1))
 				if not guarded and foe.hp < before:
 					foe.mark = Volt.MARK_TICKS
 			else:
-				sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34)
+				sim.power_hit(owner, foe, 6, Vector2.ZERO, 0.34, 6, true, p.get("src", ""), p.get("use", -1))
 	if sim.bomb.is_empty():
 		return
 	var b: Dictionary = sim.bomb
@@ -254,6 +254,6 @@ static func step_world(sim) -> void:
 	var target = sim.fighters[1 - b.owner]
 	if b.y <= 0.0 or (absf(b.x - target.x) < 40.0 and b.y <= target.body_top()):
 		if absf(b.x - target.x) < 90.0 and target.y < 90.0:
-			sim.power_hit(sim.fighters[b.owner], target, 35, Vector2(4, 13), 0.25)
+			sim.power_hit(sim.fighters[b.owner], target, 35, Vector2(4, 13), 0.25, 6, true, b.get("src", ""), b.get("use", -1))
 		sim.boom = {"x": b.x, "ttl": 20}
 		sim.bomb = {}
