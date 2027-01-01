@@ -28,6 +28,8 @@ const PUSH_H := 40.0
 const MARGIN := 25.0
 const BLOCK_CHIP := 1
 const BLOCKSTUN := 10
+const KICK_GAIN := 9.0         # the Kicker's Temper for a kick that hits
+const KICK_BLOCK_GAIN := 3.0   # and for one that is blocked
 
 var fighters: Array = []
 var picks: Array = [Roster.DEFAULT, Roster.DEFAULT]   # each player's character
@@ -281,6 +283,8 @@ func _apply_hit(hit: Dictionary) -> void:
 		foe.blocking = false
 		if shade == null:
 			p.combo = 1
+			if _builds_temper(p, mv):
+				p.ki = minf(100.0, p.ki + KICK_BLOCK_GAIN)
 	else:
 		# Hits on a launched foe are juggles; the foe stays launched.
 		if foe.state == "launched":
@@ -351,11 +355,16 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 	elif Volt.is_volt(att):
 		Volt.landed(att)
 	elif att.kit.ki:
-		att.ki = minf(100.0, att.ki + 6.0)
+		att.ki = minf(100.0, att.ki + (KICK_GAIN if _builds_temper(att, mv) else float(mv.get("temper", 6.0))))
 	else:
 		Ninja.gain(att, mv, self)
 	if foe.kit.ki and not Volt.is_volt(foe):
 		foe.ki = minf(100.0, foe.ki + 4.0)
+
+## His ordinary kicks build Temper fast. Signature moves do not, or the ones that
+## hit several times would pay for themselves.
+func _builds_temper(att, mv: Dictionary) -> bool:
+	return att.kit.get("kicker", false) and String(mv.get("limb", "")).begins_with("f") and not mv.get("signature", false)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
 func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, gain: bool = true) -> void:

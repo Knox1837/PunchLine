@@ -251,3 +251,19 @@ func test_eclipse_ends_in_the_punch(r) -> void:
 			break
 	r.check("the punch is the heaviest blow, and comes last", last, 14)
 	r.check("he holds it while they fly", [f.move, foe.state, foe.vx > 0.0], ["eclipse_punch", "launched", true])
+
+func test_kicks_build_temper(r) -> void:
+	for case in [[[], 34.0, "a kick that hits builds 9"], [["block"], 28.0, "a blocked one builds 3"]]:
+		var sim = _sim()
+		sim.fighters[1].x = 370.0
+		H.run(sim, ["kick"], case[0], 1)
+		H.run(sim, [], case[0], 30)
+		r.check(case[2], sim.fighters[0].ki, case[1])
+
+func test_rapid_kicks_earn_back_less(r) -> void:
+	for case in [[["right", "ki"], 80.0, "the Barrage costs 35 and earns back 15"],
+			[["ki"], 82.0, "the Cyclone costs 30 and earns back 12"]]:
+		var sim = _close()
+		H.run(sim, case[0], [], 1)
+		H.idle(sim, 150)
+		r.check(case[2], sim.fighters[0].ki, case[1])
