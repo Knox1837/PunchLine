@@ -2,6 +2,9 @@ extends RefCounted
 ## The winner's celebration. It only poses, moves and paints the winner, from a clock
 ## both online peers share, so they stay in step.
 
+const KickerLook := preload("res://scripts/fighters/kicker/look.gd")
+const Lightning := preload("res://scripts/fighters/volt/lightning.gd")
+const Hud := preload("res://scripts/view/hud.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Anim := preload("res://scripts/anim/anim.gd")
@@ -256,17 +259,17 @@ static func _kicker_mirror(game, f, i: int, tick: int) -> void:
 			else:
 				var leaf := Vector2.from_angle(t * 0.25 + g) * 6.0
 				game.draw_colored_polygon(PackedVector2Array([bit - leaf, bit + leaf.orthogonal() * 0.5, bit + leaf, bit - leaf.orthogonal() * 0.5]), Color("7fc25a"))
-		game._mirror(path.call(k) + grip, face, end.angle - (1.0 - u) * TAU * 3.0, tint, lerpf(0.12, 1.0, u))
+		KickerLook.mirror(game, path.call(k) + grip, face, end.angle - (1.0 - u) * TAU * 3.0, tint, lerpf(0.12, 1.0, u))
 	elif t >= CATCH and t < RELEASE:
 		var on := _perched(f, _flip(t))
-		game._mirror(on.glass + grip, face, on.angle, tint)
+		KickerLook.mirror(game, on.glass + grip, face, on.angle, tint)
 		if t < CATCH + 4:
 			WalkIn._star(game, on.glass, 48.0 * (1.0 - (t - CATCH) / 4.0), Color(1.0, 0.85, 0.35))
 	elif t >= RELEASE and t < IN_HAND:
 		var off := _perched(f, _flip(RELEASE))
 		var k := (t - RELEASE) / float(IN_HAND - RELEASE)
 		var at: Vector2 = off.glass.lerp(_spot(f, Vector2(30, -103), 0.0), k) + Vector2(0, -4.0 * 60.0 * k * (1.0 - k))
-		game._mirror(at + grip, face, lerpf(off.angle, -TAU, k), tint)
+		KickerLook.mirror(game, at + grip, face, lerpf(off.angle, -TAU, k), tint)
 	var glint := -1.0
 	if t >= IN_HAND and t < IN_HAND + 12:
 		glint = t - IN_HAND
@@ -284,7 +287,7 @@ static func _confetti(game, since: int, t: int, tint: Color) -> void:
 static func _volt(game, f, anim, t: int) -> void:
 	anim.forced = "crouch" if t < 25 else "raise_high"
 	if t >= 30 and t % 40 == 30:
-		game._zap("strike", Vector2(f.x, Sim.FLOOR), Vector2(f.x, Sim.FLOOR), 24)
+		Lightning.zap(game, "strike", Vector2(f.x, Sim.FLOOR), Vector2(f.x, Sim.FLOOR), 24)
 		game.shake = 12.0
 		game.flash = 0.35
 		WalkIn._sound(game, "thunder")
@@ -444,8 +447,8 @@ static func draw(game) -> void:
 		var k := smoothstep(0.0, 14.0, float(t - from))
 		var size := 60
 		var who: String = Roster.get_kit(f.kit_id).name.to_upper()
-		game._banner("%s WINS" % who, 140, size, Color(tint, k))
-		game._banner("%d - %d" % [game.rounds.wins[i], game.rounds.wins[1 - i]], 185, 28, Color(Color("ffd23f"), k))
+		Hud.banner(game, "%s WINS" % who, 140, size, Color(tint, k))
+		Hud.banner(game, "%d - %d" % [game.rounds.wins[i], game.rounds.wins[1 - i]], 185, 28, Color(Color("ffd23f"), k))
 	if t >= 45 and not game.mobile:
 		game._text("R: rematch    Esc: title", 0, 495, 16, Color(1, 1, 1, smoothstep(45.0, 65.0, float(t))), 900)
 

@@ -2,6 +2,10 @@ extends RefCounted
 ## The Kicker's Eclipse, full screen. Everything is laid out facing right, and the
 ## whole picture is mirrored when he faces left.
 
+const Props := preload("res://scripts/view/props.gd")
+const KickerLook := preload("res://scripts/fighters/kicker/look.gd")
+const NinjaLook := preload("res://scripts/fighters/ninja/look.gd")
+const Figure := preload("res://scripts/view/figure.gd")
 const Anim := preload("res://scripts/anim/anim.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
 const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
@@ -279,7 +283,7 @@ static func _their_upper_body(game, m: Transform2D, i: int, spine: Array, head: 
 		eye = fire.coal
 	if kit.sword:   # the katana rides on their back
 		game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2.ONE * CLOSE_UP, 0.0, spine[1]))
-		game._katana(Vector2(13, -20), Vector2(-11, 42))
+		Props.katana(game, Vector2(13, -20), Vector2(-11, 42))
 		game.draw_set_transform_matrix(m)
 	_limb(game, [spine[1], Vector2(752, 378), Vector2(716, 540)], LIMB, color.darkened(0.35), edge)
 	_limb(game, spine, LIMB, color, edge)
@@ -293,9 +297,9 @@ static func _their_upper_body(game, m: Transform2D, i: int, spine: Array, head: 
 	if fiery:
 		CinderFX.head(game, Vector2.ZERO, fire, 1.0)
 	if kit.get("kicker", false):
-		game._hair(Vector2.ZERO, -1.0, 0.0, 1.0)
+		KickerLook.hair(game, Vector2.ZERO, -1.0, 0.0, 1.0)
 	if kit.sword:
-		game._headband(Vector2.ZERO, func(x: float, y: float) -> Vector2: return Vector2(-x, y), 1.0)
+		NinjaLook.headband(game, Vector2.ZERO, func(x: float, y: float) -> Vector2: return Vector2(-x, y), 1.0)
 	game.draw_line(Vector2(-3, -4), Vector2(-14, -3), eye, 4.0)
 	game.draw_set_transform_matrix(m)
 
@@ -363,7 +367,7 @@ static func _aftermath(game, m: Transform2D, i: int, since: int) -> void:
 		var q := since - n * 4
 		if q >= 0 and q < 26:
 			var k := 1.0 - q / 26.0
-			game._wind_ring(Vector2(fist.x + 50.0 + q * 22.0, fist.y), 30.0 + q * 9.0, Color(1, 1, 1, k), 3.0 + 12.0 * k)
+			KickerLook.wind_ring(game, Vector2(fist.x + 50.0 + q * 22.0, fist.y), 30.0 + q * 9.0, Color(1, 1, 1, k), 3.0 + 12.0 * k)
 	var gone := Vector2(fist.x + 70.0 + since * 30.0, fist.y - since * 3.0)
 	if gone.x < 1100.0:
 		for ghost in [3, 2, 1, 0]:
@@ -484,7 +488,7 @@ static func _make(game, i: int, face: int, pose: Array, turn: float) -> Dictiona
 static func _show(game, m: Transform2D, fig: Dictionary, size: float, at: Vector2, pin: Array, color: Color, alpha: float) -> void:
 	var held: Vector2 = fig.anim.joint(fig.doll, pin[0]).lerp(fig.anim.joint(fig.doll, pin[1]), pin[2])
 	game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2(size, size), 0.0, at - held * size))
-	game._body(fig.doll, fig.anim, color, alpha, false)
+	Figure.body(game, fig.doll, fig.anim, color, alpha, false)
 	game.draw_set_transform_matrix(m)
 
 static func _figure(game, m: Transform2D, i: int, face: int, pose: Array, turn: float, size: float, at: Vector2, pin: Array, color: Color, alpha: float) -> void:

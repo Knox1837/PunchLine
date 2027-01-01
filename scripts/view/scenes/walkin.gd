@@ -2,6 +2,12 @@ extends RefCounted
 ## The entrance before a match: a black title card, then both fighters come in.
 ## It poses the real fighters but never steps the sim. _restart() puts them back.
 
+const Feedback := preload("res://scripts/view/feedback.gd")
+const Lightning := preload("res://scripts/fighters/volt/lightning.gd")
+const Figure := preload("res://scripts/view/figure.gd")
+const Props := preload("res://scripts/view/props.gd")
+const KickerLook := preload("res://scripts/fighters/kicker/look.gd")
+const Hud := preload("res://scripts/view/hud.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
@@ -46,8 +52,8 @@ static func step(game) -> void:
 			_pose(game, i, t)
 	for i in 2:
 		game.anims[i].update(sim.fighters[i], sim)
-	game._effects()
-	game._volt_effects()
+	Feedback.effects(game)
+	Lightning.volt_effects(game)
 	game.cam_zoom = 1.0   # hold the camera still, so "offstage" stays offstage
 	game.cam_x = 450.0
 	game.sfx.update(sim)
@@ -124,7 +130,7 @@ static func _hops(game, f, anim, t: int) -> void:
 ## The Brawler's eyes, t ticks after they light: a flare, a red burn, then out.
 static func _eyes(game, i: int, t: int) -> void:
 	var f = game.sim.fighters[i]
-	var head: Vector2 = game._skeleton(f, game.anims[i]).head
+	var head: Vector2 = Figure.skeleton(game, f, game.anims[i]).head
 	var face := float(f.face)
 	var a := head + Vector2(face * 3.0, -4.0)
 	var b := head + Vector2(face * 14.0, -2.0)
@@ -153,7 +159,7 @@ static func _ninja(game, f, anim, t: int, mark: float, from: float) -> void:
 	if t == 20 or t == 60:
 		_sound(game, "substitute")
 	if t == 96:
-		game._smoke(Vector2(mark, Sim.FLOOR - 50.0))
+		Props.smoke(game, Vector2(mark, Sim.FLOOR - 50.0))
 		_sound(game, "warp")
 	if t == 134:
 		_sound(game, "blade")
@@ -170,16 +176,16 @@ static func _volt(game, f, anim, t: int, mark: float, from: float) -> void:
 	anim.forced = "crouch" if t < 108 else ("raise_high" if t < 156 else "ready")
 	if t >= 24 and t < 72 and t % 8 == 0:   # charges race along the floor
 		var side := -1.0 if t % 16 == 0 else 1.0
-		game._zap("path", floor_at + Vector2(side * (300.0 - t * 3.0), -6), floor_at + Vector2(0, -6), 12)
+		Lightning.zap(game, "path", floor_at + Vector2(side * (300.0 - t * 3.0), -6), floor_at + Vector2(0, -6), 12)
 		_sound(game, "zap")
 	if t == 78 or t == 156:
-		game._zap("strike", floor_at, floor_at, 30)
-		game._zap("nova", floor_at, floor_at, 16)
+		Lightning.zap(game, "strike", floor_at, floor_at, 30)
+		Lightning.zap(game, "nova", floor_at, floor_at, 16)
 		_slam(game, mark, 24.0)
 		_sound(game, "thunder")
 	if t > 108 and t < 156 and t % 6 == 0:
 		var hand := floor_at - Vector2(0, f.y + 110.0)
-		game._zap("path", hand, hand + Vector2.from_angle(t * 0.7) * 90.0, 8)
+		Lightning.zap(game, "path", hand, hand + Vector2.from_angle(t * 0.7) * 90.0, 8)
 
 ## How far the Kicker has strolled, easing to a stop on his mark.
 static func _walked(t: int) -> float:
@@ -311,7 +317,7 @@ static func _mirror_flight(game, i: int, t: int) -> void:
 	if t >= TOSS and t < HIT:
 		var k := (t - TOSS) / float(HIT - TOSS)
 		var at := from.lerp(hit, k) + Vector2(0, -4.0 * 95.0 * k * (1.0 - k))
-		game._mirror(at + grip, face, -k * TAU * 2.0, game.TINTS[i])
+		KickerLook.mirror(game, at + grip, face, -k * TAU * 2.0, game.TINTS[i])
 	elif t >= HIT and t < HIT + 30:
 		var k := (t - HIT) / 30.0
 		var size := lerpf(1.0, 0.12, k)
@@ -320,7 +326,7 @@ static func _mirror_flight(game, i: int, t: int) -> void:
 			var back := _away(hit, sky, maxf(0.0, k - g * 0.05))
 			var on := _away(hit, sky, maxf(0.0, k - (g - 1) * 0.05))
 			game.draw_line(back, on, Color(1.0, 0.82, 0.25, 0.6 - g * 0.12), (11.0 - g * 2.0) * size)
-		game._mirror(at + grip, face, -k * TAU * 4.0, game.TINTS[i], size)
+		KickerLook.mirror(game, at + grip, face, -k * TAU * 4.0, game.TINTS[i], size)
 		if t < HIT + 8:
 			_star(game, hit, 34.0 * (1.0 - (t - HIT) / 8.0), Color(1.0, 0.85, 0.35))
 	elif t >= HIT + 30 and t < HIT + 44:   # a last twinkle where it went
@@ -388,7 +394,7 @@ static func _shadow(game, i: int, t: int) -> void:
 		for crater in [[-28, -18, 11], [20, 24, 14], [34, -26, 7]]:
 			game.draw_circle(disc + Vector2(crater[0], crater[1]), crater[2], Color(0.62, 0.03, 0.09, 0.6 * moon))
 	if t >= 96 and t < 152:
-		game._body(game.sim.fighters[i], game.anims[i], Color(0.03, 0.0, 0.06), clampf((t - 96) / 14.0, 0.0, 1.0), false)
+		Figure.body(game, game.sim.fighters[i], game.anims[i], Color(0.03, 0.0, 0.06), clampf((t - 96) / 14.0, 0.0, 1.0), false)
 	for n in 16:   # crows close in from all round, then burst away
 		var age := t - 42 - n * 2
 		if age < 0 or t > 128:
@@ -461,7 +467,7 @@ static func _flourishes(game, t: int) -> void:
 	if "brawler" in game.sim.picks and hush > 0.0:
 		game.draw_rect(Rect2(0, 0, 900, 520), Color(0.03, 0.0, 0.02, 0.45 * hush))
 		for i in 2:
-			game._body(game.sim.fighters[i], game.anims[i], game.TINTS[i], 1.0, false)
+			Figure.body(game, game.sim.fighters[i], game.anims[i], game.TINTS[i], 1.0, false)
 	for i in 2:
 		var kit: String = game.sim.picks[i]
 		var x: float = [300.0, 600.0][i]
@@ -519,9 +525,9 @@ static func draw(game) -> void:
 	if t < CARD:
 		var k := smoothstep(0.0, 18.0, float(t))
 		var names: Array = game.sim.picks.map(func(id): return Roster.get_kit(id).name.to_upper())
-		game._banner(names[0], 200, 60, Color(game.TINTS[0], k))
-		game._banner("VS", 262, 30, Color(Color("ffd23f"), smoothstep(20.0, 35.0, float(t))))
-		game._banner(names[1], 330, 60, Color(game.TINTS[1], k))
+		Hud.banner(game, names[0], 200, 60, Color(game.TINTS[0], k))
+		Hud.banner(game, "VS", 262, 30, Color(Color("ffd23f"), smoothstep(20.0, 35.0, float(t))))
+		Hud.banner(game, names[1], 330, 60, Color(game.TINTS[1], k))
 	else:
 		# Cinema bars while they make their entrance.
 		game.draw_rect(Rect2(0, 0, 900, 50), Color.BLACK)

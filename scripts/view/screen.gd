@@ -70,9 +70,9 @@ var slowmo := 0
 var dim := 0.0
 var last_move: Array = ["", ""]
 var glow := Node2D.new()
-var voice := Voice.new()
-var sfx := Sfx.new()
-var net := Net.new()
+var voice: Voice      # the game makes these three; a demonstration has none
+var sfx: Sfx
+var net: Net
 var mobile: bool = Touch.wanted()
 var touch: Touch    # only on phones
 var view_offset := Vector2.ZERO

@@ -1,10 +1,14 @@
-extends "res://scripts/view/feedback.gd"
+extends "res://scripts/view/stage_view.gd"
 ## The game itself: menus, input, the tick and the order things are drawn in.
 
-const EclipseCut := preload("res://scripts/view/scenes/eclipse_cut.gd")
 const WalkIn := preload("res://scripts/view/scenes/walkin.gd")
 const Victory := preload("res://scripts/view/scenes/victory.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
+
+func _init() -> void:
+	voice = Voice.new()
+	sfx = Sfx.new()
+	net = Net.new()
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
@@ -14,11 +18,7 @@ func _ready() -> void:
 	if not OS.has_feature("mobile"):
 		w.size = Vector2i(1350, 780)
 	controls.load_from()
-	var additive := CanvasItemMaterial.new()
-	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = additive
-	glow.draw.connect(_draw_glow)
-	add_child(glow)
+	_add_glow_layer()
 	add_child(voice)
 	add_child(sfx)
 	announcer = Announcer.new()
@@ -39,8 +39,6 @@ func _ready() -> void:
 	var panels := Panels.new()
 	panels.game = self
 	add_child(panels)
-	# Redraw the layer whenever the stage is redrawn.
-	draw.connect(glow.queue_redraw)
 	show_title()
 
 ## A tap or click skips the entrance.
@@ -173,40 +171,6 @@ func _restart() -> void:
 	_new_round()
 	_refresh_menu()
 
-## Puts the fighters back and clears the screen. The score is kept.
-func _new_round() -> void:
-	sim.reset()
-	if on_title:
-		# Stand them further apart, one under each side's plate.
-		sim.fighters[0].x = 250.0
-		sim.fighters[1].x = 650.0
-		cam_x = 450.0
-	anims = [Anim.new(), Anim.new()]
-	shades = {}
-	puffs = []
-	logs = []
-	streaks = []
-	found = [0, 0]
-	last_hp = sim.fighters.map(func(f): return f.hp)
-	impacts = []
-	zaps = []
-	volt_seen = [{}, {}]
-	ghosts = []
-	callouts = []
-	sparks = []
-	rings = []
-	pop = [0.0, 0.0]
-	last_move = ["", ""]
-	shake = 0.0
-	flash = 0.0
-	dim = 0.0
-	slowmo = 0
-	zoom = 1.0
-	_camera(true)
-	if on_title:
-		# Close in, so the two being picked fill their sides.
-		cam_zoom = 1.4
-
 ## A fresh match with nothing left over from the last one, so two computers
 ## start from exactly the same state.
 func start_match(stage_id: String, picks: Array) -> void:
@@ -254,10 +218,7 @@ func tick(inputs: Array = []) -> void:
 	elif rounds.locked():
 		inputs = [Sim.no_input(), Sim.no_input()]
 	sim.step(inputs if not inputs.is_empty() else [_input_for(0), _input_for(1)])
-	if not frozen:
-		_animate()
-	_effects()
-	_volt_effects()
+	_react(frozen)
 	voice.update(sim.fighters)
 	sfx.update(sim)
 	if training != null:
@@ -292,86 +253,15 @@ func read_keys(i: int) -> Dictionary:
 			out[action] = out[action] or touched[action]
 	return out
 
-func _draw() -> void:
-	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	# The camera, then a push in on the point of a finisher.
-	var floor_at := Vector2(450, Sim.FLOOR)
-	var cam: Vector2 = floor_at - Vector2(cam_x, Sim.FLOOR) * cam_zoom
-	var on_screen := cam + zoom_at * cam_zoom
-	view_scale = cam_zoom * zoom
-	view_offset = cam * zoom + on_screen * (1.0 - zoom) + jitter
-	# The sky and scenery are drawn to the screen, sliding by their depth.
-	draw_set_transform(jitter)
-	var st: Dictionary = sim.stage
-	for n in 14:
-		draw_rect(Rect2(-20, n * 32 - 20, 940, 53), st.sky_top.lerp(st.sky_bottom, n / 13.0))
-	_sky(st)
-	Scenery.draw(self, st, cam_x, cam_zoom, sim.tick)
-	draw_set_transform(view_offset, 0.0, Vector2.ONE * view_scale)
-	_geyser_warning()
-	if training != null:
-		_training_floor()
-	# The stage darkens while a big power is in play.
-	if dim > 0.01:
-		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.05, dim))
-	if sim.fighters.any(func(p): return Volt.gone(p)):
-		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.08, 0.45))
-	for i in 2:
-		_trail(anims[i].trail, VoltFX.OUTER if Volt.is_volt(sim.fighters[i]) else (CinderFX.palette(TINTS[i]).mid if sim.fighters[i].kit.get("heat", false) else TINTS[i]))
-	for c in sim.clones:
-		if shades.has(c.owner):
-			_trail(shades[c.owner].trail, SHADOW)
-	for g in ghosts:
-		_draw_ghost(g)
-	for g in logs:
-		var d := Vector2.from_angle(g.turn) * 17.0
-		var fade: float = minf(1.0, g.life / 12.0)
-		draw_line(g.at - d, g.at + d, Color(Color("6b4423"), fade), 13.0)
-		draw_circle(g.at + d, 6.0, Color(Color("c79a63"), fade))
-	for q in streaks:
-		# Thin where the Ninja left, wide where it landed.
-		var k: float = q.life / 16.0
-		var c := Color(TINTS[q.i], 0.6 * k)
-		var up := Vector2(0, 30.0 * k)
-		draw_primitive(PackedVector2Array([q.from, q.to - up, q.to + up]), PackedColorArray([Color(c, 0.0), c, c]), PackedVector2Array())
-	for c in sim.clones:
-		_shade(c)
-	_cages(false)
-	for i in 2:
-		_fighter(i)
-	for q in puffs:
-		var k: float = q.life / 26.0
-		draw_circle(q.at, q.r * (1.7 - k), Color(0.8, 0.78, 0.9, 0.5 * k))
-	for m in impacts:
-		_draw_impact(m)
-	_world_fx()
-	for q in sparks:
-		var c := Color(0.6, 0.95, 1.0, q.life / 14.0) if q.get("cool", false) else Color(1.0, 0.85, 0.3, q.life / 18.0)
-		draw_line(q.at, q.at - q.v * 2.5, c, 3)
-	for r in rings:
-		var k: float = 1.0 - r.life / 14.0
-		draw_arc(r.at, 12.0 + k * 40.0, 0.0, TAU, 32, Color(0.7, 1.0, 1.0, 1.0 - k), 3.0)
+func _draw_prompts() -> void:
 	if not on_title and walkin < 0 and Victory.time(self) < 0:
-		_prompts()
-	for c in callouts:
-		var rise: float = (40 - c.life) * 0.6
-		_text(c.text, c.at.x - 150.0, c.at.y - rise, 26, Color(c.color, minf(1.0, c.life / 15.0)), 300)
-	draw_set_transform(Vector2.ZERO)
-	if Clash.in_cutscene(sim):
-		_close_ups()
-	elif not sim.cine.is_empty():
-		if sim.cine.get("kind", "") == "flash":
-			_flash_cut()
-		elif sim.cine.get("kind", "") == "kunai":
-			_kunai_cut()
-		elif sim.cine.get("kind", "") == "eclipse":
-			EclipseCut.draw(self)
-		else:
-			_volcano_cut()
-	elif not on_title and walkin < 0 and Victory.time(self) < 0:
-		_hud()
-	if flash > 0.01:
-		draw_rect(Rect2(0, 0, 900, 520), Color(1, 1, 1, flash))
+		Hud.prompts(self)
+
+func _draw_hud() -> void:
+	if not on_title and walkin < 0 and Victory.time(self) < 0:
+		Hud.hud(self)
+
+func _draw_over() -> void:
 	if walkin >= 0:
 		WalkIn.draw(self)
 	elif not on_title and Victory.time(self) >= 0:
