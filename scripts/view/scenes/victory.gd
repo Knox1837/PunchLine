@@ -2,11 +2,11 @@ extends RefCounted
 ## The winner's celebration. It only poses, moves and paints the winner, from a clock
 ## both online peers share, so they stay in step.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
-const Anim := preload("res://scripts/anim.gd")
-const Data := preload("res://scripts/anim_data.gd")
-const WalkIn := preload("res://scripts/walkin.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const Data := preload("res://scripts/anim/anim_data.gd")
+const WalkIn := preload("res://scripts/view/scenes/walkin.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 
 const AT := 210      # ticks after the knockout, once the announcer has had his say

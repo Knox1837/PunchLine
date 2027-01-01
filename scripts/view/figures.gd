@@ -222,7 +222,7 @@ func _shade(c: Dictionary) -> void:
 		draw_rect(bar.grow(1.5), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * c.body.hp / c.body.max_hp, bar.size.y)), SHADOW.lightened(0.4))
 
-const Data := preload("res://scripts/anim_data.gd")
+const Data := preload("res://scripts/anim/anim_data.gd")
 const KICK_GOLD := Color("ffd23f")
 const KICK_HAIR := Color("a24a2c")
 const KICK_INK := Color("0a0814")

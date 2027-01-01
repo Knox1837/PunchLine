@@ -1,9 +1,9 @@
 extends RefCounted
 ## The phone layout's controls.
 
-const Touch := preload("res://scripts/touch.gd")
+const Touch := preload("res://scripts/ui/touch.gd")
 const Main := preload("res://scripts/main.gd")
-const Net := preload("res://scripts/net.gd")
+const Net := preload("res://scripts/net/net.gd")
 
 func test_nearby_targets(t) -> void:
 	var found: Array = Net.find_targets(PackedStringArray(["127.0.0.1", "fe80::1", "172.20.10.3"]))

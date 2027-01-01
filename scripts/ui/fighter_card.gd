@@ -3,7 +3,7 @@ extends Button
 ## whoever has picked it.
 
 const Roster := preload("res://scripts/sim/roster.gd")
-const Style := preload("res://scripts/ui_style.gd")
+const Style := preload("res://scripts/ui/ui_style.gd")
 
 const COLORS := {
 	"brawler": Color("ff9a3c"), "ninja": Color("a970ff"), "volt": Color("5fe3ff"),

@@ -2,8 +2,8 @@ extends RefCounted
 ## Lava geyser: schedule, telegraph, damage, fairness, and the CPU stepping clear.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
-const AI := preload("res://scripts/ai.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
 
 ## A volcano match with the fighters at the given spots, run until the first warning.
@@ -136,7 +136,7 @@ func test_bot_steps_clear_of_the_geyser(r) -> void:
 		r.check("bot dodges the geyser (seed %d)" % n, sim.fighters[0].hp, 100)
 
 func test_eruption_is_heard(r) -> void:
-	var sfx = preload("res://scripts/sfx.gd").new()
+	var sfx = preload("res://scripts/audio/sfx.gd").new()
 	var sim = _warned(50.0, 850.0)
 	var heard := []
 	for i in Hazards.WARN:

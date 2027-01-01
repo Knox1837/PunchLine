@@ -3,7 +3,7 @@ extends Node
 ## send each other only their keys (delay-based lockstep). The host is Blue,
 ## the guest is Red. M opens the panel.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const PORT := 8910
 const PROTOCOL := 6       # raise this when a change makes old copies disagree
 const CHECK_EVERY := 60   # ticks between checks that both games still agree

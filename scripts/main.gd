@@ -1,10 +1,10 @@
 extends "res://scripts/view/feedback.gd"
 ## The game itself: menus, input, the tick and the order things are drawn in.
 
-const EclipseCut := preload("res://scripts/view/eclipse_cut.gd")
-const WalkIn := preload("res://scripts/walkin.gd")
-const Victory := preload("res://scripts/victory.gd")
-const Panels := preload("res://scripts/panels.gd")
+const EclipseCut := preload("res://scripts/view/scenes/eclipse_cut.gd")
+const WalkIn := preload("res://scripts/view/scenes/walkin.gd")
+const Victory := preload("res://scripts/view/scenes/victory.gd")
+const Panels := preload("res://scripts/ui/panels.gd")
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60

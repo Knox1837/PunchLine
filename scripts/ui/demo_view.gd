@@ -2,7 +2,7 @@ extends "res://scripts/main.gd"
 ## The combo list's demonstration: the game's own drawing of a match that
 ## combo_demo.gd is playing, with no sound, menus or rounds of its own.
 
-const Demo := preload("res://scripts/combo_demo.gd")
+const Demo := preload("res://scripts/game/combo_demo.gd")
 
 var demo := Demo.new()
 var seen_run := 0

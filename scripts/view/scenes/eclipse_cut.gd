@@ -2,10 +2,10 @@ extends RefCounted
 ## The Kicker's Eclipse, full screen. Everything is laid out facing right, and the
 ## whole picture is mirrored when he faces left.
 
-const Anim := preload("res://scripts/anim.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
-const Eclipse := preload("res://scripts/sim/eclipse.gd")
-const CinderFX := preload("res://scripts/cinder_fx.gd")
+const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
+const CinderFX := preload("res://scripts/fighters/cinder/fx.gd")
 
 const GOLD := Color("ffd23f")
 const EMBER := Color("ff8a3d")

@@ -3,7 +3,7 @@ extends RefCounted
 
 const H := preload("res://tests/helpers.gd")
 const Air := preload("res://scripts/sim/air.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 
 ## Blue in the air chasing a launched Red, both 100 up and in reach.
 static func juggle_sim(kit := "brawler", stage := "arena"):
@@ -236,7 +236,7 @@ func test_thrown_kunai_keeps_the_juggle(r) -> void:
 	H.idle(sim, 1)
 	r.check("stale: a thrown blade keeps them up and counts", [red.state, red.air_recent], ["launched", ["kunai_throw"] as Array[String]])
 
-const AI := preload("res://scripts/ai.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 
 func test_cpu_hard_varies_air_moves(r) -> void:
 	seed(1)
@@ -287,7 +287,7 @@ func test_cpu_does_not_mash_when_juggled(r) -> void:
 			taps += 1
 	r.check("cpu: no jumping mid-combo without a repeat", taps, 0)
 
-const Sfx := preload("res://scripts/sfx.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 func test_stale_has_a_cue(r) -> void:
 	var sim = juggle_sim()
@@ -330,7 +330,7 @@ func test_powers_and_blades_do_not_juggle_a_throw(r) -> void:
 	r.check("air: nor does a blade", [red.hp, red.air_combo], [93, false])
 
 func test_online_version_moved_on(r) -> void:
-	r.check("air: old copies are turned away online", preload("res://scripts/net.gd").PROTOCOL, 6)
+	r.check("air: old copies are turned away online", preload("res://scripts/net/net.gd").PROTOCOL, 6)
 
 func test_kicker_air_moves_are_all_kicks(r) -> void:
 	var got := []
@@ -370,7 +370,7 @@ func test_eclipse_leaves_no_air_combo(r) -> void:
 	r.check("kicker: the finisher ends the juggle", [red.air_combo, red.air_n], [false, 0])
 
 const Moves := preload("res://scripts/sim/moves.gd")
-const Eclipse := preload("res://scripts/sim/eclipse.gd")
+const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
 
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched

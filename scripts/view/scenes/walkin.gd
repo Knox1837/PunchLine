@@ -2,10 +2,10 @@ extends RefCounted
 ## The entrance before a match: a black title card, then both fighters come in.
 ## It poses the real fighters but never steps the sim. _restart() puts them back.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
-const Data := preload("res://scripts/anim_data.gd")
+const Data := preload("res://scripts/anim/anim_data.gd")
 
 const CARD := 90      # ticks of black with the names
 const ARRIVE := 90    # ticks to reach the mark

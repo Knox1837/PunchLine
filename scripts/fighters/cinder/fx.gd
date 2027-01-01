@@ -4,8 +4,8 @@ extends RefCounted
 ## fight. Flat shapes go behind the figure; glow() goes on the additive layer.
 
 const Moves := preload("res://scripts/sim/moves.gd")
-const Anim := preload("res://scripts/anim.gd")
-const FX := preload("res://scripts/fx.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const FX := preload("res://scripts/view/fx/fx.gd")
 
 # Blue's fire is blue and Red's is orange, so two Cinders stay apart.
 const BLUE := {"outer": Color("1440d8"), "mid": Color("28b4ff"), "core": Color("e4fbff"), "coal": Color("0b1230")}

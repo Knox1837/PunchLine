@@ -8,10 +8,10 @@ const Powers := preload("res://scripts/sim/powers.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
-const Volt := preload("res://scripts/sim/volt.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
+const Volt := preload("res://scripts/fighters/volt/rules.gd")
 const Air := preload("res://scripts/sim/air.gd")
-const Cinder := preload("res://scripts/sim/cinder.gd")
+const Cinder := preload("res://scripts/fighters/cinder/rules.gd")
 
 const WALK := 4.5
 const JUMP_VY := 13.0

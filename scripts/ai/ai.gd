@@ -1,11 +1,11 @@
 extends RefCounted
 ## Opponent: keeps spacing, reacts to incoming attacks, punishes whiffs and varies attacks.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
 const Items := preload("res://scripts/sim/items.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Powers := preload("res://scripts/sim/powers.gd")
 
 # Difficulty presets: reaction frames to an incoming attack, chance to block it,

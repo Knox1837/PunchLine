@@ -2,8 +2,8 @@ extends RefCounted
 
 const H := preload("res://tests/helpers.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
-const Anim := preload("res://scripts/anim.gd")
-const AI := preload("res://scripts/ai.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 
 func _sim():
 	var sim = H.sim_at(300.0, 700.0)

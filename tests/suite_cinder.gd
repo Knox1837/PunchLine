@@ -2,7 +2,7 @@ extends RefCounted
 ## Cinder: speed, air dashes, and fire powers paid for with Heat.
 
 const H := preload("res://tests/helpers.gd")
-const Training := preload("res://scripts/training.gd")
+const Training := preload("res://scripts/game/training.gd")
 
 func _sim(gap := 400.0):
 	var sim = H.sim_at(300.0, 300.0 + gap)

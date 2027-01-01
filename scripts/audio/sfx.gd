@@ -2,7 +2,7 @@ extends Node
 ## Sound effects. Works out what to play from the sim; never writes to it.
 
 const Moves := preload("res://scripts/sim/moves.gd")
-const Volt := preload("res://scripts/sim/volt.gd")
+const Volt := preload("res://scripts/fighters/volt/rules.gd")
 
 const DIR := "res://assets/audio/sfx/"
 const VOICES := 16        # sounds that can overlap before the oldest is cut

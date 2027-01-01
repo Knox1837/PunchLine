@@ -2,9 +2,9 @@ extends RefCounted
 ## The training arena: Red is a dummy that feels every hit and loses nothing,
 ## there is no clock or round, and what you just did is written down.
 
-const Sim := preload("res://scripts/sim.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
-const AI := preload("res://scripts/ai.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 
 const MODES := ["stand", "block", "jump", "escape"]
 const MODE_NAMES := {"stand": "Stands still", "block": "Blocks", "jump": "Hops", "escape": "Escapes repeats"}

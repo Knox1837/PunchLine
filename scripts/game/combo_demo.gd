@@ -12,7 +12,7 @@ extends RefCounted
 ## The setup is words too: gap=N (apart), meter=N (Ki and shadow), wall (back to
 ## the wall), ice (the stage snowballs need), foe=script (what the dummy presses).
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 
 const REST := 100      # ticks to watch the end before starting over
 const PATIENCE := 100  # a key is pressed after this long whether or not it looks right

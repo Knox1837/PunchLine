@@ -4,8 +4,8 @@ extends CanvasLayer
 
 const Roster := preload("res://scripts/sim/roster.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
-const Style := preload("res://scripts/ui_style.gd")
-const Card := preload("res://scripts/fighter_card.gd")
+const Style := preload("res://scripts/ui/ui_style.gd")
+const Card := preload("res://scripts/ui/fighter_card.gd")
 
 const BLURBS := {
 	"brawler": "Fists and Ki powers",

@@ -2,10 +2,10 @@ extends RefCounted
 ## Turns one fighter's sim state into a pose. Drawing side only: never writes to the sim.
 ## Call update() once per unfrozen tick; during hit-stop the pose simply holds.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
-const Data := preload("res://scripts/anim_data.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
+const Data := preload("res://scripts/anim/anim_data.gd")
 const POSES := Data.POSES
 const ATTACKS := Data.ATTACKS
 const POWERS := Data.POWERS

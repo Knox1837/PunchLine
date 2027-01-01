@@ -2,7 +2,7 @@ extends RefCounted
 ## Item drops: schedule, pickup effects, expiry, and that the default stage has none.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Items := preload("res://scripts/sim/items.gd")
 
 ## A moon match with both fighters parked in the corners, away from every drop spot.
@@ -120,7 +120,7 @@ func test_reset_clears_items(r) -> void:
 	r.check("schedule restarts", sim.item_timer, 0)
 
 func test_bot_walks_to_a_useful_item(r) -> void:
-	var AI := preload("res://scripts/ai.gd")
+	var AI := preload("res://scripts/ai/ai.gd")
 	var sim = Sim.new("moon")
 	sim.fighters[0].x = 100.0
 	sim.fighters[1].x = 800.0
@@ -134,7 +134,7 @@ func test_bot_walks_to_a_useful_item(r) -> void:
 	r.check("a hurt bot heads right for the senzu", moved > 40, true)
 
 func test_bot_ignores_an_item_it_does_not_need(r) -> void:
-	var AI := preload("res://scripts/ai.gd")
+	var AI := preload("res://scripts/ai/ai.gd")
 	var sim = Sim.new("moon")
 	sim.fighters[0].x = 100.0
 	sim.fighters[1].x = 800.0

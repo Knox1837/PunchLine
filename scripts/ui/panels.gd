@@ -2,10 +2,10 @@ extends CanvasLayer
 ## The screens laid over the game: the pause menu, the key bindings and the
 ## combo list. game.overlay says which one is up.
 
-const Style := preload("res://scripts/ui_style.gd")
-const Controls := preload("res://scripts/controls.gd")
-const MoveList := preload("res://scripts/move_list.gd")
-const Training := preload("res://scripts/training.gd")
+const Style := preload("res://scripts/ui/ui_style.gd")
+const Controls := preload("res://scripts/game/controls.gd")
+const MoveList := preload("res://scripts/ui/move_list.gd")
+const Training := preload("res://scripts/game/training.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 
 var game: Node2D          # main.gd
@@ -193,7 +193,7 @@ func _combos() -> void:
 	root.add_child(window)
 	window.position = Vector2(392, 130)
 	window.size = Vector2(484, 300)
-	view = load("res://scripts/demo_view.gd").new()
+	view = load("res://scripts/ui/demo_view.gd").new()
 	view.scale = Vector2.ONE * 0.74
 	view.position = Vector2(242 - 450 * 0.74, 272 - 420 * 0.74)
 	window.add_child(view)

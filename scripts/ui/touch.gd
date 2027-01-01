@@ -3,7 +3,7 @@ extends CanvasLayer
 ## keyboard shortcuts. It only produces the same key dictionary the keyboard
 ## does, so the rules are the same on every device.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 
 const LAYOUT_PATH := "user://touch_controls.cfg"

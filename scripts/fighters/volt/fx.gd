@@ -3,7 +3,7 @@ extends RefCounted
 ## Bolts are redrawn in a new shape every other tick, so they crackle.
 
 const Moves := preload("res://scripts/sim/moves.gd")
-const Volt := preload("res://scripts/sim/volt.gd")
+const Volt := preload("res://scripts/fighters/volt/rules.gd")
 
 const OUTER := Color("2f7dff")
 const MID := Color("7df9ff")

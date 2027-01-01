@@ -2,7 +2,7 @@ extends RefCounted
 ## Sound cues: each action is heard once, on the right tick.
 
 const H := preload("res://tests/helpers.gd")
-const Sfx := preload("res://scripts/sfx.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 ## Runs a script (tick -> [Blue keys, Red keys]) and returns [tick, cue] pairs.
 func _listen(sim, script: Dictionary, ticks: int) -> Array:
