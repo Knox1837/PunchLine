@@ -57,6 +57,19 @@ const POSES := {
 
 # Timed clips: [phase, pose]. Phase 0 = start, 1 = the contact tick,
 # 2 = end of the hold, 3 = end of recovery. A String names an entry in POSES.
+# The Kicker is posed joint by joint where twelve numbers cannot bend him
+# enough. x is forward, and negative y is up from the floor.
+const JOINTS := ["neck", "hip", "ne", "nh", "fe", "fh", "nk", "nf", "fk", "ff"]
+# His stance: arms folded, one leg crossed over the other.
+const FIGURE_FOUR := [-7, -92, 5, -50, -18, -72, 12, -82, 10, -72, -15, -82, 36, -39, 3, -31, 0, -25, -3, 0]
+const CHIN_UP := -0.22
+
+static func joints(v: Array) -> Dictionary:
+	var out := {}
+	for n in JOINTS.size():
+		out[JOINTS[n]] = Vector2(v[n * 2], v[n * 2 + 1])
+	return out
+
 const ATTACKS := {
 	"ricochet": [
 		[0.5, [-38,-76,0,-56,-18,-60,-52,-62,76,-56,8,-34]],
