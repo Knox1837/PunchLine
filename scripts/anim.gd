@@ -59,6 +59,7 @@ const HOLDS := {
 }
 
 var pose: Array = POSES.idle.duplicate()
+var wake: Array = []      # where a burning fighter has just been, newest first (see cinder_fx.gd)
 var rot := 0.0           # whole-body turn about the hip; LYING = flat on the back
 var nod := 0.0           # turn of the head on top of that, so it can watch something
 var trail: Array = []    # {"at", "life", "id"}: stage points the striking limb passed
@@ -234,6 +235,10 @@ func on_air_jump() -> void:
 	spin_ttl = SPIN
 
 func update(p, sim) -> void:
+	if p.kit.get("heat", false):
+		wake.push_front([joint(p, 0), joint(p, 4), joint(p, 6), joint(p, 8), joint(p, 10)])
+		if wake.size() > 7:
+			wake.pop_back()
 	var struck: bool = last_hp >= 0 and p.hp < last_hp
 	last_hp = p.hp
 	for q in trail:

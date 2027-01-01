@@ -75,7 +75,7 @@ func _hud() -> void:
 		var clone = sim.clone_of(i)
 		var can_cast: bool = not p.kit.ki and p.shadow >= Ninja.FULL and clone == null
 		if p.kit.ki:
-			_slab(x, 44, 3.7 * p.ki, 9, lean * 0.45, Color("7df9ff") if p.kit.get("static", false) else (CinderFX.FLAME if p.kit.get("heat", false) else Color("ffd23f")))
+			_slab(x, 44, 3.7 * p.ki, 9, lean * 0.45, Color("7df9ff") if p.kit.get("static", false) else (CinderFX.palette(color).mid if p.kit.get("heat", false) else Color("ffd23f")))
 		else:
 			# The shadow gauge: it flashes once it can buy a clone, and drains
 			# with the clone's time while one is out. Under it, the pouch.
@@ -91,7 +91,7 @@ func _hud() -> void:
 		if ready and p.kit.ki and not p.kit.get("static", false) and not p.kit.get("kicker", false) and not p.kit.get("heat", false) and p.ki >= 100.0:
 			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
 		if ready and p.kit.get("heat", false) and p.ki >= 100.0:
-			_text("BURNING!  SUPERNOVA:  AWAY + KI", x, 74, 13, CinderFX.FLAME, 370)
+			_text("BURNING!  SUPERNOVA:  AWAY + KI", x, 74, 13, CinderFX.palette(color).mid, 370)
 		if ready and p.kit.get("kicker", false) and p.ki >= 100.0:
 			_text("ECLIPSE READY:  BLOCK + KI", x, 74, 13, Color("c79bff"), 370)
 		if ready and Volt.is_volt(p) and p.ki >= Volt.DROP_COST:
