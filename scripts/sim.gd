@@ -341,9 +341,7 @@ func _apply_hit(hit: Dictionary) -> void:
 					foe.juggle = 3
 					foe.bounced = true
 			spike = hit.move in Air.SLAMS
-	if not blocked and mv.get("air", false) and not spike and foe.y > 0.0 and striker.state == "attack":
-		if foe.state == "hitstun":
-			foe.vy = 2.0
+	if not blocked and mv.get("air", false) and not spike and foe.air_combo and foe.y > 0.0 and striker.state == "attack":
 		Air.follow(striker, foe)
 	if spike:
 		# Slammed: down it goes, and nothing follows it there.
@@ -387,7 +385,7 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, 
 		foe.hp = maxi(0, foe.hp - maxi(1, int(dmg * chip)))
 		foe.vx = dir * 4.0
 		return
-	var juggled: bool = foe.state == "launched" or foe.air_combo
+	var juggled: bool = (foe.state == "launched" or foe.air_combo) and foe.juggle < 3   # not a throw
 	if juggled:
 		Air.begin(foe)
 	foe.take_hit(att, {"stun": 16, "kb": 5.0, "stop": stop}, dmg, self)

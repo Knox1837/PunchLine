@@ -75,7 +75,7 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 		foe.vx = dir * BLOCK_PUSH
 	else:
 		# The blade stands in for an attacker: take_hit only reads its x.
-		var juggled: bool = foe.state == "launched" or foe.air_combo
+		var juggled: bool = (foe.state == "launched" or foe.air_combo) and foe.juggle < 3   # not a throw
 		if juggled:
 			Air.begin(foe)
 		foe.take_hit(b, HIT, int(b.get("dmg", DMG)), sim)
