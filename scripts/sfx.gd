@@ -24,6 +24,7 @@ const CUES := {
 	"slam": [-4.0, ["land"]],
 	"burst": [-4.0, ["burst"]],
 	"ko": [0.0, ["ko"]],
+	"heartbeat": [-1.0, ["land"], 0.5],   # the Eclipse holding its breath
 	"blast": [-6.0, ["blast"]],
 	"laser": [-5.0, ["laser"]],
 	"beam": [-10.0, ["beam"]],
@@ -155,6 +156,18 @@ func cues(sim) -> Array[String]:
 				out.append("burst")
 			"volcano_fire":
 				out.append("explosion")
+			"eclipse_rise":
+				out.append("burst")
+			"eclipse_hit":
+				out.append("swish")
+				out.append("kick")
+				struck[1 - ev.i] = true
+			"eclipse_beat":
+				out.append("heartbeat")
+			"eclipse_punch_hit":
+				out.append("explosion")
+				out.append("thunder")
+				struck[1 - ev.i] = true
 			"overdrive":
 				out.append("burst")
 			"recover":

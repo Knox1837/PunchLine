@@ -32,7 +32,7 @@ const KEYS := [
 const COLORS := [Color("1d5fd1"), Color("d1321d")]
 const TINTS := [Color("4cc9ff"), Color("ff5d73")]
 const SHADOW := Color("b06cff")   # the Ninja's gauge, and its clone
-const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volcano": "VOLCANO BEAM!", "bomb_throw": "SPIRIT BOMB!"}
+const POWER_NAMES := {"kame_fire": "KAMEHAMEHA!", "laser": "LASER EYES!", "volcano": "VOLCANO BEAM!", "bomb_throw": "SPIRIT BOMB!", "eclipse": "ECLIPSE!"}
 # item kind: [callout when it is picked up, its color]
 const PICKUPS := {"senzu": ["+25 HP", Color("7dff7d")], "orb": ["+40 KI", Color("ffd23f")], "kunai": ["KUNAI!", Color("dfe8f5")]}
 const STEEL := Color("c9d3e0")
@@ -83,11 +83,13 @@ var flash := 0.0
 func _camera(snap := false) -> void:
 	var a: float = sim.fighters[0].x
 	var b: float = sim.fighters[1].x
-	var want := clampf(900.0 / (absf(b - a) + 300.0), 0.6, 1.0)
-	cam_zoom = want if snap else lerpf(cam_zoom, want, 0.08)
+	# A Ricochet outruns the usual easing, so pull back further and keep up.
+	var fast: bool = sim.fighters.any(func(p): return p.move in ["rico_back", "ricochet"])
+	var want := clampf(900.0 / (absf(b - a) + (450.0 if fast else 300.0)), 0.6, 1.0)
+	cam_zoom = want if snap else lerpf(cam_zoom, want, 0.3 if fast else 0.08)
 	var half := 450.0 / cam_zoom
 	var mid := clampf((a + b) * 0.5, Sim.LEFT + half, Sim.WIDTH - half)
-	cam_x = mid if snap else lerpf(cam_x, mid, 0.15)
+	cam_x = mid if snap else lerpf(cam_x, mid, 0.4 if fast else 0.15)
 
 ## Keeps a callout on screen.
 func _in_view(x: float) -> float:

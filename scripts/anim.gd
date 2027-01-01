@@ -115,7 +115,7 @@ static func sample(keys: Array, at: float, start: Array, armed := false) -> Arra
 static func attack_pose(move: String, t: float, start: Array, armed := false) -> Array:
 	var ph := phase(Moves.MOVES[move], t)
 	var out := sample(ATTACKS[move], ph, start, armed)
-	if move in ["spin", "air_spin"] and ph < 1.0:
+	if move in ["spin", "air_spin", "turning_kick", "wheel_kick", "spin_hook", "grinder"] and ph < 1.0:
 		# Mirror the body through one full turn, facing the foe again at contact.
 		var turn := cos(TAU * smoothstep(0.0, 1.0, ph))
 		for j in range(0, 12, 2):
@@ -212,7 +212,7 @@ func striking(p) -> bool:
 	return ph >= 0.6 and ph <= 2.0
 
 func on_hit(move: String) -> void:
-	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "air_spin", "knee", "slide"] else "hurt_head"
+	hurt = "hurt_gut" if move in ["kick", "spin", "air_kick", "air_spin", "knee", "slide", "side_kick", "turning_kick", "pinwheel", "wheel_kick", "skip_knee", "grinder_slide", "axe_kick", "knee_drive"] else "hurt_head"
 
 func on_parry() -> void:
 	parry_ttl = 12
@@ -267,6 +267,8 @@ func update(p, sim) -> void:
 			_rest_blade(p)
 		if attacking:
 			pose = attack_pose(p.move, p.t, from, p.kit.sword)
+			if p.kit.get("kicker", false):
+				_kicker(p)
 			if p.move in ["flip", "air_flip"]:
 				var turn := smoothstep(0.6, 2.5, phase(Moves.MOVES[p.move], p.t))
 				rot = wrapf(-TAU * turn, -PI, PI)
@@ -296,6 +298,117 @@ func update(p, sim) -> void:
 	_grip(p)
 	if HOLDS.has(p.move):
 		_tremble(sim.tick, 0.5 + 1.5 * p.charge)
+	if p.kit.get("kicker", false):
+		_kicker(p)
+
+## The Kicker's own touches: folded arms at rest, and his handstand moves,
+## worked out tick by tick. `ribbons` holds where his feet have just been.
+var ribbons: Array = []
+var twist := 0.0   # how far round the Cyclone has turned the upper body
+
+func _kicker(p) -> void:
+	if p.state == "normal" and absf(p.vx) < 0.1:
+		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
+	if p.state == "power" and p.move == "leap":
+		if p.t < 14:
+			pose = [10, -66, -4, -34, -22, -50, -28, -46, 20, 0, -20, 0]
+			rot = 0.0
+		else:
+			# Tucked through one full forward flip.
+			var k: float = clampf((p.t - 14) / 30.0, 0.0, 1.0)
+			pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]
+			rot = wrapf(TAU * k, -PI, PI)
+			ribbons.push_front([joint(p, 8), joint(p, 10)])
+			if ribbons.size() > 9:
+				ribbons.pop_back()
+		return
+	if p.state == "power" and p.move == "rico_back":
+		# A tucked back flip to the wall and straight off it.
+		var wall: bool = p.rico_cling > 0
+		pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]   # stays tucked: he only touches off
+		rot = 0.0 if wall else wrapf(-TAU * minf(1.0, p.t / 22.0), -PI, PI)
+		return
+	if p.state == "power" and p.move == "leap_land":
+		pose = [12, -62, -2, -30, 30, -18, -20, -40, 30, 0, -22, 0]
+		rot = 0.0
+	if p.state == "attack" and p.move in ["heel_drop", "ricochet"]:
+		ribbons.push_front([joint(p, 8), joint(p, 10)])
+		if ribbons.size() > 9:
+			ribbons.pop_back()
+		return
+	var flips: bool = p.state == "attack" and (p.move.begins_with("cyclone") or p.move.begins_with("barrage"))
+	if not flips:
+		if p.state == "attack" and p.move != "throw":
+			_flourish(p)
+		else:
+			ribbons.clear()
+		return
+	rot = 0.0
+	var second: bool = p.move in ["cyclone_rise", "barrage_end"]
+	var tick: float = p.t + ((42.0 if p.move.begins_with("cyclone") else 36.0) if second else 0.0)
+	var over: float = smoothstep(0.0, 9.0, tick) * (1.0 - smoothstep(60.0 if p.move.begins_with("cyclone") else 48.0, 74.0 if p.move.begins_with("cyclone") else 68.0, tick))
+	var q: Array = []
+	var feet: Array = []
+	if p.move.begins_with("cyclone"):
+		# A steady handstand. The hips stay put and only the split legs turn,
+		# one flat circle seen slightly from above.
+		var lift: float = smoothstep(40.0, 52.0, tick) * 22.0
+		var a: float = tick * 0.30
+		var hip := Vector2(0.0, -82.0 - lift)
+		# The shoulders turn with the legs, a little behind them: the neck rolls
+		# round the spine and the hands, across the shoulders, take turns.
+		twist = a - 0.6
+		var neck := Vector2(cos(twist) * 5.0, -46.0 - lift + sin(twist) * 2.0)
+		q = [neck.x, neck.y, hip.x, hip.y]
+		for n in 2:
+			var h: float = twist + PI / 2.0 + n * PI
+			var off: float = maxf(0.0, sin(h))   # the hand that is swinging round
+			# Arms at full length: planted under the shoulder, or swung
+				# out straight while the other one holds him up.
+			q.append_array([neck.x + cos(h) * (18.0 + off * 22.0), -lift - off * 20.0])
+		for n in 2:
+			var b: float = a + n * PI
+			feet.append(hip + Vector2(cos(b) * 58.0, -18.0 + sin(b) * 17.0))
+	else:
+		# One hand down, body leaning away, the legs firing in turn.
+		q = [-34.0, -36.0, -2.0, -62.0, -26.0, 0.0, -10.0, -58.0]
+		var heights := [-70.0, -98.0, -48.0, -86.0, -60.0]
+		for n in 2:
+			var beat: float = (tick - 5.0) / 7.0 + n * 0.5
+			var out: float = pow(maxf(0.0, sin(beat * TAU)), 0.5)
+			if second:
+				out = 1.0 if n == 0 else 0.0
+			var high: float = heights[posmod(int(floor(beat)) + n * 2, 5)]
+			feet.append(Vector2(18.0, -96.0 + n * 10.0).lerp(Vector2(76.0, -80.0 if second else high), out))
+	for n in 2:
+		var stand := Vector2(18.0 if n == 0 else -18.0, 0.0)
+		var foot: Vector2 = stand.lerp(feet[n], over)
+		q.append_array([foot.x, foot.y])
+	# Ease in from and out to standing, so nothing jumps.
+	var base: Array = POSES.idle
+	for n in 8:
+		q[n] = lerpf(base[n], q[n], over)
+	pose = q
+	ribbons.push_front([joint(p, 8), joint(p, 10)])
+	if ribbons.size() > 9:
+		ribbons.pop_back()
+
+## His ordinary kicks: the flips that turn the whole body, and the foot ribbons.
+func _flourish(p) -> void:
+	var ph := phase(Moves.MOVES[p.move], p.t)
+	if p.move in ["axe_kick", "guillotine"]:
+		rot = wrapf(TAU * smoothstep(0.1, 1.0, ph), -PI, PI)
+	elif p.move == "pinwheel":
+		rot = wrapf(TAU * smoothstep(1.0, 2.0, ph), -PI, PI)
+	if ph > 0.4 and ph < 2.2:
+		var feet := [joint(p, 8), joint(p, 10)]
+		# Hit-stop holds the feet still: do not let that swallow the ribbon.
+		if ribbons.is_empty() or ribbons[0] != feet:
+			ribbons.push_front(feet)
+		if ribbons.size() > 9:
+			ribbons.pop_back()
+	elif not ribbons.is_empty():
+		ribbons.pop_back()
 
 ## Where the katana is held when it is not cutting.
 func _blade_rest(p) -> float:
