@@ -194,9 +194,19 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 				var k: float = 1.0 - float(n) / anim.ribbons.size()
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
 	# Dark outline first, then the colour.
+	# Upside down the head hangs under the neck; in the Cyclone it turns too.
+	var down: bool = p.state == "attack" and str(p.move).begins_with("cyclone")
+	var turning: bool = down
+	var order := [0, 1, 2, 3, 4]
+	var far := [0, 1]
+	if turning and sin(anim.twist) < 0.0:
+		order = [3, 4, 2, 0, 1]   # turned away: the other side is the near one
+		far = [3, 4]
+	if down:
+		body.head = body.neck + Vector2(cos(anim.twist) * 5.0 * p.face if turning else -4.0 * p.face, 14.0)
 	for pass_no in 2:
-		for n in limbs.size():
-			var c := ink if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
+		for n in order:
+			var c := ink if pass_no == 0 else (color.darkened(0.35) if n in far else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
@@ -206,7 +216,17 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		return Vector2(v.x * p.face, v.y)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
-	draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
+	if turning:
+		# Flat palms, so the arms never read as legs.
+		for hand in [limbs[0][2], limbs[3][2]]:
+			draw_line(hand - Vector2(6, 0), hand + Vector2(6, 0), ink, 11.0)
+			draw_line(hand - Vector2(5, 0), hand + Vector2(5, 0), color, 6.0)
+		# The face goes round the head, and is out of sight from behind.
+		if sin(anim.twist + 0.9) > -0.2:
+			var look: float = cos(anim.twist + 0.9) * p.face
+			draw_line(body.head + Vector2(look * 5.0, 4.0), body.head + Vector2(look * 13.0, 2.0), Color(1, 1, 1, alpha), 4)
+	else:
+		draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
 	if p.kit.sword and anim.stowed:
@@ -230,8 +250,10 @@ func _skeleton(p, anim) -> Dictionary:
 	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
 	var neck: Vector2 = at.call(0)
 	var hip: Vector2 = at.call(2)
-	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
+	var knee: float = 0.0 if str(p.move).begins_with("cyclone") and p.state == "attack" else 1.0
+	var elbow: float = knee   # straight arms hold him up in the Cyclone
+	var limbs := [_bend(neck, at.call(6), -p.face * elbow), _bend(hip, at.call(10), p.face * knee),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face * elbow), _bend(hip, at.call(8), p.face * knee)]
 	for limb in limbs:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)

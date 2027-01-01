@@ -25,6 +25,8 @@ const MOVES := {
 	"bicycle": {"startup": 5, "hold": 5, "recovery": 7, "reach": 84.0, "dmg": 4, "kb": 3.0, "lunge": 0.0, "stop": 4, "stun": 16, "launch": null, "next": {"punch": "air_slam", "kick": "air_kick"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
 	"pinwheel": {"startup": 6, "hold": 9, "recovery": 8, "reach": 86.0, "dmg": 6, "kb": 4.0, "lunge": 0.0, "stop": 5, "stun": 16, "launch": null, "next": {"punch": "air_slam"}, "limb": "f1", "low": false, "max_h": 140.0, "name": "", "air": true},
 	"air_heel": {"startup": 7, "hold": 6, "recovery": 8, "reach": 90.0, "dmg": 9, "kb": 0.0, "lunge": 0.0, "stop": 9, "stun": 0, "launch": Vector2(3.0, -12.0), "next": {}, "limb": "f1", "low": false, "max_h": 140.0, "name": "HEEL DROP!", "air": true},
+	"cyclone": {"startup": 8, "hold": 34, "recovery": 0, "reach": 100.0, "dmg": 5, "kb": 1.2, "lunge": 2.0, "stop": 6, "stun": 24, "launch": null, "next": {}, "limb": "f1", "low": false, "max_h": 100.0, "name": "", "drift": 3.6, "rehit": [22, 34], "into": "cyclone_rise"},
+	"cyclone_rise": {"startup": 3, "hold": 12, "recovery": 18, "reach": 104.0, "dmg": 4, "kb": 0.0, "lunge": 2.0, "stop": 6, "stun": 0, "launch": Vector2(3.0, 10.0), "next": {}, "limb": "f2", "low": false, "max_h": 100.0, "name": "CYCLONE!", "drift": 1.5},
 	"jab": {
 		"startup": 6, "hold": 4, "recovery": 9,
 		"reach": 80.0, "dmg": 4, "kb": 3.3, "lunge": 3.2, "stop": 4, "stun": 18,
