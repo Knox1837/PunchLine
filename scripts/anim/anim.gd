@@ -3,6 +3,7 @@ extends RefCounted
 ## Call update() once per unfrozen tick; during hit-stop the pose simply holds.
 
 const Sim := preload("res://scripts/sim/sim.gd")
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Data := preload("res://scripts/anim/anim_data.gd")
@@ -22,7 +23,6 @@ const SHEATHED := 175.0  # the blade's angle in the scabbard a Flash Cut is draw
 const MOUTH := Vector2(8.0, -7.0)   # where that scabbard opens, from the hip
 const SCABBARD := 56.0   # and how long it is
 const ARMED := {"idle": "ready", "block": "ward"}   # what a sword does to a stance
-const LEGGED := {"block": "leg_block", "parry": "leg_parry"}   # and what the Kicker does instead
 const SPIN := 20         # ticks a somersault takes
 
 # The katana through each cut: [phase, degrees, flat], as for ATTACKS. The blade
@@ -192,12 +192,11 @@ func joint(p, j: int, q: Array = pose) -> Vector2:
 	var v := hip + (Vector2(q[j], q[j + 1]) - hip).rotated(rot)
 	return Vector2(p.x + v.x * p.face, Sim.FLOOR - p.y + v.y)
 
-## The Kicker throws with a leg: the same move to the sim, its own clip here.
-func _own_clip(p) -> String:
-	return "leg_throw" if p.move == "throw" and p.kit.get("kicker", false) else ""
+static func _look(p) -> GDScript:
+	return Registry.look_for(p.kit_id)
 
 func striking_joint(p) -> int:
-	return LIMB["f1" if _own_clip(p) else Moves.MOVES[p.move].limb]
+	return LIMB["f1" if _look(p).own_clip(p) else Moves.MOVES[p.move].limb]
 
 ## Screen position of the katana's point (or a spot `along` it), for a pose and a blade.
 func tip(p, q: Array = pose, deg: float = blade, squash: float = flat, along := 1.0) -> Vector2:
@@ -244,12 +243,7 @@ func on_air_jump() -> void:
 	spin_ttl = SPIN
 
 func update(p, sim) -> void:
-	if p.kit.get("heat", false):
-		wake.push_front([joint(p, 0), joint(p, 4), joint(p, 6), joint(p, 8), joint(p, 10)])
-		if wake.size() > 7:
-			wake.pop_back()
-	if p.kit.get("kicker", false):
-		_settle(p, sim)
+	_look(p).record(self, p, sim)
 	var struck: bool = last_hp >= 0 and p.hp < last_hp
 	last_hp = p.hp
 	for q in trail:
@@ -282,9 +276,8 @@ func update(p, sim) -> void:
 		else:
 			_rest_blade(p)
 		if attacking:
-			pose = attack_pose(p.move, p.t, from, p.kit.sword, _own_clip(p))
-			if p.kit.get("kicker", false):
-				_kicker(p)
+			pose = attack_pose(p.move, p.t, from, p.kit.sword, _look(p).own_clip(p))
+			_look(p).shape(self, p)
 			if p.move in ["flip", "air_flip"]:
 				var turn := smoothstep(0.6, 2.5, phase(Moves.MOVES[p.move], p.t))
 				rot = wrapf(-TAU * turn, -PI, PI)
@@ -314,127 +307,12 @@ func update(p, sim) -> void:
 	_grip(p)
 	if HOLDS.has(p.move):
 		_tremble(sim.tick, 0.5 + 1.5 * p.charge)
-	if p.kit.get("kicker", false):
-		_kicker(p)
+	_look(p).shape(self, p)
 
-## Into the figure four while he stands idle, and quickly out of it to act.
-func _settle(p, sim) -> void:
-	var idle: bool = forced == "" and p.state == "normal" and absf(p.vx) < 0.1 and p.y <= 0.0 \
-		and not p.blocking and not HOLDS.has(p.move) and parry_ttl == 0 and burst_ttl == 0 \
-		and (p.hp > 0 or sim.winner == "")
-	if last_hp < 0:   # a fresh round starts in it
-		cross = 1.0 if idle else 0.0
-	else:
-		cross = move_toward(cross, 1.0 if idle else 0.0, 0.12 if idle else 0.34)
-
-## The Kicker's own touches: folded arms at rest, and his handstand moves,
-## worked out tick by tick. `ribbons` holds where his feet have just been.
+## The Kicker's: how far round the Cyclone has turned the upper body, and
+## where its feet have just been.
 var ribbons: Array = []
 var twist := 0.0   # how far round the Cyclone has turned the upper body
-
-func _kicker(p) -> void:
-	if p.state == "normal" and absf(p.vx) < 0.1 and not p.blocking and parry_ttl == 0:
-		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
-	if p.state == "power" and p.move == "leap":
-		if p.t < 14:
-			pose = [10, -66, -4, -34, -22, -50, -28, -46, 20, 0, -20, 0]
-			rot = 0.0
-		else:
-			# Tucked through one full forward flip.
-			var k: float = clampf((p.t - 14) / 30.0, 0.0, 1.0)
-			pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]
-			rot = wrapf(TAU * k, -PI, PI)
-			ribbons.push_front([joint(p, 8), joint(p, 10)])
-			if ribbons.size() > 9:
-				ribbons.pop_back()
-		return
-	if p.state == "power" and p.move == "rico_back":
-		# A tucked back flip to the wall and straight off it.
-		var wall: bool = p.rico_cling > 0
-		pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]   # stays tucked: he only touches off
-		rot = 0.0 if wall else wrapf(-TAU * minf(1.0, p.t / 22.0), -PI, PI)
-		return
-	if p.state == "power" and p.move == "leap_land":
-		pose = [12, -62, -2, -30, 30, -18, -20, -40, 30, 0, -22, 0]
-		rot = 0.0
-	if p.state == "attack" and p.move in ["heel_drop", "ricochet"]:
-		ribbons.push_front([joint(p, 8), joint(p, 10)])
-		if ribbons.size() > 9:
-			ribbons.pop_back()
-		return
-	var flips: bool = p.state == "attack" and (p.move.begins_with("cyclone") or p.move.begins_with("barrage"))
-	if not flips:
-		if p.state == "attack":
-			_flourish(p)
-		else:
-			ribbons.clear()
-		return
-	rot = 0.0
-	var second: bool = p.move in ["cyclone_rise", "barrage_end"]
-	var tick: float = p.t + ((42.0 if p.move.begins_with("cyclone") else 36.0) if second else 0.0)
-	var over: float = smoothstep(0.0, 9.0, tick) * (1.0 - smoothstep(60.0 if p.move.begins_with("cyclone") else 48.0, 74.0 if p.move.begins_with("cyclone") else 68.0, tick))
-	var q: Array = []
-	var feet: Array = []
-	if p.move.begins_with("cyclone"):
-		# A steady handstand. The hips stay put and only the split legs turn,
-		# one flat circle seen slightly from above.
-		var lift: float = smoothstep(40.0, 52.0, tick) * 22.0
-		var a: float = tick * 0.30
-		var hip := Vector2(0.0, -82.0 - lift)
-		# The shoulders turn with the legs, a little behind them: the neck rolls
-		# round the spine and the hands, across the shoulders, take turns.
-		twist = a - 0.6
-		var neck := Vector2(cos(twist) * 5.0, -46.0 - lift + sin(twist) * 2.0)
-		q = [neck.x, neck.y, hip.x, hip.y]
-		for n in 2:
-			var h: float = twist + PI / 2.0 + n * PI
-			var off: float = maxf(0.0, sin(h))   # the hand that is swinging round
-			# Arms at full length: planted under the shoulder, or swung
-				# out straight while the other one holds him up.
-			q.append_array([neck.x + cos(h) * (18.0 + off * 22.0), -lift - off * 20.0])
-		for n in 2:
-			var b: float = a + n * PI
-			feet.append(hip + Vector2(cos(b) * 58.0, -18.0 + sin(b) * 17.0))
-	else:
-		# One hand down, body leaning away, the legs firing in turn.
-		q = [-34.0, -36.0, -2.0, -62.0, -26.0, 0.0, -10.0, -58.0]
-		var heights := [-70.0, -98.0, -48.0, -86.0, -60.0]
-		for n in 2:
-			var beat: float = (tick - 5.0) / 7.0 + n * 0.5
-			var out: float = pow(maxf(0.0, sin(beat * TAU)), 0.5)
-			if second:
-				out = 1.0 if n == 0 else 0.0
-			var high: float = heights[posmod(int(floor(beat)) + n * 2, 5)]
-			feet.append(Vector2(18.0, -96.0 + n * 10.0).lerp(Vector2(76.0, -80.0 if second else high), out))
-	for n in 2:
-		var stand := Vector2(18.0 if n == 0 else -18.0, 0.0)
-		var foot: Vector2 = stand.lerp(feet[n], over)
-		q.append_array([foot.x, foot.y])
-	# Ease in from and out to standing, so nothing jumps.
-	var base: Array = POSES.idle
-	for n in 8:
-		q[n] = lerpf(base[n], q[n], over)
-	pose = q
-	ribbons.push_front([joint(p, 8), joint(p, 10)])
-	if ribbons.size() > 9:
-		ribbons.pop_back()
-
-## His ordinary kicks: the flips that turn the whole body, and the foot ribbons.
-func _flourish(p) -> void:
-	var ph := phase(Moves.MOVES[p.move], p.t)
-	if p.move in ["axe_kick", "guillotine"]:
-		rot = wrapf(TAU * smoothstep(0.1, 1.0, ph), -PI, PI)
-	elif p.move == "pinwheel":
-		rot = wrapf(TAU * smoothstep(1.0, 2.0, ph), -PI, PI)
-	if ph > 0.4 and ph < 2.2:
-		var feet := [joint(p, 8), joint(p, 10)]
-		# Hit-stop holds the feet still: do not let that swallow the ribbon.
-		if ribbons.is_empty() or ribbons[0] != feet:
-			ribbons.push_front(feet)
-		if ribbons.size() > 9:
-			ribbons.pop_back()
-	elif not ribbons.is_empty():
-		ribbons.pop_back()
 
 ## Where the katana is held when it is not cutting.
 func _blade_rest(p) -> float:
@@ -473,12 +351,6 @@ func _grip(p) -> void:
 	pose[6] = lerpf(pose[6], hilt.x, grip)
 	pose[7] = lerpf(pose[7], hilt.y, grip)
 
-## A stance by name: a sword changes how a fighter stands and guards.
-func _named(p, id: String) -> Array:
-	if p.kit.get("kicker", false):
-		return POSES[LEGGED.get(id, id)]
-	return POSES[ARMED.get(id, id) if p.kit.sword else id]
-
 func _goal(p, sim) -> Dictionary:
 	if forced != "":
 		return {"pose": POSES[forced], "rot": 0.0}
@@ -492,12 +364,12 @@ func _goal(p, sim) -> Dictionary:
 		return {"pose": POSES.down, "rot": LYING, "turn": 0.16 if p.state != "down" else 0.5}
 	if p.state == "getup":
 		var k: float = p.t / float(p.GETUP_TICKS)
-		return {"pose": POSES.crouch if k < 0.6 else _named(p, "idle"), "rot": 0.0}
+		return {"pose": POSES.crouch if k < 0.6 else _look(p).stance(p, "idle"), "rot": 0.0}
 	if p.state == "hitstun":
 		# Full recoil first, easing back to guard over the last ticks of stun.
-		return {"pose": blend(_named(p, "idle"), POSES[hurt], clampf(p.stun / 10.0, 0.0, 1.0)), "rot": 0.0}
+		return {"pose": blend(_look(p).stance(p, "idle"), POSES[hurt], clampf(p.stun / 10.0, 0.0, 1.0)), "rot": 0.0}
 	if p.state == "blockstun":
-		var q := _named(p, "block").duplicate()
+		var q: Array = _look(p).stance(p, "block").duplicate()
 		var push: float = p.stun / 10.0
 		q[0] -= 8.0 * push
 		q[2] -= 5.0 * push
@@ -507,9 +379,9 @@ func _goal(p, sim) -> Dictionary:
 	if burst_ttl > 0:
 		return {"pose": POSES.burst, "rot": 0.0}
 	if parry_ttl > 0:
-		return {"pose": _named(p, "parry"), "rot": 0.0}
+		return {"pose": _look(p).stance(p, "parry"), "rot": 0.0}
 	if p.blocking:
-		return {"pose": _named(p, "block"), "rot": 0.0}
+		return {"pose": _look(p).stance(p, "block"), "rot": 0.0}
 	if HOLDS.has(p.move):
 		var build: float = p.charge if p.move != "powerup" else 0.5 + 0.5 * sin(sim.tick * 0.25)
 		return {"pose": blend(POSES[HOLDS[p.move][0]], POSES[HOLDS[p.move][1]], build), "rot": 0.0}
@@ -525,7 +397,7 @@ func _goal(p, sim) -> Dictionary:
 	return {"pose": _stance(p, sim), "rot": 0.0}
 
 func _stance(p, sim) -> Array:
-	var q := _named(p, "idle").duplicate()
+	var q: Array = _look(p).stance(p, "idle").duplicate()
 	q[1] += sin(sim.tick * 0.08) * 2.0
 	if p.skid:
 		# Sliding with the feet planted: lean back against the travel, arms out.
@@ -568,7 +440,7 @@ func _add_trail(p) -> void:
 		var ph := phase(mv, t)
 		if t <= 0.0 or ph < (0.5 if cut else 0.55) or ph > (1.9 if cut else 1.6):
 			continue
-		var q := attack_pose(p.move, t, from, p.kit.sword, _own_clip(p))
+		var q := attack_pose(p.move, t, from, p.kit.sword, _look(p).own_clip(p))
 		if cut:
 			# A blade sweeps a crescent: its point, and a spot nearer the hilt.
 			var b := blade_at(p.move, t, blade_from)

@@ -2,6 +2,7 @@ extends RefCounted
 ## The Kicker's Eclipse, full screen. Everything is laid out facing right, and the
 ## whole picture is mirrored when he faces left.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Props := preload("res://scripts/view/props.gd")
 const KickerLook := preload("res://scripts/fighters/kicker/look.gd")
 const NinjaLook := preload("res://scripts/fighters/ninja/look.gd")
@@ -9,7 +10,6 @@ const Figure := preload("res://scripts/view/figure.gd")
 const Anim := preload("res://scripts/anim/anim.gd")
 const Fighter := preload("res://scripts/sim/fighter.gd")
 const Eclipse := preload("res://scripts/fighters/kicker/eclipse.gd")
-const CinderFX := preload("res://scripts/fighters/cinder/fx.gd")
 
 const GOLD := Color("ffd23f")
 const EMBER := Color("ff8a3d")
@@ -272,32 +272,24 @@ static func _close_up(game, m: Transform2D, i: int, t: int) -> void:
 ## Their head, back and arm in close-up, dressed as whoever they are.
 static func _their_upper_body(game, m: Transform2D, i: int, spine: Array, head: Vector2) -> void:
 	var kit: Dictionary = game.sim.fighters[1 - i].kit
-	var color: Color = game.TINTS[1 - i]
-	var edge := INK
-	var eye := Color.WHITE
-	var fire: Dictionary = CinderFX.palette(color)
-	var fiery: bool = kit.get("heat", false)
-	if fiery:
-		color = fire.coal
-		edge = fire.outer
-		eye = fire.coal
+	var tint: Color = game.TINTS[1 - i]
+	var look: GDScript = Registry.look_for(game.sim.fighters[1 - i].kit_id)
+	var colors: Dictionary = look.closeup(tint)
+	var color: Color = colors.color
+	var edge: Color = colors.edge
+	var eye: Color = colors.eye
 	if kit.sword:   # the katana rides on their back
 		game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2.ONE * CLOSE_UP, 0.0, spine[1]))
 		Props.katana(game, Vector2(13, -20), Vector2(-11, 42))
 		game.draw_set_transform_matrix(m)
 	_limb(game, [spine[1], Vector2(752, 378), Vector2(716, 540)], LIMB, color.darkened(0.35), edge)
 	_limb(game, spine, LIMB, color, edge)
-	if fiery:
-		game.draw_polyline(PackedVector2Array(spine), fire.mid, 22.0, true)
-		game.draw_polyline(PackedVector2Array(spine), fire.core, 8.0, true)
+	look.closeup_spine(game, tint, spine)
 	game.draw_circle(head, 106.0, edge)
 	game.draw_circle(head, 96.0, color)
 	# Drawn life size and blown up, so the features match the fight.
 	game.draw_set_transform_matrix(m * Transform2D(0.0, Vector2.ONE * CLOSE_UP, 0.0, head))
-	if fiery:
-		CinderFX.head(game, Vector2.ZERO, fire, 1.0)
-	if kit.get("kicker", false):
-		KickerLook.hair(game, Vector2.ZERO, -1.0, 0.0, 1.0)
+	look.closeup_head(game, tint)
 	if kit.sword:
 		NinjaLook.headband(game, Vector2.ZERO, func(x: float, y: float) -> Vector2: return Vector2(-x, y), 1.0)
 	game.draw_line(Vector2(-3, -4), Vector2(-14, -3), eye, 4.0)

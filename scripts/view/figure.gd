@@ -8,8 +8,8 @@ const TINTS := Screen.TINTS
 const SHADOW := Screen.SHADOW
 const Sim := Screen.Sim
 const Anim := Screen.Anim
-const CinderFX := Screen.CinderFX
 const Moves := Screen.Moves
+const Registry := preload("res://scripts/fighters/registry.gd")
 const KickerLook := preload("res://scripts/fighters/kicker/look.gd")
 const Props := preload("res://scripts/view/props.gd")
 const NinjaLook := preload("res://scripts/fighters/ninja/look.gd")
@@ -44,7 +44,7 @@ static func body(game: Screen, p, anim, color: Color, alpha: float, shadow := tr
 	var body := skeleton(game, p, anim)
 	var limbs: Array = body.limbs
 	var neck: Vector2 = body.neck
-	var ink := Color(Color("0a0814"), alpha)
+	var ink: Color
 	color.a = alpha
 	if shadow:
 		game.draw_circle(Vector2(p.x, Sim.FLOOR + 8), 22, Color(0, 0, 0, 0.3 * alpha))
@@ -55,19 +55,12 @@ static func body(game: Screen, p, anim, color: Color, alpha: float, shadow := tr
 	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
 	if sheathed and not anim.silhouette:
 		Props.katana(game, neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
-	# The Kicker's foot ribbons, behind the figure.
-	if p.kit.get("kicker", false):
-		for f in 2:
-			for n in range(1, anim.ribbons.size()):
-				var k: float = 1.0 - float(n) / anim.ribbons.size()
-				game.draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
-	var fiery: bool = p.kit.get("heat", false) and not anim.silhouette
-	var fire: Dictionary = CinderFX.palette(color)
-	if fiery:
-		CinderFX.behind(game, p, body, anim.wake, fire, Sim.FLOOR, game.sim.tick, alpha)
-		ink = Color(fire.outer, alpha)
-		color = Color(fire.coal, alpha)
-	var kicker: bool = p.kit.get("kicker", false)
+	var style: GDScript = Registry.look_for(p.kit_id)
+	var tint := color
+	style.under(game, p, anim, body, tint, alpha)
+	var colors: Dictionary = style.palette(anim, color, alpha)
+	ink = colors.ink
+	color = colors.color
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
 	# Not while he is still tipping over, or getting back up.
@@ -84,41 +77,15 @@ static func body(game: Screen, p, anim, color: Color, alpha: float, shadow := tr
 	for pass_no in 2:
 		for n in order:
 			var c := ink if pass_no == 0 else (color.darkened(0.35) if n in far else color)
-			if kicker:
-				stroke(game, limbs[n], c, 14.0 if pass_no == 0 else 8.0)
-				if pass_no == 1 and (n == 1 or n == 4):
-					var gold: Color = color if anim.silhouette else Color(KickerLook.KICK_GOLD.darkened(0.25 if n in far else 0.0), alpha)
-					KickerLook.shoe(game, limbs[n], p.face, Sim.FLOOR - p.y, gold, anim.bones.get("toe", Vector2.ZERO))
-			else:
-				game.draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
+			style.limb(game, p, anim, limbs[n], n, pass_no, c, color, alpha, n in far)
 		var head: Vector2 = body.head
 		game.draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
-	if fiery:
-		CinderFX.cracks(game, p, body, fire, game.sim.tick, alpha)
-		CinderFX.head(game, body.head, fire, alpha)
+	style.over(game, p, anim, body, tint, alpha)
 	# The face and headband turn with the head.
 	var gaze := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(body.tilt + anim.nod)
 		return Vector2(v.x * p.face, v.y)
-	if kicker:
-		var way: float = p.face
-		if turning and cos(anim.twist + 0.9) < 0.0:
-			way = -way
-		KickerLook.hair(game, body.head, way, PI if down else body.tilt, alpha, color if anim.silhouette else KickerLook.KICK_HAIR)
-		if anim.bones.has("comb"):
-			# The forearm sweeps back over the top of the hair.
-			var arm := PackedVector2Array([limbs[0][1], limbs[0][2]])
-			stroke(game, arm, ink, 14.0)
-			stroke(game, arm, color, 8.0)
-		if anim.bones.has("strand"):   # one hair out of place
-			var strand := PackedVector2Array()
-			for v in [Vector2(5, -19), Vector2(8, -27), Vector2(14, -30), Vector2(19, -26)]:
-				var r: Vector2 = v.rotated(body.tilt)
-				strand.append(body.head + Vector2(r.x * way, r.y))
-			stroke(game, strand, ink, 4.5)
-			stroke(game, strand, KickerLook.KICK_HAIR, 2.5)
-		if anim.bones.has("mirror"):
-			KickerLook.mirror(game, limbs[3][2], p.face, 0.0, color)
+	style.head(game, p, anim, body, ink, color, alpha, turning, down)
 	if p.kit.sword:
 		NinjaLook.headband(game, body.head, gaze, alpha)
 	if turning:
@@ -133,7 +100,7 @@ static func body(game: Screen, p, anim, color: Color, alpha: float, shadow := tr
 	elif down:
 		game.draw_line(body.head + gaze.call(4, 4), body.head + gaze.call(13, 2), Color(1, 1, 1, alpha), 4)
 	else:
-		game.draw_line(body.head + gaze.call(3, -4), body.head + gaze.call(14, -3), Color(fire.coal, alpha) if fiery else Color(1, 1, 1, alpha), 4)
+		game.draw_line(body.head + gaze.call(3, -4), body.head + gaze.call(14, -3), colors.eye, 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
 	if p.kit.sword and anim.silhouette:
@@ -185,9 +152,9 @@ static func skeleton(game: Screen, p, anim) -> Dictionary:
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	var up := Vector2(4, -16).rotated(tilt)
 	var head := neck + Vector2(up.x * p.face, up.y)
-	if p.kit.get("kicker", false) and p.state == "attack" and neck.y > hip.y:
-		head = neck + (neck - hip).normalized() * 16.0
-		tilt = Vector2((neck.x - hip.x) * p.face, neck.y - hip.y).angle() + PI / 2.0
+	var fixed: Array = Registry.look_for(p.kit_id).fix_head(p, head, tilt, neck, hip)
+	head = fixed[0]
+	tilt = fixed[1]
 	return {"limbs": limbs, "neck": neck, "head": head, "tilt": tilt, "rattle": rattle}
 
 
@@ -239,8 +206,7 @@ static func leave_ghosts(game: Screen) -> void:
 
 static func draw_ghost(game: Screen, g: Dictionary) -> void:
 	var tint: Color = TINTS[g.i]
-	if game.sim.fighters[g.i].kit.get("heat", false):
-		tint = CinderFX.palette(tint).mid
+	tint = Registry.look_for(game.sim.fighters[g.i].kit_id).ghost_tint(tint)
 	var color := Color(tint, g.life / 30.0)
 	for limb in g.limbs:
 		game.draw_polyline(limb, color, 8.0)

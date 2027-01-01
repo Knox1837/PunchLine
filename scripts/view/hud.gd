@@ -1,12 +1,12 @@
 extends RefCounted
 ## Health bars, prompts, round marks and banners.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Screen := preload("res://scripts/view/screen.gd")
 const Sim := Screen.Sim
 const TINTS := Screen.TINTS
 const Style := Screen.Style
 const Ninja := Screen.Ninja
-const CinderFX := Screen.CinderFX
 const SHADOW := Screen.SHADOW
 const Volt := Screen.Volt
 const STEEL := Screen.STEEL
@@ -95,7 +95,7 @@ static func hud(game: Screen) -> void:
 		var clone = game.sim.clone_of(i)
 		var can_cast: bool = not p.kit.ki and p.shadow >= Ninja.FULL and clone == null
 		if p.kit.ki:
-			slab(game, x, 44, 3.7 * p.ki, 9, lean * 0.45, Color("7df9ff") if p.kit.get("static", false) else (CinderFX.palette(color).mid if p.kit.get("heat", false) else Color("ffd23f")))
+			slab(game, x, 44, 3.7 * p.ki, 9, lean * 0.45, Registry.look_for(p.kit_id).meter_color(color))
 		else:
 			# The shadow gauge: it flashes once it can buy a clone, and drains
 			# with the clone's time while one is out. Under it, the pouch.
@@ -108,16 +108,7 @@ static func hud(game: Screen) -> void:
 		var told: bool = game.training == null or (i == 0 and not game.training.watch)
 		var urgent: bool = p.can_burst() or p.can_warp()
 		var ready: bool = told and not urgent
-		if ready and p.kit.ki and not p.kit.get("static", false) and not p.kit.get("kicker", false) and not p.kit.get("heat", false) and p.ki >= 100.0:
-			game._text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
-		if ready and p.kit.get("heat", false) and p.ki >= 100.0:
-			game._text("BURNING!  SUPERNOVA:  AWAY + KI", x, 74, 13, CinderFX.palette(color).mid, 370)
-		if ready and p.kit.get("kicker", false) and p.ki >= 100.0:
-			game._text("ECLIPSE READY:  BLOCK + KI", x, 74, 13, Color("c79bff"), 370)
-		if ready and Volt.is_volt(p) and p.ki >= Volt.DROP_COST:
-			game._text("THUNDER DROP READY:  AWAY + KI", x, 74, 13, Color("7df9ff"), 370)
-		if Volt.overloaded(p):
-			game._text("OVERLOAD  %d s" % ceili(p.overload / 60.0), x, 146, 16, Color("7df9ff"), 370)
+		Registry.look_for(p.kit_id).ready_line(game, p, x, color, ready)
 		if p.overdrive > 0:
 			game._text("OVERDRIVE  %d" % ceili(p.overdrive / 60.0), x, 146, 16, Color("ff8c1a"), 370)
 		var comboing: bool = p.combo > 1 and game.sim.fighters[1 - i].state in ["hitstun", "launched"]

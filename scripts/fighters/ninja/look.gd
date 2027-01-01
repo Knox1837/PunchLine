@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/fighters/look.gd"
 ## The Ninja's mask and headband.
 
 const Screen := preload("res://scripts/view/screen.gd")

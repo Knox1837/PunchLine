@@ -84,11 +84,9 @@ func after(sim) -> void:
 		fresh = true
 	for p in [me, foe]:
 		p.hp = p.max_hp
-		# A dummy full of Heat would burn, and count as hits nobody made.
-		if p == foe and p.kit.get("heat", false):
-			p.ki = 0.0
+		var idle: bool = p == foe and p.rules.on_idle_drain(p)
 		if full_meter:
-			if not (p == foe and p.kit.get("heat", false)):
+			if not idle:
 				p.ki = 100.0
 			p.shadow = Ninja.FULL
 			p.sub_cd = 0

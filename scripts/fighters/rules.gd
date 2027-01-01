@@ -69,6 +69,11 @@ static func on_hurt(f) -> void:
 	if f.kit.ki:
 		f.ki = minf(100.0, f.ki + 4.0)
 
+## Empties a meter that must not sit full on a training dummy. Returns true if
+## it did, so that a full-meter drill leaves it empty.
+static func on_idle_drain(_f) -> bool:
+	return false
+
 ## One of its hits landed unblocked.
 static func on_hit_landed(_att, _foe, _mv: Dictionary) -> void:
 	pass

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Opponent: keeps spacing, reacts to incoming attacks, punishes whiffs and varies attacks.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Hazards := preload("res://scripts/sim/hazards.gd")
@@ -310,81 +311,7 @@ func _special(me, foe, sim, cfg: Dictionary, dist: float, toward: String, away: 
 	if dist > 120.0 and _wanted_item(me, foe, sim) != null:
 		return null
 	var open: bool = foe.y < 40.0 and not foe.invulnerable()
-	if me.kit.get("heat", false):
-		if me.state == "air":
-			# Dash in, or off the line of a fall.
-			if dist > 110.0 and me.flares < 2 and me.flare == 0 and randf() < 0.15:
-				return _tap(["ki"])
-			if open and dist < 130.0 and me.ki >= 25.0 and foe.y < me.y and randf() < 0.05:
-				return _tap(["block", "ki"])
-			return null
-		if not open or me.y > 0.0:
-			return null
-		if me.ki >= 100.0 and dist < 150.0:
-			return _tap([away, "ki"])
-		if dist < 95.0 and me.ki >= 30.0 and randf() < 0.3:
-			return _tap(["block", "ki"])
-		if dist > 100.0 and dist < 175.0 and not foe.blocking and randf() < cfg.aggression * 0.3:
-			return _tap(["ki"])
-		if dist > 240.0 and randf() < cfg.aggression * 0.3:
-			return _tap([toward, "ki"])
-		return null
-	if me.kit.get("kicker", false):
-		if open and me.state == "air" and dist < 150.0 and me.ki >= 25.0 and randf() < 0.1:
-			return _tap(["ki"])
-		if not open or me.y > 0.0:
-			return null
-		if me.ki >= 100.0 and dist < 160.0:
-			return _tap(["block", "ki"])
-		if dist > 150.0 and dist < 380.0 and me.ki >= 40.0 and me.near_back_wall() and randf() < 0.3:
-			return _tap(["left" if toward == "right" else "right", "ki"])
-		if dist > 200.0 and dist < 320.0 and me.leap_cd == 0 and randf() < 0.3:
-			return _tap(["block", "jump"])
-		if dist < 130.0 and me.ki >= 35.0 and randf() < 0.5:
-			return _tap([toward, "ki"])
-		if dist < 200.0 and me.ki >= 30.0 and randf() < 0.3:
-			return _tap(["ki"])
-		return null
-	if me.kit.sword:
-		# Cut a foe that is busy with a power, or one standing unguarded at range.
-		var busy: bool = foe.state == "power"
-		if me.rasengan > 0:
-			return null
-		if me.shadow >= Ninja.RASEN_COST and me.shadow < Ninja.FULL and dist > POWER_SAFE and randf() < cfg.aggression * 0.2:
-			return _tap(["block", "ki"])
-		if me.shadow >= Ninja.FLASH_COST and open and not foe.blocking and dist < FLASH_FAR \
-				and (dist > FLASH_NEAR or busy) and randf() < cfg.aggression * (0.6 if busy else 0.12):
-			return _tap([toward, "ki"])
-		return null
-	if not me.kit.ki:
-		return null
-	if me.ki >= Powers.COST.bomb and dist > POWER_SAFE and randf() < cfg.aggression * 0.3:
-		return _tap(["jump", "ki"] if randf() < 0.5 else [away, "ki"])
-	if dist > POWER_SAFE and me.ki < 30.0 and randf() < cfg.aggression * 0.25:
-		return _tap(["block", "ki"])
-	# An opening: the foe is tied up in a power, or recovering from a miss out of reach.
-	var stuck: bool = foe.state == "power" and foe.move != "flash_cut"
-	if foe.state == "attack" and dist > 100.0:
-		stuck = stuck or foe.t > int(Moves.MOVES[foe.move].startup)
-	var odds: float = 0.9 if stuck else (0.6 if dist > RANGED else 0.3)
-	if dist > BEAM_NEAR and foe.y < 90.0 and not foe.invulnerable() and randf() < cfg.aggression * odds:
-		var roll := randf()
-		if roll < 0.35 and me.ki >= me.cost(Powers.COST.kame):
-			charge_to = 0.1 if stuck or dist < RANGED else randf_range(0.2, 0.8)
-			return _tap(["ki"])
-		if roll < 0.7 and me.ki >= 25.0:
-			return _tap(["jump", "ki"])
-		if me.ki >= me.cost(Powers.COST.blast):
-			# Released at once, so this is a tap and not a Kamehameha.
-			charge_to = 0.0
-			return _tap(["ki"])
-	# With Ki to spend and the foe close, backdash now and then to make room for it.
-	var roomy: bool = me.x > Sim.LEFT + 150.0 if toward == "right" else me.x < Sim.WIDTH - 150.0
-	if me.ki >= me.cost(Powers.COST.kame) and dist < BEAM_NEAR and roomy and randf() < cfg.aggression * 0.2:
-		queue = [_keys([away]), Sim.no_input(), _keys([away])]
-		wait = 0
-		return Sim.no_input()
-	return null
+	return Registry.bot_for(me.kit_id).special(self, me, foe, sim, cfg, dist, toward, away, open)
 
 ## True while the foe is winding up a throw, or has something in the air.
 func _throwing(me, foe, sim) -> bool:

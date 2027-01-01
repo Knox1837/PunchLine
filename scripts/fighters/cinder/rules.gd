@@ -98,6 +98,11 @@ static func fly(f, foe) -> void:
 
 # --- The sim's hooks ---
 
+## A dummy full of Heat would burn, and count as hits nobody made.
+static func on_idle_drain(f) -> bool:
+	f.ki = 0.0
+	return true
+
 static func on_speed(f) -> float:
 	return speed(f)
 

@@ -2,6 +2,7 @@ extends "res://scripts/view/screen.gd"
 ## A match on screen: the order the stage, the fighters and their effects are
 ## drawn in. The game builds on this, and so does the combo list's demonstration.
 
+const Registry := preload("res://scripts/fighters/registry.gd")
 const Figure := preload("res://scripts/view/figure.gd")
 const Props := preload("res://scripts/view/props.gd")
 const Backdrop := preload("res://scripts/view/backdrop.gd")
@@ -92,7 +93,7 @@ func _draw() -> void:
 	if sim.fighters.any(func(p): return Volt.gone(p)):
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.08, 0.45))
 	for i in 2:
-		Props.trail(self, anims[i].trail, VoltFX.OUTER if Volt.is_volt(sim.fighters[i]) else (CinderFX.palette(TINTS[i]).mid if sim.fighters[i].kit.get("heat", false) else TINTS[i]))
+		Props.trail(self, anims[i].trail, Registry.look_for(sim.fighters[i].kit_id).trail_color(TINTS[i]))
 	for c in sim.clones:
 		if shades.has(c.owner):
 			Props.trail(self, shades[c.owner].trail, SHADOW)
