@@ -94,6 +94,39 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 
 Throws beat blocking and parrying, strikes beat throws, and jumping avoids them.
 
+### Kicker
+
+Every strike is a kick; his hands only throw and hold him up.
+
+| Combo | Ending |
+|---|---|
+| P P P, K P P | Rising Heel, launches |
+| P P K, K P K | Spinning Hook, knocks away |
+| P K | Coffee Grinder, trips |
+| K K K | Axe Kick, slams |
+| K K P | Scorpion, pops up |
+| toward+P K P | Skip Knee, Wheel Kick, Scorpion |
+| toward+K K, toward+K P | Wheel Kick into Axe Kick or Scorpion |
+| dash+P P | Scissor Kick into Rising Heel |
+| air P K P | Bicycle, Pinwheel, Heel Drop |
+
+| Move | Input |
+|---|---|
+| Leap (3 s cooldown) | block + jump (or jump just after blocking) |
+| Heel Drop | kick near the top of a Leap, or on the way down |
+| Barrage (35 Ki) | toward + Ki |
+| Cyclone (30 Ki) | Ki; ducks high shots |
+| Guillotine (25 Ki) | Ki in the air; front flip into a heel that slams and bounces them |
+| Eclipse (100 Ki) | block + Ki; finisher cutscene ending in a one-inch punch. Cannot be blocked or parried, so jump the first kick. 30 damage |
+| Ricochet (40 Ki) | away + Ki, near the wall behind him; short flying kick off it; knocks down on a hit, shoves them back through a block |
+
+A Heel Drop that misses or is blocked, or a Ricochet or Guillotine that misses, leaves him stuck
+for a moment.
+
+**Temper** is his Ki. A kick that hits builds 9 and a blocked one 3; the Brawler can
+charge instead. Signature hits build 6 (3 a hit for Barrage and Cyclone, which land
+several), and nothing when blocked.
+
 ### Combo strings
 
 Press the next button after a hit lands.

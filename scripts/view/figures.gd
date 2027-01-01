@@ -153,10 +153,53 @@ func _draw_impact(m: Dictionary) -> void:
 		draw_line(m.at + spoke * length * (1.0 - k), m.at + spoke * length, Color(1.0, 0.85, 0.4, k), 6.0 * k + 1.0)
 	draw_circle(m.at, 15.0 * k * m.size, Color(1, 1, 1, k))
 
+## Ricochet's push off thin air: rings draw in while he coils, then burst.
+func _draw_wind(p) -> void:
+	if p.state == "power" and p.move == "rico_back" and p.rico_cling > 0:
+		var k: float = p.rico_cling / float(p.RICO_CLING)
+		var at := Vector2(p.x - p.face * 22.0, Sim.FLOOR - p.y - 45.0)
+		for n in 3:
+			var q := fposmod(k * 2.0 + n / 3.0, 1.0)
+			_wind_ring(at, 100.0 * (1.0 - q) + 14.0, Color(0.75, 0.95, 1.0, q), 2.0 + 4.0 * k)
+	elif p.state == "attack" and p.move == "ricochet" and p.t < 24:
+		var k: float = p.t / 24.0
+		var at := Vector2(p.rico_from.x - p.face * 22.0, Sim.FLOOR - p.rico_from.y - 45.0)
+		for n in 3:
+			var r: float = 30.0 + (150.0 - n * 40.0) * sqrt(k)
+			_wind_ring(at + Vector2(p.face * n * 40.0 * k, 0.0), r, Color(0.85, 0.97, 1.0, 1.0 - k), 12.0 * (1.0 - k) + 1.0)
+		for n in 9:
+			var d := Vector2.from_angle(PI * (0.6 + n * 0.1))   # streaks thrown backwards
+			d.x *= p.face
+			draw_line(at + d * (40.0 + 150.0 * k), at + d * (80.0 + 170.0 * k), Color(1, 1, 1, 1.0 - k), 3.0)
+
+## The huge crescent a dropping heel paints.
+func _crescent(p) -> void:
+	if p.state != "attack" or p.move != "guillotine":
+		return
+	var ph: float = Anim.phase(Moves.MOVES[p.move], p.t)
+	if ph < 0.75 or ph > 2.0:
+		return
+	var at := Vector2(p.x, Sim.FLOOR - p.y - 55.0)
+	var from := -PI * 0.65 if p.face > 0 else -PI * 0.35
+	var to := PI * 0.2 if p.face > 0 else -PI * 1.2
+	var fade: float = 1.0 - maxf(0.0, ph - 1.0) * 0.7
+	draw_arc(at, 92.0, from, to, 24, Color(Color("ff8a3d"), 0.5 * fade), 22.0, true)
+	draw_arc(at, 98.0, from, to, 24, Color(Color("ffd23f"), 0.9 * fade), 8.0, true)
+
+## A circle seen almost edge on, facing along the stage.
+func _wind_ring(at: Vector2, r: float, color: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for n in 33:
+		var a := n * TAU / 32.0
+		pts.append(at + Vector2(cos(a) * r * 0.35, sin(a) * r))
+	draw_polyline(pts, color, width)
+
 func _fighter(i: int) -> void:
 	if Volt.gone(sim.fighters[i]):
 		return   # up in the sky
 	var p = sim.fighters[i]
+	_draw_wind(p)
+	_crescent(p)
 	# A Ninja lands out of a Substitution or a teleport still half smoke.
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
 	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
@@ -187,10 +230,26 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	var sheathed: bool = p.kit.sword and p.state == "power" and not Anim.POWER_BLADES.has(p.move)
 	if sheathed:
 		_katana(neck + lean.call(-13, -20), neck + lean.call(11, 42), alpha)
+	# The Kicker's foot ribbons, behind the figure.
+	if p.kit.get("kicker", false):
+		for f in 2:
+			for n in range(1, anim.ribbons.size()):
+				var k: float = 1.0 - float(n) / anim.ribbons.size()
+				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
 	# Dark outline first, then the colour.
+	# Upside down the head hangs under the neck; in the Cyclone it turns too.
+	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
+	var turning: bool = down and str(p.move).begins_with("cyclone")
+	var order := [0, 1, 2, 3, 4]
+	var far := [0, 1]
+	if turning and sin(anim.twist) < 0.0:
+		order = [3, 4, 2, 0, 1]   # turned away: the other side is the near one
+		far = [3, 4]
+	if down:
+		body.head = body.neck + Vector2(cos(anim.twist) * 5.0 * p.face if turning else -4.0 * p.face, 14.0)
 	for pass_no in 2:
-		for n in limbs.size():
-			var c := ink if pass_no == 0 else (color.darkened(0.35) if n < 2 else color)
+		for n in order:
+			var c := ink if pass_no == 0 else (color.darkened(0.35) if n in far else color)
 			draw_polyline(limbs[n], c, 14.0 if pass_no == 0 else 8.0, true)
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
@@ -200,7 +259,19 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		return Vector2(v.x * p.face, v.y)
 	if p.kit.sword:
 		_headband(body.head, gaze, alpha)
-	draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
+	if turning:
+		# Flat palms, so the arms never read as legs.
+		for hand in [limbs[0][2], limbs[3][2]]:
+			draw_line(hand - Vector2(6, 0), hand + Vector2(6, 0), ink, 11.0)
+			draw_line(hand - Vector2(5, 0), hand + Vector2(5, 0), color, 6.0)
+		# The face goes round the head, and is out of sight from behind.
+		if sin(anim.twist + 0.9) > -0.2:
+			var look: float = cos(anim.twist + 0.9) * p.face
+			draw_line(body.head + Vector2(look * 5.0, 4.0), body.head + Vector2(look * 13.0, 2.0), Color(1, 1, 1, alpha), 4)
+	elif down:
+		draw_line(body.head + gaze.call(4, 4), body.head + gaze.call(13, 2), Color(1, 1, 1, alpha), 4)
+	else:
+		draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
 	if p.kit.sword and anim.stowed:
@@ -224,13 +295,18 @@ func _skeleton(p, anim) -> Dictionary:
 	var at := func(j: int) -> Vector2: return anim.joint(p, j) + rattle
 	var neck: Vector2 = at.call(0)
 	var hip: Vector2 = at.call(2)
-	var limbs := [_bend(neck, at.call(6), -p.face), _bend(hip, at.call(10), p.face),
-		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face), _bend(hip, at.call(8), p.face)]
+	var knee: float = 0.0 if str(p.move).begins_with("cyclone") and p.state == "attack" else 1.0
+	var elbow: float = knee   # straight arms hold him up in the Cyclone
+	var limbs := [_bend(neck, at.call(6), -p.face * elbow), _bend(hip, at.call(10), p.face * knee),
+		PackedVector2Array([neck, hip]), _bend(neck, at.call(4), -p.face * elbow), _bend(hip, at.call(8), p.face * knee)]
 	for limb in limbs:
 		for n in limb.size():
 			limb[n].y = minf(limb[n].y, Sim.FLOOR)
 	var up := Vector2(4, -16).rotated(anim.rot + anim.bow)
-	return {"limbs": limbs, "neck": neck, "head": neck + Vector2(up.x * p.face, up.y), "rattle": rattle}
+	var head := neck + Vector2(up.x * p.face, up.y)
+	if p.kit.get("kicker", false) and p.state == "attack" and neck.y > hip.y:
+		head = neck + (neck - hip).normalized() * 16.0
+	return {"limbs": limbs, "neck": neck, "head": head, "rattle": rattle}
 
 ## Fading silhouettes behind dashes, air chases and finishers.
 func _leave_ghosts() -> void:
