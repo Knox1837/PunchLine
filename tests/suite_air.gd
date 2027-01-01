@@ -30,6 +30,117 @@ static func strike(sim, keys: Array, n := 30) -> String:
 		sim.step([idle, idle])
 	return ""
 
+## As strike, but directions stay held until the hit, as a player would hold them.
+static func air_hit(sim, keys: Array, n := 40) -> String:
+	var held := H.inp(keys.filter(func(k): return k in ["left", "right"]))
+	sim.step([H.inp(keys), H.inp([])])
+	for i in n:
+		for ev in sim.events:
+			if ev.type == "hit":
+				return ev.move
+		sim.step([held, H.inp([])])
+	return ""
+
+func test_directions_pick_air_moves(r) -> void:
+	var table := [[["punch"], "air_punch", "air_slash"], [["kick"], "air_kick", "air_kick"],
+		[["right", "punch"], "air_rush", "air_lunge"], [["right", "kick"], "air_spin", "air_spin"],
+		[["left", "kick"], "air_flip", "air_flip"], [["left", "punch"], "air_slam", "air_cleave"]]
+	for row in table:
+		var got := []
+		for kit in ["brawler", "ninja"]:
+			var sim = juggle_sim(kit)
+			sim.step([H.inp(row[0]), H.inp([])])
+			got.append(sim.fighters[0].move)
+		r.check("air: %s" % [row[0]], got, [row[1], row[2]])
+
+func test_air_hit_cancels_into_another(r) -> void:
+	var sim = juggle_sim()
+	air_hit(sim, ["punch"])
+	sim.step([H.inp(["kick"]), H.inp([])])
+	H.idle(sim, 5)
+	r.check("air: a landed punch cancels into a kick", sim.fighters[0].move, "air_kick")
+
+func test_landed_hit_allows_another_and_whiff_does_not(r) -> void:
+	var sim = juggle_sim()
+	air_hit(sim, ["punch"])
+	H.idle(sim, 25)
+	sim.step([H.inp(["punch"]), H.inp([])])
+	r.check("air: after a hit, attack again", sim.fighters[0].move, "air_punch")
+	sim = juggle_sim()
+	sim.fighters[1].x = 900.0
+	sim.fighters[0].y = 250.0
+	sim.step([H.inp(["punch"]), H.inp([])])
+	H.idle(sim, 18)
+	sim.step([H.inp(["kick"]), H.inp([])])
+	r.check("air: after a whiff, nothing", [sim.fighters[0].y > 0.0, sim.fighters[0].move], [true, ""])
+
+func test_six_hit_chain_stays_airborne(r) -> void:
+	var sim = juggle_sim()
+	var got := []
+	for keys in [["punch"], ["kick"], ["right", "punch"], ["right", "kick"], ["punch"], ["kick"]]:
+		got.append(air_hit(sim, keys))
+	r.check("air: six hits in one flight", got, ["air_punch", "air_kick", "air_rush", "air_spin", "air_punch", "air_kick"])
+	r.check("air: both still up", [sim.fighters[0].y > 0.0, sim.fighters[1].y > 0.0], [true, true])
+
+func test_slam_knocks_down_and_ends(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	air_hit(sim, ["left", "punch"])
+	var hp: int = red.hp
+	r.check("air: the slam ends the combo", [red.knocked_away, red.air_combo], [true, false])
+	sim.power_hit(sim.fighters[0], red, 5, Vector2.ZERO, 0.0)
+	r.check("air: nothing follows it", red.hp, hp)
+	H.idle(sim, 40)
+	r.check("air: it ends on the floor", red.state, "down")
+
+func test_air_trade_hits_both(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.state = "air"
+	red.face = -1
+	var both := H.inp(["punch"])
+	sim.step([both, both])
+	H.idle(sim, 20)
+	r.check("air: a trade hurts both", [sim.fighters[0].hp < 100, red.hp < 100], [true, true])
+	H.idle(sim, 120)
+	r.check("air: and both recover", [sim.fighters[0].state, red.state], ["normal", "normal"])
+
+func test_wall_and_moon_stay_together(r) -> void:
+	for stage in ["arena", "moon"]:
+		var sim = juggle_sim("brawler", stage)
+		var a = sim.fighters[0]
+		var b = sim.fighters[1]
+		a.x = Sim.WIDTH - 120.0
+		b.x = Sim.WIDTH - 60.0
+		var landed := 0
+		for keys in [["punch"], ["left", "kick"], ["right", "punch"], ["left", "kick"]]:
+			landed += 1 if air_hit(sim, keys) != "" else 0
+		r.check("air %s: four hits at the wall" % stage, landed, 4)
+		r.check("air %s: together and on screen" % stage, [absf(a.x - b.x) < 100.0, a.y <= 400.0, b.y <= 400.0], [true, true, true])
+
+func test_cyclone_once_per_jump(r) -> void:
+	var sim = juggle_sim("volt")
+	var a = sim.fighters[0]
+	a.ki = 90.0
+	a.y = 250.0
+	sim.fighters[1].x = 900.0
+	H.tap(sim, 0, "ki")
+	r.check("air: cyclone", a.move, "volt_cyclone")
+	H.idle(sim, 25)
+	a.air_used = false
+	a.y = 200.0
+	a.state = "air"
+	H.tap(sim, 0, "ki")
+	r.check("air: only once until landing", a.move, "")
+
+func test_direction_pressed_during_hit_pause_counts(r) -> void:
+	var sim = juggle_sim()
+	air_hit(sim, ["punch"])
+	r.check("air: the hit pauses the fight", sim.freeze > 0, true)
+	sim.step([H.inp(["left", "punch"]), H.inp([])])
+	H.idle(sim, 6)
+	r.check("air: a quick away+punch in the pause is still the slam", sim.fighters[0].move, "air_slam")
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:

@@ -150,6 +150,10 @@ func step(inputs: Array) -> void:
 			for key in ["punch", "kick", "ki", "jump"]:
 				if inputs[i].get(key, false):
 					latched[i][key] = true
+			# In the air the direction picks the move, so it is kept with the tap.
+			if fighters[i].y > 0.0 and (inputs[i].get("punch", false) or inputs[i].get("kick", false)):
+				latched[i]["left"] = inputs[i].get("left", false)
+				latched[i]["right"] = inputs[i].get("right", false)
 		return
 	var ins: Array = [inputs[0].duplicate(), inputs[1].duplicate()]
 	for i in 2:
@@ -296,13 +300,14 @@ func _apply_hit(hit: Dictionary) -> void:
 			foe.hp = maxi(0, foe.hp - dmg)
 			freeze = maxi(freeze, int(mv.stop))
 			spike = foe.air_ticks >= Air.LIMIT or hit.move in Air.SLAMS
-			var l = Air.SPIKE if spike else mv.launch
+			var l = Air.SPIKE if spike else mv.get("juggle", mv.launch)
 			if l != null:
 				foe.vx = dir * float(l.x)
 				foe.vy = float(l.y)
 			else:
+				# From the air it holds the foe up; from the floor it pops them.
 				foe.vx = dir * 3.0
-				foe.vy = maxf(foe.vy, 6.5)
+				foe.vy = 2.0 if mv.get("air", false) else maxf(foe.vy, 6.5)
 			foe.face = -dir
 			foe.move = ""
 			foe.hit_done = false
@@ -334,6 +339,10 @@ func _apply_hit(hit: Dictionary) -> void:
 					foe.juggle = 3
 					foe.bounced = true
 			spike = hit.move in Air.SLAMS
+	if not blocked and mv.get("air", false) and not spike and foe.y > 0.0 and striker.state == "attack":
+		if foe.state == "hitstun":
+			foe.vy = 2.0
+		Air.follow(striker, foe)
 	if spike:
 		# Slammed: down it goes, and nothing follows it there.
 		foe.knocked_away = true

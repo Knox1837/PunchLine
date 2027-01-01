@@ -124,10 +124,11 @@ static func landed(f) -> void:
 ## A fresh Ki press. Like the Ki blast, it needs Volt free on the ground.
 static func press(f, inp: Dictionary, sim) -> void:
 	if f.state == "air":
-		# Once per jump, like an air string.
-		if not f.air_used and f.ki >= f.cost(CYCLONE_COST):
+		# Once per jump, and not after a whiffed air move.
+		if not f.air_used and not f.cyclone_used and f.ki >= f.cost(CYCLONE_COST):
 			f.ki -= f.cost(CYCLONE_COST)
 			f.air_used = true
+			f.cyclone_used = true
 			f.vy = maxf(f.vy, 4.0)
 			_begin(f, "volt_cyclone")
 		return

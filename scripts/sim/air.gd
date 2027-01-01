@@ -21,6 +21,15 @@ static func end(foe) -> void:
 	foe.air_n = 0
 	foe.air_ticks = 0
 
+## An air move has landed on an airborne foe: the pair hang together, and the
+## striker may attack again.
+static func follow(att, foe) -> void:
+	att.air_used = false
+	att.chasing = true
+	att.hang = HANG_TICKS
+	foe.hang = HANG_TICKS
+	att.vy = foe.vy
+
 ## Counts the air combo down. It is over once the victim is free or floored.
 static func tick(f) -> void:
 	if not f.air_combo:

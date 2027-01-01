@@ -38,7 +38,7 @@ const KITS := {
 		"sword": true,
 		"swap": {
 			"jab": "slash", "cross": "cut", "uppercut": "rising", "elbow": "draw_cut", "hammer": "cleave",
-			"rush": "dash_cut", "air_punch": "air_slash", "air_slam": "air_cleave",
+			"rush": "dash_cut", "air_punch": "air_slash", "air_slam": "air_cleave", "air_rush": "air_lunge",
 		},
 		"pouch": 2,
 		"refill": 300,
