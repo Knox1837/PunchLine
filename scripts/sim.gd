@@ -301,6 +301,8 @@ func _apply_hit(hit: Dictionary) -> void:
 			freeze = maxi(freeze, int(mv.stop))
 			spike = foe.air_ticks >= Air.LIMIT or hit.move in Air.SLAMS
 			var l = Air.SPIKE if spike else mv.get("juggle", mv.launch)
+			if shade == null and not spike:
+				Air.register(self, foe, hit.move, striker.use_id)
 			if l != null:
 				foe.vx = dir * float(l.x)
 				foe.vy = float(l.y)
@@ -376,7 +378,8 @@ func _gain(att, foe, mv: Dictionary = {}, by_clone: bool = false) -> void:
 		foe.ki = minf(100.0, foe.ki + 4.0)
 
 ## Damage from a Ki power. chip is the share that gets through a block.
-func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, gain: bool = true) -> void:
+## src and use name the move it came from, for a shot that outlives it.
+func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, gain: bool = true, src: String = "", use: int = -1) -> void:
 	if foe.invulnerable():
 		return
 	var dir: int = att.face
@@ -397,12 +400,9 @@ func power_hit(att, foe, dmg: int, launch: Vector2, chip: float, stop: int = 6, 
 		foe.y = maxf(foe.y, 1.0)
 		foe.bounced = false
 	if juggled:
-		foe.state = "launched"
-		foe.stun = 0
-		if launch == Vector2.ZERO:
-			foe.vy = maxf(foe.vy, 6.5)
-			foe.y = maxf(foe.y, 1.0)
+		Air.keep_up(foe, launch != Vector2.ZERO)
 		foe.air_n += 1
+		Air.register(self, foe, src if src != "" else att.move, use if use >= 0 else att.use_id)
 	foe.count_hit(dir, self)
 	if gain:
 		_gain(att, foe)
