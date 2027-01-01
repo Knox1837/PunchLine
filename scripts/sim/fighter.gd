@@ -98,6 +98,7 @@ var tap_dir := 0
 var tap_ttl := 0
 var dash_dir := 0
 var connected := false   # the current move landed unblocked
+var guarded := false     # or was stopped by a block
 var air_used := false    # one air string per jump
 var air_jumps := 0       # jumps left before landing (see roster.gd)
 var chasing := false     # jumped after a launched foe
@@ -113,6 +114,14 @@ var max_hp := 100
 var shadow := 0.0         # the Ninja's gauge, in place of Ki (see ninja.gd)
 var pouch := 0            # kunai ready to throw
 var refills: Array = []   # ticks until each thrown one is replaced
+const LEAP_CROUCH := 14
+const LEAP_HEIGHT := 150.0
+const LEAP_DIST := 260.0
+const LEAP_COOLDOWN := 180
+const LEAP_LAND := 20     # stuck this long after a heel drop that missed or was blocked
+var leap_cd := 0
+const LEAP_GRACE := 10   # a touch pad cannot hold down and up at once
+var guard_t := 0
 var sub_cd := 0           # ticks until the Substitution is ready again
 var warp := 0             # ticks left to teleport to a kunai that landed
 var warp_dir := 1         # the way that kunai was flying
@@ -198,6 +207,7 @@ func start_move(name: String) -> void:
 	buffer = ""
 	buffer_ttl = 0
 	connected = false
+	guarded = false
 	if Moves.MOVES.get(name, {}).get("orb", false):
 		rasengan = 0
 	# Air moves keep the jump's momentum.
@@ -232,6 +242,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if chain_hits == 0:
 		rushed = false
 	sub_cd = maxi(0, sub_cd - 1)
+	leap_cd = maxi(0, leap_cd - 1)
 	free_dash = maxi(0, free_dash - 1)
 	warp = maxi(0, warp - 1)
 	warp_cd = maxi(0, warp_cd - 1)
@@ -316,8 +327,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 				vy -= gravity
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
-					state = "normal"
-					move = ""
+					var stuck: bool = move == "heel_drop" and (not connected or foe.state == "blockstun")
+					state = "power" if stuck else "normal"
+					move = "leap_land" if stuck else ""
+					t = 0
 					vy = 0.0
 					held = inp.duplicate()
 					return
@@ -350,7 +363,14 @@ func update(inp: Dictionary, foe, sim) -> void:
 					held = inp.duplicate()
 					return
 			t += 1
-			if air:
+			if mv.has("rehit") and t in mv.rehit and not (mv.has("linger") and connected):
+				hit_done = false
+			# A heel drop stays live until it connects or he lands.
+			if mv.has("linger") and t > int(mv.startup) and not (connected or guarded):
+				hit_done = false
+			if mv.has("drift"):
+				vx = face * float(mv.drift)
+			elif air:
 				vx *= 0.95
 			elif mv.has("advance") and t <= int(mv.startup):
 				vx = face * float(mv.advance)
@@ -395,7 +415,17 @@ func update(inp: Dictionary, foe, sim) -> void:
 				knocked_away = false
 				grace = WAKE_GRACE
 		"power":
-			Powers.tick(self, inp, foe, sim)
+			if move == "leap":
+				_tick_leap(p_kick)
+			elif move == "leap_land":
+				t += 1
+				drag(0.6)
+				if t >= LEAP_LAND:
+					state = "normal"
+					move = ""
+					t = 0
+			else:
+				Powers.tick(self, inp, foe, sim)
 
 	if chasing and (state == "air" or Moves.is_air(move)):
 		vx = clampf((foe.x - face * 55.0 - x) * 0.2, -9.0, 9.0)
@@ -403,6 +433,29 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if state == "normal" and vx != 0.0 and not skid:
 		walk += 0.25
 	held = inp.duplicate()
+
+## The Leap: a crouch anyone can hit him out of, then one fixed arc with no
+## steering. Its height is the same under any gravity, so the Moon cannot throw
+## him off the screen.
+func _tick_leap(p_kick: bool) -> void:
+	t += 1
+	if t < LEAP_CROUCH:
+		return
+	var up := sqrt(2.0 * gravity * LEAP_HEIGHT)
+	if t == LEAP_CROUCH:
+		vy = up
+		vx = face * LEAP_DIST / (2.0 * up / gravity)
+	vy -= gravity
+	y = maxf(0.0, y + vy)
+	if p_kick and vy < up * 0.45:
+		start_move("heel_drop")
+		vy = minf(vy, -2.0)
+	elif y <= 0.0:
+		state = "normal"
+		move = ""
+		t = 0
+		vy = 0.0
+		halt()
 
 ## A dead stop where the floor has grip; on a slippery one the momentum carries on.
 func halt() -> void:
@@ -507,6 +560,16 @@ func _tick_normal(inp: Dictionary, foe, sim, p_jump: bool, p_punch: bool, p_kick
 		_dash(tapped, sim)
 		return
 	blocking = bool(inp.get("block", false))
+	guard_t = LEAP_GRACE if blocking else maxi(0, guard_t - 1)
+	if p_jump and guard_t > 0 and leap_cd == 0 and kit.get("kicker", false):
+		state = "power"
+		move = "leap"
+		t = 0
+		guard_t = 0
+		blocking = false
+		leap_cd = LEAP_COOLDOWN
+		halt()
+		return
 	if blocking:
 		if pressed(inp, "block") and parry_cd == 0:
 			parry = PARRY_TICKS

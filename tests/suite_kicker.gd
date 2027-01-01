@@ -12,6 +12,37 @@ func _sim():
 	sim.fighters[1].x = 700.0
 	return sim
 
+func test_leap(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	H.run(sim, ["block", "jump"], [], 1)
+	r.check("block + jump starts the Leap", [f.state, f.move], ["power", "leap"])
+	H.idle(sim, 25)
+	r.check("the Leap leaves the ground", f.y > 0.0, true)
+	H.idle(sim, 60)
+	r.check("it lands back to normal, on cooldown", [f.state, f.leap_cd > 0], ["normal", true])
+
+func test_leap_after_block(r) -> void:
+	var sim = _sim()
+	H.run(sim, ["block"], [], 5)
+	H.idle(sim, 2)
+	H.run(sim, ["jump"], [], 1)
+	r.check("jump just after blocking also leaps", sim.fighters[0].move, "leap")
+
+func test_missed_heel_drop(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	sim.fighters[1].x = 900.0
+	H.run(sim, ["block", "jump"], [], 1)
+	H.idle(sim, 30)
+	H.tap(sim, 0, "kick")
+	r.check("kick during the Leap is a Heel Drop", f.move, "heel_drop")
+	for i in 90:
+		H.idle(sim, 1)
+		if f.move == "leap_land":
+			break
+	r.check("a missed Heel Drop leaves him stuck", f.move, "leap_land")
+
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],
 	"P P K": [["punch", "punch", "kick"], ["snap", "high_snap", "spin_hook"]],

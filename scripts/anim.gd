@@ -307,6 +307,27 @@ var ribbons: Array = []
 func _kicker(p) -> void:
 	if p.state == "normal" and absf(p.vx) < 0.1:
 		pose[4] = 14.0; pose[5] = -74.0; pose[6] = -10.0; pose[7] = -72.0
+	if p.state == "power" and p.move == "leap":
+		if p.t < 14:
+			pose = [10, -66, -4, -34, -22, -50, -28, -46, 20, 0, -20, 0]
+			rot = 0.0
+		else:
+			# Tucked through one full forward flip.
+			var k: float = clampf((p.t - 14) / 30.0, 0.0, 1.0)
+			pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]
+			rot = wrapf(TAU * k, -PI, PI)
+			ribbons.push_front([joint(p, 8), joint(p, 10)])
+			if ribbons.size() > 9:
+				ribbons.pop_back()
+		return
+	if p.state == "power" and p.move == "leap_land":
+		pose = [12, -62, -2, -30, 30, -18, -20, -40, 30, 0, -22, 0]
+		rot = 0.0
+	if p.state == "attack" and p.move == "heel_drop":
+		ribbons.push_front([joint(p, 8), joint(p, 10)])
+		if ribbons.size() > 9:
+			ribbons.pop_back()
+		return
 	if p.state == "attack" and p.move != "throw":
 		_flourish(p)
 	else:

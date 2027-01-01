@@ -187,7 +187,7 @@ func _resolve_melee() -> void:
 		if p.state != "attack" or p.hit_done:
 			continue
 		var mv: Dictionary = Moves.MOVES[p.move]
-		if p.t != int(mv.startup):
+		if p.t != int(mv.startup) and not p.t in mv.get("rehit", []):
 			continue
 		p.hit_done = true
 		p.vx += p.face * float(mv.lunge)
@@ -269,6 +269,7 @@ func _apply_hit(hit: Dictionary) -> void:
 		})
 		return
 	if blocked:
+		striker.guarded = true
 		foe.hp = maxi(0, foe.hp - int(mv.get("chip", BLOCK_CHIP)))
 		foe.vx = dir * float(mv.kb) * 0.6
 		foe.state = "blockstun"
