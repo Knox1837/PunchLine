@@ -186,7 +186,7 @@ static func tick(f, foe, sim, holding := false) -> void:
 		if f.t == DRAGON_AT:
 			sim.projectiles.append({
 				"x": f.x + f.face * 40.0, "y": f.y + 60.0, "vx": f.face * DRAGON_SPEED,
-				"owner": sim.idx_of(f), "dmg": DRAGON_DMG, "dragon": true, "x0": f.x + f.face * 40.0,
+				"owner": sim.idx_of(f), "dmg": DRAGON_DMG, "dragon": true, "src": f.move, "use": f.use_id, "x0": f.x + f.face * 40.0,
 			})
 		if f.t >= DRAGON_TICKS:
 			_end(f)
@@ -228,7 +228,7 @@ static func tick(f, foe, sim, holding := false) -> void:
 		if f.t == SPARK_RELEASE:
 			sim.projectiles.append({
 				"x": f.x + f.face * 30.0, "y": f.y + 70.0, "vx": f.face * SPARK_SPEED,
-				"owner": sim.idx_of(f), "dmg": SPARK_DMG, "spark": true,
+				"owner": sim.idx_of(f), "dmg": SPARK_DMG, "spark": true, "src": f.move, "use": f.use_id,
 			})
 		if f.t >= SPARK_TICKS:
 			_end(f)
@@ -317,6 +317,7 @@ static func _throw_spear(f, sim) -> void:
 	sim.projectiles.append({
 		"x": f.x + f.face * 40.0, "y": f.y + 70.0, "vx": f.face * SPEAR_SPEED,
 		"owner": sim.idx_of(f), "dmg": SPEAR_DMG + roundi(SPEAR_EXTRA * power),
+		"src": f.move, "use": f.use_id,
 		"spark": true, "spear": true,   # it shares the Spark Shot's one-at-a-time limit
 	})
 

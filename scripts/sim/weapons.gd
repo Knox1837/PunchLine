@@ -4,6 +4,7 @@ extends RefCounted
 
 const Items := preload("res://scripts/sim/items.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
+const Air := preload("res://scripts/sim/air.gd")
 
 const RELEASE := 7       # ticks of wind-up before the blade leaves the hand
 const TICKS := 22        # the whole throw, start to free again
@@ -26,7 +27,7 @@ static func wind_up(f) -> void:
 ## Lets go of the blade. Called by powers.gd on tick RELEASE of the throw.
 static func release(f, sim) -> void:
 	var i: int = sim.idx_of(f)
-	var b := {"kind": "kunai", "x": f.x + f.face * HAND.x, "y": f.y + HAND.y, "vx": f.face * SPEED, "owner": i, "dmg": DMG, "chip": CHIP}
+	var b := {"kind": "kunai", "x": f.x + f.face * HAND.x, "y": f.y + HAND.y, "vx": f.face * SPEED, "owner": i, "dmg": DMG, "chip": CHIP, "src": f.move, "use": f.use_id}
 	if f.weapon != "":
 		b.kind = f.weapon
 		f.weapon = ""
@@ -74,9 +75,16 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 		foe.vx = dir * BLOCK_PUSH
 	else:
 		# The blade stands in for an attacker: take_hit only reads its x.
+		var juggled: bool = foe.state == "launched" or foe.air_combo
+		if juggled:
+			Air.begin(foe)
 		foe.take_hit(b, HIT, int(b.get("dmg", DMG)), sim)
 		foe.vx = dir * float(HIT.kb)
 		foe.face = -dir
+		if juggled:
+			Air.keep_up(foe, false)
+			foe.air_n += 1
+			Air.register(sim, foe, b.get("src", "kunai_throw"), b.get("use", -1))
 		foe.count_hit(dir, sim)
 	var owner = sim.fighters[b.owner]
 	if not owner.kit.ki:

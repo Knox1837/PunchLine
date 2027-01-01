@@ -141,6 +141,101 @@ func test_direction_pressed_during_hit_pause_counts(r) -> void:
 	H.idle(sim, 6)
 	r.check("air: a quick away+punch in the pause is still the slam", sim.fighters[0].move, "air_slam")
 
+static func stales(sim) -> int:
+	return sim.events.filter(func(e): return e.type == "stale").size()
+
+## Red high up, with blue's punch, kick, punch landed: the third is a repeat.
+static func repeat_sim(before_third := []):
+	var sim = juggle_sim()
+	sim.fighters[0].y = 180.0
+	sim.fighters[1].y = 180.0
+	air_hit(sim, ["punch"])
+	air_hit(sim, ["kick"])
+	for keys in before_third:
+		H.idle(sim, sim.freeze)
+		sim.step([H.inp([]), H.inp(keys)])
+	air_hit(sim, ["punch"])
+	return sim
+
+static func escape(sim) -> void:
+	sim.step([H.inp([]), H.inp(["jump"])])
+	H.idle(sim, sim.freeze + 1)
+
+func test_repeat_within_three_is_stale(r) -> void:
+	var sim = repeat_sim()
+	r.check("stale: punch, kick, punch flags the third", stales(sim), 1)
+	r.check("stale: and pauses the fight", sim.freeze, Air.STALE_STOP)
+
+func test_cycle_of_four_never_stale(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	var seen := 0
+	for n in 8:
+		Air.register(sim, red, ["air_punch", "air_kick", "air_rush", "air_spin"][n % 4], n)
+		seen = stales(sim)
+	r.check("stale: four moves in turn stay fresh", seen, 0)
+
+func test_multi_hit_counts_once(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	for n in 3:
+		Air.register(sim, red, "volt_cyclone", 7)
+	r.check("stale: one move however often it hits", [stales(sim), red.air_recent.size()], [0, 1])
+
+func test_tap_in_the_pause_escapes(r) -> void:
+	var sim = repeat_sim()
+	escape(sim)
+	var red = sim.fighters[1]
+	r.check("stale: a tap flips out", [red.state, red.air_combo], ["air", false])
+
+func test_early_press_locks_out(r) -> void:
+	var sim = repeat_sim([["jump"]])
+	var red = sim.fighters[1]
+	escape(sim)
+	r.check("stale: mashing loses the chance", red.state, "launched")
+	H.idle(sim, Air.STALE_WINDOW)
+	air_hit(sim, ["kick"])
+	escape(sim)
+	r.check("stale: but only that one", red.state, "air")
+
+func test_held_jump_does_not_escape(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	red.held = H.inp(["jump"])
+	red.stale_ttl = Air.STALE_WINDOW
+	sim.step([H.inp([]), H.inp(["jump"])])
+	r.check("stale: a held key is not a tap", red.state, "launched")
+
+func test_late_press_does_not_escape(r) -> void:
+	var sim = repeat_sim()
+	H.idle(sim, sim.freeze + 10)
+	escape(sim)
+	r.check("stale: too late", sim.fighters[1].air_combo, true)
+
+func test_projectile_keeps_its_own_move(r) -> void:
+	var sim = H.sim_at(100.0, 800.0)
+	H.tap(sim, 0, "ki")
+	H.idle(sim, 10)
+	r.check("stale: a shot remembers its move", sim.projectiles.map(func(p): return p.get("src", "")), ["blast"])
+	sim.fighters[0].start_move("jab")
+	var red = sim.fighters[1]
+	red.state = "launched"
+	red.y = 40.0
+	sim.projectiles[0].x = red.x - 12.0
+	H.idle(sim, 1)
+	r.check("stale: and counts as that move", red.air_recent, ["blast"] as Array[String])
+
+func test_thrown_kunai_keeps_the_juggle(r) -> void:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	sim.thrown.append({"kind": "kunai", "x": red.x - 16.0, "y": red.y + 70.0, "vx": 16.0, "owner": 0, "dmg": 7, "chip": 1, "src": "kunai_throw", "use": 50})
+	H.idle(sim, 1)
+	r.check("stale: a thrown blade keeps them up and counts", [red.state, red.air_recent], ["launched", ["kunai_throw"] as Array[String]])
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:
