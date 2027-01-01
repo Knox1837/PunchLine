@@ -162,6 +162,7 @@ var forced := ""   # a pose the entrance holds, whatever the fighter is doing
 var stowed := false   # the katana is back in its scabbard
 var silhouette := false   # drawn as one flat shape: no gold, hair, fire or steel
 var bow := 0.0        # how far the head follows a bow, on top of rot
+var bones := {}       # every joint, posed by hand: drawn instead of the pose
 var cross := 0.0      # how far the Kicker has settled into his figure four
 
 func _flash_at(p, sim) -> float:
