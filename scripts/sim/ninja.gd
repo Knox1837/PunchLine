@@ -6,6 +6,7 @@ extends RefCounted
 
 const Moves := preload("res://scripts/sim/moves.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
+const Air := preload("res://scripts/sim/air.gd")
 
 const FULL := 100.0
 const GAIN := 17.0         # shadow per sword hit that lands: six fill the gauge
@@ -174,6 +175,7 @@ static func substitute(f, foe, sim) -> void:
 	f.stun = 0
 	f.chain_hits = 0
 	f.juggle = 0
+	Air.end(f)
 	f.bounced = false
 	f.grace = SUB_GRACE
 	f.sub_cd = SUB_COOLDOWN
