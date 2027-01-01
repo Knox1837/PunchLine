@@ -236,6 +236,57 @@ func test_thrown_kunai_keeps_the_juggle(r) -> void:
 	H.idle(sim, 1)
 	r.check("stale: a thrown blade keeps them up and counts", [red.state, red.air_recent], ["launched", ["kunai_throw"] as Array[String]])
 
+const AI := preload("res://scripts/ai.gd")
+
+func test_cpu_hard_varies_air_moves(r) -> void:
+	seed(1)
+	var seen := {}
+	for n in 20:
+		var sim = juggle_sim()
+		var bot = AI.new()
+		bot.level = "hard"
+		for i in 100:
+			sim.step([bot.read(sim.fighters[0], sim.fighters[1], sim), H.inp([])])
+			for ev in sim.events:
+				if ev.type == "hit":
+					seen[ev.move] = true
+	r.check("cpu: hard uses four or more air moves (got %d)" % seen.size(), seen.size() >= 4, true)
+
+static func escapes(level: String) -> int:
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	var bot = AI.new()
+	bot.level = level
+	var taps := 0
+	for n in 200:
+		red.stale_ttl = Air.STALE_WINDOW
+		for i in Air.STALE_WINDOW:
+			if bot.read(red, sim.fighters[0], sim).jump:
+				taps += 1
+		red.stale_ttl = 0
+		bot.read(red, sim.fighters[0], sim)
+	return taps
+
+func test_cpu_escapes_stale_by_level(r) -> void:
+	seed(1)
+	var easy := escapes("easy")
+	var hard := escapes("hard")
+	r.check("cpu: hard escapes more than easy (%d, %d)" % [hard, easy], [easy > 0, hard > easy * 2, hard <= 200], [true, true, true])
+
+func test_cpu_does_not_mash_when_juggled(r) -> void:
+	seed(1)
+	var sim = juggle_sim()
+	var red = sim.fighters[1]
+	red.air_combo = true
+	var bot = AI.new()
+	bot.level = "hard"
+	var taps := 0
+	for i in 300:
+		if bot.read(red, sim.fighters[0], sim).jump:
+			taps += 1
+	r.check("cpu: no jumping mid-combo without a repeat", taps, 0)
+
 func test_damage_falls_and_full_combo_is_about_35(r) -> void:
 	var total := 8   # the uppercut that launched
 	for n in 16:
