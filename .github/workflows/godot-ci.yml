@@ -26,8 +26,10 @@ jobs:
       - name: Run tests
         shell: bash
         run: |
-          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd | tee test.log
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd 2>&1 | tee test.log
           grep -q "ALL TESTS PASSED" test.log
+          # A test that dies half way only leaves an error behind.
+          ! grep -q "SCRIPT ERROR" test.log
       - name: Online play test
         shell: bash
         run: |
