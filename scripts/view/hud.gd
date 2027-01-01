@@ -60,6 +60,8 @@ func _hud() -> void:
 				_kunai(Vector2(x + 20.0 + n * 34.0, 69.0), Vector2.RIGHT, 0.9)
 		if p.kit.ki and not p.kit.get("static", false) and not p.kit.get("kicker", false) and p.ki >= 100.0:
 			_text("VOLCANO BEAM READY:  JUMP + KI", x, 74, 13, Color("ff8c1a"), 370)
+		if p.kit.get("kicker", false) and p.ki >= 100.0:
+			_text("ECLIPSE READY:  BLOCK + KI", x, 74, 13, Color("c79bff"), 370)
 		if Volt.is_volt(p) and p.ki >= Volt.DROP_COST:
 			_text("THUNDER DROP READY:  AWAY + KI", x, 74, 13, Color("7df9ff"), 370)
 		if Volt.overloaded(p):

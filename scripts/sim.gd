@@ -21,6 +21,7 @@ const Weapons := preload("res://scripts/sim/weapons.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Ninja := preload("res://scripts/sim/ninja.gd")
 const Volt := preload("res://scripts/sim/volt.gd")
+const Eclipse := preload("res://scripts/sim/eclipse.gd")
 
 const PUSH_DIST := 32.0
 const PUSH_H := 40.0
@@ -131,6 +132,8 @@ func step(inputs: Array) -> void:
 		var marked: bool = cine.get("kind", "") == "kunai"
 		if marked:
 			Ninja.ambush(self)
+		elif cine.get("kind", "") == "eclipse":
+			Eclipse.step(self)
 		if cine.t >= cine.get("len", Powers.VOLCANO_CUT):
 			var i: int = cine.owner
 			cine = {}
@@ -333,6 +336,8 @@ func _apply_hit(hit: Dictionary) -> void:
 		_gain(p, foe, mv, shade != null)
 		if Volt.is_volt(p) and String(mv.limb).begins_with("f"):
 			foe.mark = Volt.MARK_TICKS
+		if mv.get("cine", false) and shade == null and foe.hp > 0:
+			Eclipse.start(self, i)
 	emit({
 		"type": "hit", "i": i, "x": impact_x, "y": impact_y, "dir": dir, "move": hit.move,
 		"blocked": blocked, "heavy": mv.launch != null, "combo": p.combo, "clone": shade != null,

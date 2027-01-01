@@ -209,3 +209,45 @@ func test_missed_guillotine(r) -> void:
 			break
 	H.idle(sim, 30)
 	r.check("a missed Guillotine leaves him stuck for long", [f.move, sim.fighters[1].hp], ["leap_land", 100])
+
+func test_eclipse(r) -> void:
+	var sim = _close()
+	var f = sim.fighters[0]
+	H.run(sim, ["block"], [], 8)
+	H.run(sim, ["block", "ki"], [], 1)
+	r.check("Ki while blocking starts the Eclipse on a full meter", [f.move, f.ki], ["eclipse", 0.0])
+	H.idle(sim, 500)
+	r.check("it does 30, and its first kick refills a little", [sim.fighters[1].hp, f.ki], [70, 6.0])
+	r.check("and both are back on their feet", [f.state, f.y, sim.fighters[1].state, sim.cine], ["normal", 0.0, "normal", {}])
+
+func test_jumped_eclipse(r) -> void:
+	var sim = _close()
+	H.run(sim, ["block", "ki"], [], 1)
+	H.idle(sim, 14)
+	H.run(sim, [], ["jump"], 1)
+	H.idle(sim, 150)
+	r.check("its first kick can be jumped", sim.fighters[1].hp, 100)
+
+func test_eclipse_needs_a_full_meter(r) -> void:
+	var sim = _close()
+	var f = sim.fighters[0]
+	f.ki = 99.0
+	H.run(sim, ["block", "ki"], [], 1)
+	r.check("short of it, block + Ki does nothing", [f.state, f.ki], ["normal", 99.0])
+
+func test_eclipse_ends_in_the_punch(r) -> void:
+	var sim = _close()
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	H.run(sim, ["block", "ki"], [], 1)
+	var before := 100
+	var last := 0
+	for i in 400:
+		H.idle(sim, 1)
+		if foe.hp < before:
+			last = before - foe.hp
+			before = foe.hp
+		if f.move == "eclipse_punch":
+			break
+	r.check("the punch is the heaviest blow, and comes last", last, 14)
+	r.check("he holds it while they fly", [f.move, foe.state, foe.vx > 0.0], ["eclipse_punch", "launched", true])
