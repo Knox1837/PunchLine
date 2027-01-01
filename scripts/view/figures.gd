@@ -186,6 +186,13 @@ func _crescent(p) -> void:
 	draw_arc(at, 92.0, from, to, 24, Color(Color("ff8a3d"), 0.5 * fade), 22.0, true)
 	draw_arc(at, 98.0, from, to, 24, Color(Color("ffd23f"), 0.9 * fade), 8.0, true)
 
+## The light of a burning fighter, for the additive layer.
+func _fire_glow() -> void:
+	for i in 2:
+		var p = sim.fighters[i]
+		if p.kit.get("heat", false):
+			CinderFX.glow(glow, p, _skeleton(p, anims[i]), CinderFX.palette(TINTS[i]), Sim.FLOOR, sim.tick)
+
 ## A circle seen almost edge on, facing along the stage.
 func _wind_ring(at: Vector2, r: float, color: Color, width: float) -> void:
 	var pts := PackedVector2Array()
@@ -204,8 +211,6 @@ func _fighter(i: int) -> void:
 	var landing: bool = p.state == "power" and p.move in ["substitute", "warp"]
 	var ticks := Ninja.WARP_TICKS if p.move == "warp" else Ninja.SUB_TICKS
 	_body(p, anims[i], TINTS[i], clampf(0.35 + p.t / float(ticks), 0.0, 1.0) if landing else 1.0)
-	if p.kit.get("heat", false):
-		CinderFX.powers(self, p, Sim.FLOOR, sim.tick)
 
 ## A shadow clone: its owner's figure in violet, flickering as its time runs out,
 ## under a bar of the health it has left.
@@ -239,8 +244,11 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 				var k: float = 1.0 - float(n) / anim.ribbons.size()
 				draw_line(anim.ribbons[n - 1][f], anim.ribbons[n][f], Color(Color("ffd23f" if f == 0 else "ff8a3d"), 0.8 * k), 3.0 + 9.0 * k, true)
 	var fiery: bool = p.kit.get("heat", false)
+	var fire: Dictionary = CinderFX.palette(color)
 	if fiery:
-		CinderFX.scarf(self, p, neck, sim.tick, alpha)
+		CinderFX.behind(self, p, body, anim.wake, fire, Sim.FLOOR, sim.tick, alpha)
+		ink = Color(fire.outer, alpha)
+		color = Color(fire.coal, alpha)
 	# Dark outline first, then the colour.
 	# Upside down the head hangs under the neck; in the Cyclone it turns too.
 	var down: bool = p.state == "attack" and (str(p.move).begins_with("cyclone") or str(p.move).begins_with("barrage"))
@@ -259,7 +267,8 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 		var head: Vector2 = body.head
 		draw_circle(head, 18 if pass_no == 0 else 15, ink if pass_no == 0 else color)
 	if fiery:
-		CinderFX.heat(self, p, neck, limbs[2][1], [limbs[1][2], limbs[4][2]], sim.tick, alpha)
+		CinderFX.cracks(self, p, body, fire, sim.tick, alpha)
+		CinderFX.head(self, body.head, fire, alpha)
 	# The face and headband turn with the head.
 	var gaze := func(x: float, y: float) -> Vector2:
 		var v := Vector2(x, y).rotated(anim.rot + anim.nod + anim.bow)
@@ -278,7 +287,7 @@ func _body(p, anim, color: Color, alpha: float, shadow := true) -> void:
 	elif down:
 		draw_line(body.head + gaze.call(4, 4), body.head + gaze.call(13, 2), Color(1, 1, 1, alpha), 4)
 	else:
-		draw_line(body.head + gaze.call(4, -4), body.head + gaze.call(13, -2), Color(1, 1, 1, alpha), 4)
+		draw_line(body.head + gaze.call(3, -4), body.head + gaze.call(14, -3), Color(fire.coal, alpha) if fiery else Color(1, 1, 1, alpha), 4)
 	var mouth: Vector2 = limbs[2][1] + lean.call(Anim.MOUTH.x, Anim.MOUTH.y)
 	var back := Vector2.from_angle(deg_to_rad(Anim.SHEATHED))
 	if p.kit.sword and anim.stowed:
@@ -325,7 +334,10 @@ func _leave_ghosts() -> void:
 			ghosts.append({"limbs": body.limbs, "head": body.head, "i": i, "life": 12})
 
 func _draw_ghost(g: Dictionary) -> void:
-	var color := Color(TINTS[g.i], g.life / 30.0)
+	var tint: Color = TINTS[g.i]
+	if sim.fighters[g.i].kit.get("heat", false):
+		tint = CinderFX.palette(tint).mid
+	var color := Color(tint, g.life / 30.0)
 	for limb in g.limbs:
 		draw_polyline(limb, color, 8.0)
 	draw_circle(g.head, 15, color)
