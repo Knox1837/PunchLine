@@ -186,8 +186,15 @@ func cues(sim) -> Array[String]:
 				struck[ev.i] = true
 			"mark_warp":
 				out.append("warp")
+			"rain_cast":
+				out.append("burst")
+			"rain_fall":
+				out.append("weapon_throw")
 			"weapon_hit":
 				out.append("block" if ev.blocked else "weapon_hit")
+				struck[ev.i] = true
+			"rain_hit":
+				out.append("weapon_hit")
 				struck[ev.i] = true
 	for i in 2:
 		var p = sim.fighters[i]

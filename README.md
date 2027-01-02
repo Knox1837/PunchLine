@@ -148,6 +148,7 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 | Throw a kunai you are holding | punch, standing |
 | Double jump (Ninja) | jump again in the air |
 | Teleport behind them after your kunai (Ninja) | Ki just after it hits or is blocked |
+| Petal Rain (Ninja) | jump twice, then Ki while above them |
 | Rasengan (Ninja) | block + Ki to form it, then punch |
 | Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
@@ -283,7 +284,7 @@ numbers are data in its `kit.gd` under `scripts/fighters`.
 | Health | 100 | 90 |
 | Punches | Fists | Katana cuts |
 | Jumps | One | Two |
-| Ki button | Ki powers | Throws a volley of one kunai and four shuriken |
+| Ki button | Ki powers | Throws a volley of one kunai and four shuriken; Petal Rain from above |
 | Meter | Ki | Shadow gauge |
 | Special | Spirit Bomb | Shadow Clone |
 | Combo breaker | 35 Ki | Substitution, once every 12 s |
@@ -311,6 +312,17 @@ Flash Cut, Shadow Clone or Rasengan does that instead and gives up the teleport.
 The Ninja needs a moment to arrive and is not protected while doing so. A throw
 that misses, or strikes a shadow clone, offers nothing. After a teleport none is
 offered for 6 s (half that during Overdrive).
+
+**Petal Rain:** double jump above the opponent and press Ki. The Ninja hangs in
+the air and the kunai bursts into a ring of blades and petals, with the fight
+held still for 0.4 s. A mark 260 px wide then lights the floor where the
+opponent stood, and after half a second kunai fall on it for another half
+second. The mark does not follow, so get off it; jumping straight up does not
+help, and neither does blocking: it cannot be guarded. Whoever is caught is held
+there and cut as the kunai come down, and the last one knocks them down, for 16
+damage in all. It uses the same kunai and 10 s reload as the volley, and a hit
+before the burst stops it and keeps the kunai. It offers no teleport and does
+not set off the Rasengan combo: a Rasengan in hand stays there.
 
 **Rasengan** is block + Ki with at least 35 shadow (below that Ki still throws a
 kunai). It takes 0.3 s to form, standing; a hit then stops it and the gauge is

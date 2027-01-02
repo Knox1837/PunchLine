@@ -285,6 +285,86 @@ func test_a_kunai_drop_refills_the_pouch(r) -> void:
 	H.idle(sim, 1)
 	r.check("an empty one is filled at once", [sim.items.size(), f.pouch, f.refills, f.weapon], [0, 1, [], ""])
 
+# --- Petal Rain --------------------------------------------------------------
+
+## Blue double jumps and presses Ki; runs until the kunai bursts.
+func _cast_rain(sim, red: Dictionary = {}) -> Array:
+	return _play(sim, 24 + Ninja.RAIN_CAST, {0: ["jump"], 16: ["jump"], 24: ["ki"]}, red)
+
+## Long enough for the cutscene, the warning and every blade.
+const RAIN_OUT := Ninja.RAIN_CUT + Ninja.RAIN_WARN + Ninja.RAIN_FALL + 40   # and their hit-stop
+
+func test_ki_after_a_double_jump_brings_the_petal_rain(r) -> void:
+	var sim = _match(300.0, 420.0)
+	var blue = sim.fighters[0]
+	_play(sim, 25, {0: ["jump"], 16: ["jump"], 24: ["ki"]})
+	var height: float = blue.y
+	r.check("Ki above the foe starts it", [blue.move, blue.state], ["petal_rain", "power"])
+	_play(sim, Ninja.RAIN_CAST - 2)
+	r.check("the Ninja hangs until the kunai bursts", [blue.y, blue.pouch], [height, 1])
+	_play(sim, 1)
+	r.check("the burst takes the kunai and holds the fight", [blue.pouch, blue.refills.size(), sim.cine.get("kind", ""), sim.rains.size()], [0, 1, "rain", 1])
+	sim = _match(300.0, 420.0)
+	_play(sim, 17, {0: ["jump"], 16: ["ki"]})
+	r.check("a single jump is not enough", sim.fighters[0].move == "petal_rain", false)
+	sim = _match(300.0, 420.0)
+	sim.fighters[0].pouch = 0
+	_cast_rain(sim)
+	r.check("nor is an empty pouch", [sim.fighters[0].move == "petal_rain", sim.rains.size()], [false, 0])
+
+func test_the_petal_rain_cannot_be_blocked(r) -> void:
+	for red in [[], ["block"]]:
+		var title: String = "a guarded rain" if red else "an unguarded rain"
+		var sim = _match(300.0, 420.0)
+		var blue = sim.fighters[0]
+		blue.rasengan = Ninja.RASEN_HOLD
+		var seen := _cast_rain(sim, {-1: red})
+		seen.append_array(_play(sim, RAIN_OUT, {}, {-1: red}))
+		r.check("%s does its full damage" % title, sim.fighters[1].hp, 84)
+		r.check("%s offers no teleport and keeps the Rasengan" % title, [blue.warp, blue.rasengan > 0, sim.cine, sim.rains], [0, true, {}, []])
+		r.check("%s: Ki afterwards does not teleport" % title, _of(_play(sim, 10, {0: ["ki"]}), "warp").size(), 0)
+
+func test_the_petal_rain_pelts_until_the_last_blade(r) -> void:
+	var sim = _match(300.0, 420.0)
+	var red = sim.fighters[1]
+	_cast_rain(sim)
+	var cuts: Array = []   # [tick of the rain, health after, state, the last one]
+	for n in RAIN_OUT:
+		var t: int = sim.rains[0].t if not sim.rains.is_empty() else -1
+		for ev in _play(sim, 1, {}, {-1: ["right"] if not cuts.is_empty() else []}):
+			if ev.type == "rain_hit":
+				cuts.append([t + 1, red.hp, red.state, ev.final])
+	var from: int = Ninja.RAIN_WARN + Ninja.RAIN_LAND
+	r.check("it cuts as the blades come down", cuts.map(func(c): return c[0]), [from, from + 6, from + 12, from + 18, Ninja.RAIN_WARN + Ninja.RAIN_LAST])
+	r.check("for a little each time, and the rest at the end", cuts.map(func(c): return c[1]), [98, 96, 94, 92, 84])
+	r.check("the foe cannot walk out between cuts", cuts.map(func(c): return c[2]), ["hitstun", "hitstun", "hitstun", "hitstun", "launched"])
+	r.check("only the last one floors it", cuts.map(func(c): return c[3]), [false, false, false, false, true])
+	r.check("and it ends knocked down", [red.knocked_away or red.state in ["down", "getup", "normal"], sim.rains], [true, []])
+
+func test_the_petal_rain_mark_stays_put(r) -> void:
+	var sim = _match(300.0, 420.0)
+	var red = sim.fighters[1]
+	_cast_rain(sim)
+	var mark: float = sim.rains[0].x
+	_play(sim, RAIN_OUT, {}, {-1: ["right"]})
+	r.check("it is laid where the foe stood", mark, 420.0)
+	r.check("and walking off it escapes", [red.hp, red.x - mark > Ninja.RAIN_REACH], [100, true])
+
+func test_a_hit_before_the_burst_keeps_the_kunai(r) -> void:
+	var sim = _match(300.0, 420.0)
+	var blue = sim.fighters[0]
+	_play(sim, 27, {0: ["jump"], 16: ["jump"], 24: ["ki"]})
+	blue.take_hit(sim.fighters[1], {"stun": 20, "kb": 4.0, "stop": 0}, 5, sim)
+	_play(sim, RAIN_OUT)
+	r.check("no rain comes", [blue.pouch, sim.rains.size(), sim.fighters[1].hp], [1, 0, 100])
+
+func test_the_petal_rain_hurts_a_clone(r) -> void:
+	var sim = _match(400.0, 420.0, ["ninja", "ninja"])
+	Ninja.summon(sim.fighters[1], sim.fighters[0], sim)
+	var seen := _cast_rain(sim)
+	seen.append_array(_play(sim, RAIN_OUT))
+	r.check("a clone under it is cut down", [_of(seen, "clone_end").map(func(ev): return ev.struck), sim.clones.size()], [[true], 0])
+
 # --- the shadow gauge --------------------------------------------------------
 
 func test_shadow_builds_from_sword_hits_only(r) -> void:

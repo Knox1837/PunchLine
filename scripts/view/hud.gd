@@ -64,6 +64,8 @@ static func prompts(game: Screen) -> void:
 			game.draw_colored_polygon(PackedVector2Array([point + Vector2(-10, -15), point + Vector2(10, -15), point]), Color(TINTS[i], k))
 		elif i == 1 and game.use_ai:
 			continue
+		elif Ninja.can_rain(p, game.sim.fighters[1 - i]):
+			keycap(game, at, ki_key(game, i), "PETAL RAIN!", 1.0, 1.0)
 		elif p.can_burst():
 			keycap(game, at, ki_key(game, i), "SUBSTITUTE!", 1.0, 1.0 + 0.12 * sin(game.sim.tick * 0.6))
 		elif p.state in ["hitstun", "launched"] and p.sub_cd > 0:
@@ -120,6 +122,8 @@ static func hud(game: Screen) -> void:
 			game._text("PRESS KI TO BREAK FREE" if p.kit.ki else "PRESS %s NOW TO SUBSTITUTE" % key, x, 74, 15, Color.WHITE, 370)
 		elif p.can_warp():
 			game._text("PRESS %s TO TELEPORT" % key, x, 74, 15, Color.WHITE, 370)
+		elif Ninja.can_rain(p, game.sim.fighters[1 - i]):
+			game._text("PRESS %s FOR PETAL RAIN" % key, x, 74, 15, Color.WHITE, 370)
 		elif p.rasengan > 0:
 			game._text("RASENGAN:  PUNCH TO STRIKE", x, 74, 13, Color("8fd4ff"), 370)
 		elif p.weapon != "":

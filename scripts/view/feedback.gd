@@ -30,6 +30,9 @@ static func animate(game: Screen) -> void:
 				game.anims[1 - ev.i].on_parry()
 			else:
 				game.anims[1 - ev.i].on_hit(ev.move)
+		elif ev.type == "rain_hit":
+			# Each cut jerks the other way: head, then body.
+			game.anims[ev.i].on_hit("kick" if game.anims[ev.i].hurt == "hurt_head" else "punch")
 	for ev in game.sim.events:
 		if ev.type == "item_pickup":
 			var words: String = PICKUPS[ev.kind][0]

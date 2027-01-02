@@ -81,6 +81,7 @@ static func world_fx(game: Screen) -> void:
 		var d := Vector2(signf(b.vx), 0.0)
 		game.draw_line(at - d * 46.0, at - d * 16.0, Color(1, 1, 1, 0.35), 2.0)
 		Props.kunai(game, at, d, 1.2)
+	Sakura.rain(game)
 	for p in game.sim.fighters:
 		if p.move == "volcano" and game.sim.cine.is_empty():
 			if p.t < Powers.VOLCANO_WARN:

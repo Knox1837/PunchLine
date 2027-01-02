@@ -12,6 +12,7 @@ const Hud := preload("res://scripts/view/hud.gd")
 const Feedback := preload("res://scripts/view/feedback.gd")
 const Lightning := preload("res://scripts/fighters/volt/lightning.gd")
 const EclipseCut := preload("res://scripts/fighters/kicker/eclipse_cut.gd")
+const Sakura := preload("res://scripts/fighters/ninja/sakura.gd")
 
 ## The additive layer the powers' light is drawn on.
 func _add_glow_layer() -> void:
@@ -93,6 +94,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.05, dim))
 	if sim.fighters.any(func(p): return Volt.gone(p)):
 		draw_rect(Rect2(Sim.LEFT - 200.0, -500, 1900, 1200), Color(0, 0, 0.08, 0.45))
+	Sakura.warning(self)
 	for i in 2:
 		Props.trail(self, anims[i].trail, Registry.look_for(sim.fighters[i].kit_id).trail_color(TINTS[i]))
 	for c in sim.clones:
@@ -142,6 +144,8 @@ func _draw() -> void:
 			Cinematics.kunai_cut(self)
 		elif sim.cine.get("kind", "") == "eclipse":
 			EclipseCut.draw(self)
+		elif sim.cine.get("kind", "") == "rain":
+			Sakura.cut(self)
 		else:
 			Cinematics.volcano_cut(self)
 	else:

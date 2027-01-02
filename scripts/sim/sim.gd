@@ -47,6 +47,7 @@ var boom: Dictionary = {}
 var clash: Dictionary = {}   # set while two Kamehamehas collide (see clash.gd)
 var snowballs: Array = []
 var thrown: Array = []   # weapons in flight
+var rains: Array = []    # Petal Rains marked on the floor or falling (see ninja/rules.gd)
 var items: Array = []
 var item_timer := 0   # ticks since the last drop (or since the match began)
 var item_count := 0   # drops so far, which picks the next spot and kind
@@ -81,6 +82,7 @@ func reset() -> void:
 	clash = {}
 	snowballs = []
 	thrown = []
+	rains = []
 	items = []
 	item_timer = 0
 	item_count = 0
@@ -174,6 +176,7 @@ func step(inputs: Array) -> void:
 		Weapons.step(self)
 		Items.step(self)
 		Hazards.step(self)
+	Ninja.rain(self)   # still falling after a knockout, hurting nobody
 	_pushbox()
 	for f in fighters:
 		f.x = clampf(f.x, LEFT + MARGIN, WIDTH - MARGIN)

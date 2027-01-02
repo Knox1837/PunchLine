@@ -1,8 +1,8 @@
 extends "res://scripts/fighters/rules.gd"
-## The Ninja's own rules. It has no Ki: the Ki button throws a volley from its
-## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the combo
-## breaker is a Substitution on a cooldown. A volley that lands can be teleported
-## in behind.
+## The Ninja's own rules. It has no Ki: the Ki button throws the kunai in its
+## pouch (a volley from the ground, a Petal Rain from above), sword hits fill a
+## shadow gauge that buys a Shadow Clone, and the combo breaker is a Substitution
+## on a cooldown. A volley that lands can be teleported in behind.
 
 const Moves := preload("res://scripts/sim/moves.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
@@ -22,6 +22,24 @@ const WARP_WINDOW := 45    # ticks after a kunai lands in which Ki teleports to 
 const WARP_COOLDOWN := 360 # ticks (6 s) before another teleport is offered
 const WARP_STEP := 55.0    # how far behind the foe the Ninja appears
 const WARP_TICKS := 6      # ticks spent arriving, unable to act
+
+# Petal Rain: Ki above the foe after a double jump. The kunai bursts overhead,
+# the floor under the foe is marked, and then blades come down on the mark.
+const RAIN_CLEAR := 60.0   # how far above the foe's feet the Ninja has to be
+const RAIN_CAST := 10      # tick of the move the kunai bursts on; a hit before it keeps the kunai
+const RAIN_TICKS := 24     # the whole move, hanging in the air
+const RAIN_CUT := 24       # ticks the fight holds still on the burst
+const RAIN_WARN := 30      # then the floor is marked for this long
+const RAIN_FALL := 30      # and the blades fall for this long
+const RAIN_LAND := 4       # the first of them reaches the floor this far into the fall
+const RAIN_REACH := 130.0  # half the width of the mark
+const RAIN_LAST := RAIN_FALL - 4   # and the last of them this far in
+# Whoever is caught is cut again and again, then floored by the last blade.
+const RAIN_PECK := 6       # ticks between cuts
+const RAIN_PECK_DMG := 2   # what each takes; the last takes the rest of the damage
+const RAIN_PECK_HIT := {"stun": 18, "kb": 0.0, "stop": 2}
+const RAIN_END_HIT := {"stun": 22, "kb": 3.0, "stop": 9}
+const RAIN_LAUNCH := Vector2(3.0, 8.0)   # away from the middle of the mark, and up
 
 const RASEN_COST := 35.0   # shadow a Rasengan takes, spent once it has formed
 const RASEN_FORM := 18     # ticks to form it, standing; a hit stops it and the gauge is kept
@@ -79,8 +97,18 @@ static func special(f, inp: Dictionary, sim) -> String:
 		return "flash_cut"
 	return ""
 
+## Whether Ki would bring the Petal Rain: double jumped, above the foe, kunai ready.
+static func can_rain(f, foe) -> bool:
+	return f.state == "air" and f.pouch > 0 and f.air_jumps == 0 and f.y >= foe.y + RAIN_CLEAR
+
 ## The Ki button, pressed while free to act.
-static func press(f, inp: Dictionary, sim) -> void:
+static func press(f, inp: Dictionary, foe, sim) -> void:
+	if can_rain(f, foe):
+		f.start_move("petal_rain")
+		f.state = "power"
+		f.chasing = false
+		f.vy = 0.0
+		return
 	if f.state != "normal" or f.y > 0.0:
 		return
 	var move := special(f, inp, sim)
@@ -90,6 +118,72 @@ static func press(f, inp: Dictionary, sim) -> void:
 		f.state = "power"
 	elif f.pouch > 0 or (f.rasengan > 0 and f.weapon != ""):
 		Weapons.wind_up(f)
+
+## The kunai bursts. Called by powers.gd on tick RAIN_CAST.
+static func shower(f, foe, sim) -> void:
+	var i: int = sim.idx_of(f)
+	f.pouch -= 1
+	f.refills.append(int(f.kit.refill))
+	f.air_used = true   # no air attack after it
+	sim.rains.append({"owner": i, "x": foe.x, "t": 0, "dmg": int(f.kit.pouch_dmg), "dealt": 0,
+		"done": false, "clone_done": false})
+	if sim.cine.is_empty():
+		sim.cine = {"t": 0, "owner": i, "kind": "rain", "len": RAIN_CUT}
+		sim.freeze = 0
+	sim.emit({"type": "rain_cast", "i": i, "x": f.x, "y": f.y})
+
+## Call once per tick: each rain marks its floor, then comes down on it, cutting
+## the foe while it is under the blades and its clone once. No guard stops it, and
+## it offers no teleport and sets off no ambush.
+static func rain(sim) -> void:
+	for r in sim.rains.duplicate():
+		r.t += 1
+		if r.t >= RAIN_WARN + RAIN_FALL:
+			sim.rains.erase(r)
+			continue
+		if r.t == RAIN_WARN:
+			sim.emit({"type": "rain_fall", "i": r.owner, "x": r.x})
+		if r.t < RAIN_WARN + RAIN_LAND or sim.winner != "":
+			continue
+		var theirs = sim.clone_of(1 - r.owner)
+		if theirs != null and not r.clone_done and absf(theirs.body.x - r.x) <= RAIN_REACH:
+			r.clone_done = true
+			hurt(sim, theirs, r.dmg, PUSH if theirs.body.x >= r.x else -PUSH)
+		var fall: int = r.t - RAIN_WARN
+		var last := fall == RAIN_LAST
+		if r.done or fall > RAIN_LAST or (not last and (fall - RAIN_LAND) % RAIN_PECK != 0):
+			continue
+		var foe = sim.fighters[1 - r.owner]
+		if absf(foe.x - r.x) > RAIN_REACH or foe.invulnerable() or foe.slips():
+			continue
+		r.done = last
+		_pelt(sim, r, foe, last)
+
+static func _pelt(sim, r: Dictionary, foe, last: bool) -> void:
+	var left: int = r.dmg - r.dealt
+	var dmg: int = left if last else mini(RAIN_PECK_DMG, left)
+	# The whole rain counts as one hit of a combo.
+	if r.dealt == 0:
+		var owner = sim.fighters[r.owner]
+		owner.combo = owner.combo + 1 if foe.state in ["hitstun", "launched"] else 1
+	r.dealt += dmg
+	var dir: int = -foe.face if foe.x == r.x else int(signf(foe.x - r.x))
+	if last:
+		foe.take_hit({"x": foe.x - dir}, RAIN_END_HIT, dmg, sim)
+		Air.end(foe)
+		foe.state = "launched"
+		foe.stun = 0
+		foe.vx = dir * RAIN_LAUNCH.x
+		foe.vy = RAIN_LAUNCH.y
+		foe.y = maxf(foe.y, 1.0)
+		foe.bounced = true
+		foe.knocked_away = true   # floored: nothing follows it
+	elif foe.state == "launched" or foe.air_combo:
+		foe.hp = maxi(0, foe.hp - dmg)   # already tumbling: the cut does not stop that
+	else:
+		# take_hit turns the foe to face its attacker; this keeps it as it was.
+		foe.take_hit({"x": foe.x + foe.face}, RAIN_PECK_HIT, dmg, sim)
+	sim.emit({"type": "rain_hit", "i": 1 - r.owner, "x": foe.x, "y": foe.y, "final": last})
 
 ## The Rasengan is ready in the hand. Called by powers.gd on tick RASEN_FORM.
 static func form(f, sim) -> void:
@@ -318,8 +412,8 @@ static func on_ki_first(f, inp: Dictionary, foe, sim) -> int:
 	warp(f, foe, sim)
 	return TAKEN
 
-static func on_ki(f, inp: Dictionary, _foe, sim) -> bool:
-	press(f, inp, sim)
+static func on_ki(f, inp: Dictionary, foe, sim) -> bool:
+	press(f, inp, foe, sim)
 	return false
 
 static func can_pay_burst(f) -> bool:
