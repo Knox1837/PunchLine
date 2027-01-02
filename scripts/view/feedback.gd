@@ -12,6 +12,7 @@ const Clash := Screen.Clash
 const SHADOW := Screen.SHADOW
 const Figure := preload("res://scripts/view/figure.gd")
 const Props := preload("res://scripts/view/props.gd")
+const Sakura := preload("res://scripts/fighters/ninja/sakura.gd")
 
 static func animate(game: Screen) -> void:
 	for ev in game.sim.events:
@@ -29,6 +30,9 @@ static func animate(game: Screen) -> void:
 				game.anims[1 - ev.i].on_parry()
 			else:
 				game.anims[1 - ev.i].on_hit(ev.move)
+		elif ev.type == "rain_hit":
+			# Each cut jerks the other way: head, then body.
+			game.anims[ev.i].on_hit("kick" if game.anims[ev.i].hurt == "hurt_head" else "punch")
 	for ev in game.sim.events:
 		if ev.type == "item_pickup":
 			var words: String = PICKUPS[ev.kind][0]
@@ -282,6 +286,7 @@ static func effects(game: Screen) -> void:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
 				game.sparks.append({"at": at, "v": v, "life": 14, "cool": true})
 			game.shake = maxf(game.shake, 4.0)
+	Sakura.effects(game)
 	for q in game.sparks:
 		q.at += q.v
 		q.v *= 0.88

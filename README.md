@@ -147,7 +147,8 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 | Snowball (Frozen Lake only) | block + punch |
 | Throw a kunai you are holding | punch, standing |
 | Double jump (Ninja) | jump again in the air |
-| Teleport to your kunai (Ninja) | Ki just after it hits or is blocked |
+| Teleport behind them after your kunai (Ninja) | Ki just after it hits or is blocked |
+| Petal Rain (Ninja) | jump twice, then Ki while above them |
 | Rasengan (Ninja) | block + Ki to form it, then punch |
 | Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
@@ -283,7 +284,7 @@ numbers are data in its `kit.gd` under `scripts/fighters`.
 | Health | 100 | 90 |
 | Punches | Fists | Katana cuts |
 | Jumps | One | Two |
-| Ki button | Ki powers | Throws a kunai from a pouch of two |
+| Ki button | Ki powers | Throws a volley of one kunai and four shuriken; Petal Rain from above |
 | Meter | Ki | Shadow gauge |
 | Special | Spirit Bomb | Shadow Clone |
 | Combo breaker | 35 Ki | Substitution, once every 12 s |
@@ -296,17 +297,32 @@ further than the punch it replaces and does 1 to 3 more damage, but lands 2 tick
 later and takes 2 to 3 ticks longer to recover. The Ninja has no Ki, so none of
 the Ki powers.
 
-**The pouch** holds two kunai, thrown with Ki while standing. Each comes back
-5 s after it is thrown. A pouch kunai does 7 damage, or 1 through a block. A
-kunai drop is taken only when the pouch is short, and fills it at once.
+**The pouch** holds one kunai. Ki while standing throws it together with four
+shuriken: the kunai flies level and the shuriken spiral round it, shedding sakura
+petals, and cover from shin to shoulder height. The volley is
+one attack: it does 16 damage, or 3 through a block, and it is hard (not
+impossible) to jump. The kunai comes back 10 s after it is thrown. Picking up a
+kunai drop refills the pouch at once.
 
-**Teleport:** when a kunai the Ninja threw (from the pouch or picked up) hits the
-opponent or is blocked, press Ki within 0.75 s to vanish and reappear beside them,
-on the side the kunai struck, at their height. This works while still finishing
-the throw, and takes the place of anything else Ki would do in that moment. The
-Ninja needs a moment to arrive and is not protected while doing so. A kunai that
-misses, or strikes a shadow clone, offers nothing. After a teleport none is
+**Teleport:** when a kunai the Ninja threw (the volley or a picked-up one) hits
+the opponent or is blocked, press Ki within 0.75 s to vanish and reappear behind
+them, at their height. With their back to a wall, they are moved out to make
+room. This works while still finishing the throw. A Ki press that asks for a
+Flash Cut, Shadow Clone or Rasengan does that instead and gives up the teleport.
+The Ninja needs a moment to arrive and is not protected while doing so. A throw
+that misses, or strikes a shadow clone, offers nothing. After a teleport none is
 offered for 6 s (half that during Overdrive).
+
+**Petal Rain:** double jump above the opponent and press Ki. The Ninja hangs in
+the air and the kunai bursts into a ring of blades and petals, with the fight
+held still for 0.4 s. A mark 260 px wide then lights the floor where the
+opponent stood, and after half a second kunai fall on it for another half
+second. The mark does not follow, so get off it; jumping straight up does not
+help, and neither does blocking: it cannot be guarded. Whoever is caught is held
+there and cut as the kunai come down, and the last one knocks them down, for 16
+damage in all. It uses the same kunai and 10 s reload as the volley, and a hit
+before the burst stops it and keeps the kunai. It offers no teleport and does
+not set off the Rasengan combo: a Rasengan in hand stays there.
 
 **Rasengan** is block + Ki with at least 35 shadow (below that Ki still throws a
 kunai). It takes 0.3 s to form, standing; a hit then stops it and the gauge is
@@ -339,7 +355,7 @@ a clone close behind you. Its hits count toward the 7-hit cap.
 The clone lasts 5 s and has 14 health of its own, shown in a bar over its head.
 A strike that reaches it does its usual damage to the clone, stops whatever it
 was doing and leaves it reeling for about a quarter of a second, in which it
-repeats nothing. A kunai does its 10 to it (7 from a pouch), a Ki blast or a
+repeats nothing. A kunai does its 10 to it (16 for a volley), a Ki blast or a
 snowball 5, and each is used up on it. So a three-hit string ends a clone, as do
 two kunai, and only the Ninja's own cleave or Rasengan does it in one. It still goes at once if
 it is parried, if a Kamehameha reaches it, or if the Ninja is launched or

@@ -55,6 +55,7 @@ var use_ai := false
 var anims: Array = [Anim.new(), Anim.new()]
 var shades := {}         # owner: the Anim of that player's shadow clone
 var puffs: Array = []    # smoke
+var petals: Array = []   # sakura shed by a Ninja's kunai
 var logs: Array = []     # what a Substitution leaves behind
 var streaks: Array = []  # and the path it took
 var found: Array = [0, 0]   # ticks left on the arrow over a Ninja that has just reappeared

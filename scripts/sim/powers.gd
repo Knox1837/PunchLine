@@ -104,7 +104,7 @@ static func _end(f) -> void:
 static func tick(f, inp: Dictionary, foe, sim) -> void:
 	f.t += 1
 	f.brake()
-	if f.y > 0.0 or f.vy > 0.0:
+	if (f.y > 0.0 or f.vy > 0.0) and f.move != "petal_rain":   # which hangs in the air
 		f.vy -= f.gravity * 0.5
 		f.y = maxf(0.0, f.y + f.vy)
 	var holding: bool = inp.get("ki", false)
@@ -178,6 +178,11 @@ static func tick(f, inp: Dictionary, foe, sim) -> void:
 			if f.t == Weapons.RELEASE:
 				Weapons.release(f, sim)
 			if f.t >= Weapons.TICKS:
+				_end(f)
+		"petal_rain":
+			if f.t == Ninja.RAIN_CAST:
+				Ninja.shower(f, foe, sim)
+			if f.t >= Ninja.RAIN_TICKS:
 				_end(f)
 		"clone_cast":
 			if f.t == Ninja.CAST:
