@@ -100,6 +100,31 @@ func test_ricochet_knocks_down(r) -> void:
 		downed = downed or foe.state == "down"
 	r.check("a clean hit knocks them down", downed, true)
 
+func test_air_ricochet(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	foe.x = 500.0
+	f.ki = 100.0
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 14)
+	H.run(sim, ["left", "ki"], [], 1)
+	r.check("away + Ki in the air is a Ricochet", [f.move, f.rico_air, f.ki], ["rico_back", true, 60.0])
+	var high: float = f.y
+	H.idle(sim, 12)
+	r.check("it dives", f.y < high, true)
+	H.idle(sim, 100)
+	r.check("it hits and he is back on his feet", [foe.hp < 100, f.state, f.y], [true, "normal", 0.0])
+
+func test_plain_air_ki_is_still_the_guillotine(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	f.ki = 100.0
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 14)
+	H.run(sim, ["ki"], [], 1)
+	r.check("plain Ki in the air", f.move, "guillotine")
+
 func test_wall_ricochet_is_cheaper(r) -> void:
 	for side in [1, -1]:
 		var sim = _sim()

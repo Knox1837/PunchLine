@@ -52,11 +52,12 @@ static func _wall_behind(f, foe) -> bool:
 static func rico_cost(f, foe) -> float:
 	return f.RICO_WALL_COST if _wall_behind(f, foe) else f.RICO_COST
 
-static func _start_rico(f, foe) -> void:
+static func _start_rico(f, foe, from_air: bool) -> void:
 	f.rico_wall = _wall_behind(f, foe)
 	f.ki -= rico_cost(f, foe)
 	f.face = 1 if foe.x >= f.x else -1
 	f.rico_cling = 0
+	f.rico_air = from_air
 	f.state = "power"
 	f.move = "rico_back"
 	f.t = 0
@@ -68,6 +69,9 @@ static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 	var toward: bool = inp.get("right" if f.face > 0 else "left", false)
 	var back: bool = inp.get("left" if f.face > 0 else "right", false)
 	if f.state == "air":
+		if back and f.ki >= rico_cost(f, foe):
+			_start_rico(f, foe, true)
+			return true
 		if f.ki >= 25.0:
 			f.ki -= 25.0
 			f.face = 1 if foe.x >= f.x else -1
@@ -82,7 +86,7 @@ static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 			f.start_move("eclipse")
 			return true
 	elif back and f.ki >= rico_cost(f, foe):
-		_start_rico(f, foe)
+		_start_rico(f, foe, false)
 		return true
 	elif toward and f.ki >= 35.0:
 		f.ki -= 35.0

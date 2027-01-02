@@ -215,7 +215,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 			if air:
 				_pull()
 				if flying():
-					vy = 0.0
+					vy = -RICO_DIVE if rico_air else 0.0
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
 					# Only the Heel Drop is also punished for being blocked.
