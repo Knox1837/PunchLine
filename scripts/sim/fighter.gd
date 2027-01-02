@@ -165,6 +165,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 			return
 	stale_ttl = maxi(0, stale_ttl - 1)
 
+	if p_jump and rules.on_chase(self, foe, sim):
+		held = inp.duplicate()
+		return
+
 	match state:
 		"normal":
 			Movement.tick_normal(self, inp, foe, sim, p_jump, p_punch, p_kick, p_ki)
@@ -215,13 +219,13 @@ func update(inp: Dictionary, foe, sim) -> void:
 			if air:
 				_pull()
 				if flying():
-					vy = 0.0
+					vy = -RICO_DIVE if rico_air else 0.0
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
-					# Only the Heel Drop is also punished for being blocked.
-					var whiffed: bool = not connected and not (guarded and move != "heel_drop")
+					# The Heel Drop and Ricochet are also punished for being blocked.
+					var whiffed: bool = not connected and not (guarded and move == "guillotine")
 					var stuck: bool = move in ["heel_drop", "ricochet", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
-					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
+					land_ticks = {"guillotine": GUILLOTINE_LAND, "ricochet": RICO_LAND}.get(move, LEAP_LAND)
 					state = "power" if stuck else "normal"
 					move = "leap_land" if stuck else ""
 					t = 0
@@ -344,10 +348,6 @@ func update(inp: Dictionary, foe, sim) -> void:
 	if state == "normal" and vx != 0.0 and not skid:
 		walk += 0.25
 	held = inp.duplicate()
-
-func near_back_wall() -> bool:
-	var gap: float = x - (LEFT + MARGIN) if face > 0 else WIDTH - MARGIN - x
-	return gap <= RICO_RANGE
 
 func flying() -> bool:
 	if state != "attack" or connected or guarded or move != "ricochet":

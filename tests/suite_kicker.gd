@@ -48,14 +48,11 @@ func test_ricochet(r) -> void:
 	var sim = _sim()
 	var f = sim.fighters[0]
 	f.ki = 100.0
-	r.check("too far from the wall for a Ricochet", f.near_back_wall(), false)
-	f.x = -100.0
-	sim.fighters[1].x = 50.0
 	H.run(sim, ["left", "ki"], [], 1)
 	r.check("away + Ki starts the Ricochet", [f.move, f.ki < 61.0], ["rico_back", true])
 	for i in 120:
 		H.idle(sim, 1)
-	r.check("it flies in and hits", sim.fighters[1].hp < 100, true)
+	r.check("from mid stage it flies in and hits", sim.fighters[1].hp < 100, true)
 
 func test_ricochet_from_against_the_wall(r) -> void:
 	var sim = _sim()
@@ -77,7 +74,36 @@ func test_blocked_ricochet(r) -> void:
 	H.run(sim, ["left", "ki"], ["block"], 1)
 	H.run(sim, [], ["block"], 120)
 	r.check("blocked, it still hurts and shoves", [foe.hp < 100, foe.x > 90.0], [true, true])
-	r.check("and nobody is left stuck or down", [sim.fighters[0].state, foe.state], ["normal", "normal"])
+	r.check("and both have recovered", [sim.fighters[0].state, foe.state], ["normal", "normal"])
+
+func test_blocked_ricochet_leaves_him_stuck(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	sim.fighters[1].x = 550.0
+	f.ki = 100.0
+	H.run(sim, ["left", "ki"], ["block"], 1)
+	var stuck := false
+	for i in 120:
+		H.run(sim, [], ["block"], 1)
+		stuck = stuck or f.move == "leap_land"
+	r.check("a blocked Ricochet leaves him stuck", stuck, true)
+
+func test_high_air_ricochet_cannot_skip_the_landing(r) -> void:
+	for gravity in [0.7, 0.3]:   # 0.3 is the Moon
+		var sim = _sim()
+		var f = sim.fighters[0]
+		sim.fighters[1].x = 900.0
+		f.gravity = gravity
+		f.ki = 100.0
+		H.run(sim, ["jump"], [], 1)
+		H.idle(sim, 14)
+		f.y = f.AIR_TOP
+		H.run(sim, ["left", "ki"], [], 1)
+		var stuck := false
+		for i in 200:
+			H.idle(sim, 1)
+			stuck = stuck or f.move == "leap_land"
+		r.check("missed from high up at gravity %.1f, he is still stuck" % gravity, stuck, true)
 
 func test_blocking_takes_less_than_getting_hit(r) -> void:
 	for gap in [150.0, 250.0, 350.0]:
@@ -102,6 +128,77 @@ func test_ricochet_knocks_down(r) -> void:
 		H.idle(sim, 1)
 		downed = downed or foe.state == "down"
 	r.check("a clean hit knocks them down", downed, true)
+
+func test_air_ricochet(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	foe.x = 500.0
+	f.ki = 100.0
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 14)
+	H.run(sim, ["left", "ki"], [], 1)
+	r.check("away + Ki in the air is a Ricochet", [f.move, f.rico_air, f.ki], ["rico_back", true, 60.0])
+	var high: float = f.y
+	H.idle(sim, 16)
+	r.check("it dives", f.y < high, true)
+	H.idle(sim, 100)
+	r.check("it hits and he is back on his feet", [foe.hp < 100, f.state, f.y], [true, "normal", 0.0])
+
+func test_plain_air_ki_is_still_the_guillotine(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	f.ki = 100.0
+	H.run(sim, ["jump"], [], 1)
+	H.idle(sim, 14)
+	H.run(sim, ["ki"], [], 1)
+	r.check("plain Ki in the air", f.move, "guillotine")
+
+func test_wall_ricochet_is_cheaper(r) -> void:
+	for side in [1, -1]:
+		var sim = _sim()
+		var f = sim.fighters[0]
+		var foe = sim.fighters[1]
+		f.x = f.LEFT + f.MARGIN + 50.0 if side > 0 else f.WIDTH - f.MARGIN - 50.0
+		foe.x = f.x + side * 250.0
+		H.idle(sim, 1)   # let him turn to face the foe
+		f.ki = 30.0
+		H.run(sim, ["left" if side > 0 else "right", "ki"], [], 1)
+		r.check("30 Ki is enough by the wall, side %d" % side, [f.move, f.ki, f.rico_wall], ["rico_back", 0.0, true])
+	var sim = _sim()
+	sim.fighters[0].ki = 35.0
+	H.run(sim, ["left", "ki"], [], 1)
+	r.check("35 Ki is not enough mid stage", sim.fighters[0].move, "cyclone")
+
+## A Ricochet from mid stage, run until it lands.
+func _landed_rico(ki: float):
+	var sim = _sim()
+	sim.fighters[1].x = 550.0
+	sim.fighters[0].ki = ki
+	H.run(sim, ["left", "ki"], [], 1)
+	for i in 60:
+		H.idle(sim, 1)
+		if sim.fighters[0].connected:
+			break
+	H.idle(sim, 14)   # past the hit-stop
+	return sim
+
+func test_ricochet_chase(r) -> void:
+	var sim = _landed_rico(100.0)
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	var hp: int = foe.hp
+	H.run(sim, ["jump"], [], 1)
+	r.check("jump after a clean hit follows them up", [f.state, f.chasing, f.ki], ["air", true, 51.0])   # 100 - 40 + 6 for the hit - 15
+	H.idle(sim, 8)
+	H.run(sim, ["kick"], [], 1)
+	H.idle(sim, 20)
+	r.check("and an air kick connects", foe.hp < hp, true)
+
+func test_ricochet_chase_needs_ki(r) -> void:
+	var sim = _landed_rico(45.0)
+	H.run(sim, ["jump"], [], 1)
+	r.check("without 15 more Ki it is a plain jump or nothing", sim.fighters[0].chasing, false)
 
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],

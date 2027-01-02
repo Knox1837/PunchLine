@@ -27,14 +27,12 @@ static func _tick_leap(f, kick: bool) -> void:
 		f.vy = 0.0
 		f.halt()
 
-## Ricochet: spring back to the wall behind, cling, then kick off it.
+## Ricochet: hop back, coil in mid air, then kick off the air behind him.
 ## He can be hit out of any of it.
 static func _tick_rico(f) -> void:
 	f.t += 1
-	var at_wall: bool = f.x <= f.LEFT + f.MARGIN + 70.0 if f.face > 0 else f.x >= f.WIDTH - f.MARGIN - 70.0
-	# Started right by the wall, he still has to hop: a kick from the floor lands at once.
-	if (not at_wall or f.y < f.RICO_HEIGHT) and f.t < f.RICO_MAX:
-		f.vx = 0.0 if at_wall else -f.face * f.RICO_SPEED
+	if f.y < f.RICO_HEIGHT:
+		f.vx = -f.face * f.RICO_HOP
 		f.y = minf(f.RICO_HEIGHT, f.y + 6.0)
 		return
 	f.vx = 0.0
@@ -45,11 +43,68 @@ static func _tick_rico(f) -> void:
 		f.start_move("ricochet")
 		f.vy = 0.0
 
+## A wall close behind him, as seen facing the foe.
+static func _wall_behind(f, foe) -> bool:
+	var gap: float = f.x - (f.LEFT + f.MARGIN) if foe.x >= f.x else f.WIDTH - f.MARGIN - f.x
+	return gap <= f.RICO_WALL_RANGE
+
+## Cheaper with a wall to set up against.
+static func rico_cost(f, foe) -> float:
+	return f.RICO_WALL_COST if _wall_behind(f, foe) else f.RICO_COST
+
+static func _start_rico(f, foe, from_air: bool) -> void:
+	f.rico_wall = _wall_behind(f, foe)
+	f.ki -= rico_cost(f, foe)
+	f.face = 1 if foe.x >= f.x else -1
+	f.rico_cling = 0
+	f.rico_air = from_air
+	f.state = "power"
+	f.move = "rico_back"
+	f.t = 0
+	f.vy = 0.0
+	f.blocking = false
+
+## A clean Ricochet opens a short window to jump after them. It outlasts the
+## move, since he is usually back on the floor before a thumb can get to jump.
+static func on_hit_landed(att, foe, mv: Dictionary) -> void:
+	if mv.get("name", "") == "RICOCHET!" and foe.hp > 0:
+		att.rico_window = att.RICO_CHASE_TICKS
+
+static func on_tick(f) -> void:
+	# Being hit closes it.
+	if f.state in ["hitstun", "blockstun", "launched", "down", "getup"]:
+		f.rico_window = 0
+	f.rico_window = maxi(0, f.rico_window - 1)
+
+## Jump in the window: pop the foe back up and follow them, for some Temper.
+## Without it they are knocked down as usual, and nothing is spent.
+static func on_chase(f, foe, sim) -> bool:
+	if f.rico_window <= 0 or foe.state != "launched" or foe.knocked_away or f.ki < f.RICO_CHASE_COST:
+		return false
+	f.ki -= f.RICO_CHASE_COST
+	f.rico_window = 0
+	f.face = 1 if foe.x >= f.x else -1
+	f.state = "air"
+	f.move = ""
+	f.t = 0
+	f.vy = minf(f.JUMP_VY, sqrt(2.0 * f.gravity * maxf(0.0, f.AIR_TOP - f.y)))
+	f.air_used = false
+	f.chasing = true
+	foe.vx = f.face * 1.5
+	foe.vy = f.RICO_POP
+	foe.y = maxf(foe.y, 1.0)
+	foe.bounced = false
+	sim.emit({"type": "jump", "i": sim.idx_of(f)})
+	return true
+
 ## Ki picks a move by state and direction. Each starts here and ends the tick.
 static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 	var toward: bool = inp.get("right" if f.face > 0 else "left", false)
 	var back: bool = inp.get("left" if f.face > 0 else "right", false)
 	if f.state == "air":
+		if back and f.ki >= rico_cost(f, foe):
+			_start_rico(f, foe, true)
+			return true
 		if f.ki >= 25.0:
 			f.ki -= 25.0
 			f.face = 1 if foe.x >= f.x else -1
@@ -63,13 +118,8 @@ static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 			f.face = 1 if foe.x >= f.x else -1
 			f.start_move("eclipse")
 			return true
-	elif back and f.ki >= 40.0 and f.near_back_wall():
-		f.ki -= 40.0
-		f.rico_cling = 0
-		f.state = "power"
-		f.move = "rico_back"
-		f.t = 0
-		f.blocking = false
+	elif back and f.ki >= rico_cost(f, foe):
+		_start_rico(f, foe, false)
 		return true
 	elif toward and f.ki >= 35.0:
 		f.ki -= 35.0

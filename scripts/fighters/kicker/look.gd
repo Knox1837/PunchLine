@@ -13,18 +13,21 @@ const KICK_INK := Color("0a0814")
 
 ## Ricochet's push off thin air: rings draw in while he coils, then burst.
 static func draw_wind(game: Screen, p) -> void:
+	# Gold when a wall made it cheaper.
+	var coil := Color(1.0, 0.82, 0.3) if p.rico_wall else Color(0.75, 0.95, 1.0)
+	var burst := Color(1.0, 0.88, 0.45) if p.rico_wall else Color(0.85, 0.97, 1.0)
 	if p.state == "power" and p.move == "rico_back" and p.rico_cling > 0:
 		var k: float = p.rico_cling / float(p.RICO_CLING)
 		var at := Vector2(p.x - p.face * 22.0, Sim.FLOOR - p.y - 45.0)
 		for n in 3:
 			var q := fposmod(k * 2.0 + n / 3.0, 1.0)
-			wind_ring(game, at, 100.0 * (1.0 - q) + 14.0, Color(0.75, 0.95, 1.0, q), 2.0 + 4.0 * k)
+			wind_ring(game, at, 100.0 * (1.0 - q) + 14.0, Color(coil, q), 2.0 + 4.0 * k)
 	elif p.state == "attack" and p.move == "ricochet" and p.t < 24:
 		var k: float = p.t / 24.0
 		var at := Vector2(p.rico_from.x - p.face * 22.0, Sim.FLOOR - p.rico_from.y - 45.0)
 		for n in 3:
 			var r: float = 30.0 + (150.0 - n * 40.0) * sqrt(k)
-			wind_ring(game, at + Vector2(p.face * n * 40.0 * k, 0.0), r, Color(0.85, 0.97, 1.0, 1.0 - k), 12.0 * (1.0 - k) + 1.0)
+			wind_ring(game, at + Vector2(p.face * n * 40.0 * k, 0.0), r, Color(burst, 1.0 - k), 12.0 * (1.0 - k) + 1.0)
 		for n in 9:
 			var d := Vector2.from_angle(PI * (0.6 + n * 0.1))   # streaks thrown backwards
 			d.x *= p.face
@@ -190,15 +193,18 @@ static func shape(anim, p) -> void:
 				anim.ribbons.pop_back()
 		return
 	if p.state == "power" and p.move == "rico_back":
-		# A tucked back flip to the wall and straight off it.
-		var wall: bool = p.rico_cling > 0
+		# A tucked back flip, then a kick off thin air.
+		var coiled: bool = p.rico_cling > 0
 		anim.pose = [6, -82, 0, -52, 20, -58, 14, -54, 24, -36, 10, -30]   # stays tucked: he only touches off
-		anim.rot = 0.0 if wall else wrapf(-TAU * minf(1.0, p.t / 22.0), -PI, PI)
+		anim.rot = 0.0 if coiled else wrapf(-TAU * minf(1.0, p.t / 8.0), -PI, PI)
 		return
 	if p.state == "power" and p.move == "leap_land":
 		anim.pose = [12, -62, -2, -30, 30, -18, -20, -40, 30, 0, -22, 0]
 		anim.rot = 0.0
 	if p.state == "attack" and p.move in ["heel_drop", "ricochet"]:
+		if p.move == "ricochet":
+			# Nose down along the dive, level again once it has landed a hit or run out.
+			anim.rot = 0.3 if p.rico_air and p.flying() else 0.0
 		anim.ribbons.push_front([anim.joint(p, 8), anim.joint(p, 10)])
 		if anim.ribbons.size() > 9:
 			anim.ribbons.pop_back()

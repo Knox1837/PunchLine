@@ -75,6 +75,10 @@ static func on_hurt(f) -> void:
 static func on_idle_drain(_f) -> bool:
 	return false
 
+## Jump pressed: true if it was spent following up a move.
+static func on_chase(_f, _foe, _sim) -> bool:
+	return false
+
 ## One of its hits landed unblocked.
 static func on_hit_landed(_att, _foe, _mv: Dictionary) -> void:
 	pass

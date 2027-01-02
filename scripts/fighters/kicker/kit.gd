@@ -29,7 +29,10 @@ const SPECIALS := [
 	["{s}", "Cyclone", "ki", "gap=80 meter=60", "cyclone"],
 	["{s} in the air", "Guillotine", "jump ki@14", "gap=80 meter=60", "guillotine"],
 	["{b} + {s}, full meter", "Eclipse (finisher)", "block+ki", "meter=100", "eclipse"],
-	["away + {s}, wall behind", "Ricochet", "away+ki", "gap=170 meter=60 wall", "ricochet"],
+	["away + {s}", "Ricochet", "away+ki", "gap=250 meter=60", "ricochet"],
+	["away + {s}, wall behind", "Wall Ricochet (30 Ki)", "away+ki", "gap=250 meter=60 wall", "ricochet"],
+	["{j} after a Ricochet hits (15 Ki)", "Ricochet chase", "away+ki jump kick punch? away+punch?", "gap=250 meter=100", "ricochet"],
+	["away + {s} in the air", "Air Ricochet", "jump away+ki@14", "gap=200 meter=60", "ricochet"],
 	["{s} while being hit", "Combo breaker", "ki!", "meter=100 " + BREAKER, "burst"],
 ]
 

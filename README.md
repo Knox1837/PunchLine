@@ -178,9 +178,9 @@ Every strike is a kick and his throw is a leg throw; his hands only hold him up.
 | Cyclone (30 Ki) | Ki; ducks high shots |
 | Guillotine (25 Ki) | Ki in the air; front flip into a heel that slams and bounces them |
 | Eclipse (100 Ki) | block + Ki; finisher cutscene ending in a one-inch punch. Cannot be blocked or parried, so jump the first kick. 30 damage |
-| Ricochet (40 Ki) | away + Ki, near the wall behind him; short flying kick off it; knocks down on a hit, shoves them back through a block |
+| Ricochet (40 Ki; 30 with a wall close behind him) | away + Ki; hops back, kicks off the air behind him and flies forward; knocks down on a hit, shoves them back through a block. In the air it dives down at them. Jump just after a clean hit (15 Ki more) to pop them back up and follow with an air combo |
 
-A Heel Drop that misses or is blocked, or a Ricochet or Guillotine that misses, leaves him stuck
+A Heel Drop or Ricochet that misses or is blocked, or a Guillotine that misses, leaves him stuck
 for a moment.
 
 **Temper** is his Ki. A kick that hits builds 9 and a blocked one 3; the Brawler can
