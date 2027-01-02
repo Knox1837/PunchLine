@@ -136,6 +136,8 @@ static func hud(game: Screen) -> void:
 		var notes: Array[String] = []
 		if told and not p.kit.ki and p.rasengan == 0 and p.shadow >= Ninja.RASEN_COST:
 			notes.append("RASENGAN:  BLOCK + KI")
+		if not p.refills.is_empty() and p.pouch == 0:
+			notes.append("KUNAI  %d s" % ceili(p.refills[0] / 60.0))
 		if p.warp_cd > 0:
 			notes.append("TELEPORT  %d s" % ceili(p.warp_cd / 60.0))
 		if not comboing and not notes.is_empty():

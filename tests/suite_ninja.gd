@@ -71,7 +71,7 @@ func test_the_roster(r) -> void:
 	r.check("a match starts with two Brawlers", sim.fighters.map(func(g): return [g.kit_id, g.hp, g.ki, g.pouch]), [["brawler", 100, 25.0, 0], ["brawler", 100, 25.0, 0]])
 	sim = _match(300.0, 600.0)
 	var f = sim.fighters[0]
-	r.check("the Ninja has less health, no Ki, an empty gauge and a full pouch", [f.kit_id, f.hp, f.max_hp, f.ki, f.shadow, f.pouch], ["ninja", 90, 90, 0.0, 0.0, 2])
+	r.check("the Ninja has less health, no Ki, an empty gauge and a full pouch", [f.kit_id, f.hp, f.max_hp, f.ki, f.shadow, f.pouch], ["ninja", 90, 90, 0.0, 0.0, 1])
 	r.check("its opponent is untouched by the pick", [sim.fighters[1].kit_id, sim.fighters[1].hp], ["brawler", 100])
 	r.check("only the Ninja has a jump to make in the air", [Roster.KITS.brawler.air_jumps, Roster.KITS.ninja.air_jumps], [0, 1])
 	r.check("picking wraps around the roster", [Roster.next_id("brawler"), Roster.next_id("ninja"), Roster.next_id("volt"), Roster.next_id("kicker"), Roster.next_id("cinder")], ["ninja", "volt", "kicker", "cinder", "brawler"])
@@ -113,15 +113,15 @@ func test_every_cut_is_slower_longer_and_heavier(r) -> void:
 func test_ki_button_throws_from_the_pouch(r) -> void:
 	var sim = _match(300.0, 600.0)
 	_play(sim, Weapons.RELEASE - 1, {0: ["ki"]})
-	r.check("Ki winds up a throw", [sim.fighters[0].state, sim.fighters[0].move, sim.thrown.size(), sim.fighters[0].pouch], ["power", "kunai_throw", 0, 2])
+	r.check("Ki winds up a throw", [sim.fighters[0].state, sim.fighters[0].move, sim.thrown.size(), sim.fighters[0].pouch], ["power", "kunai_throw", 0, 1])
 	_play(sim, 1)
-	r.check("the blade leaves the pouch", [sim.thrown.size(), sim.fighters[0].pouch, sim.fighters[0].weapon], [1, 1, ""])
+	r.check("the blade leaves the pouch", [sim.thrown.size(), sim.fighters[0].pouch, sim.fighters[0].weapon], [1, 0, ""])
 	var hits := _of(_play(sim, 60), "weapon_hit")
-	r.check("it lands for less than a kunai that was picked up", [hits.size(), sim.fighters[1].hp], [1, 100 - 7])
+	r.check("the whole volley lands as one hit of 16", [hits.size(), sim.fighters[1].hp], [1, 100 - 16])
 	r.check("and builds no shadow", sim.fighters[0].shadow, 0.0)
 	sim = _match(300.0, 600.0)
 	_play(sim, 60, {0: ["ki"]}, {-1: ["block"]})
-	r.check("a blocked one chips for 1", sim.fighters[1].hp, 99)
+	r.check("a blocked one chips for 3", sim.fighters[1].hp, 97)
 
 ## Throws one kunai and runs until it has landed.
 func _land_kunai(sim, red: Array = []) -> void:
@@ -135,7 +135,7 @@ func test_a_rasengan_is_formed_with_block_and_ki(r) -> void:
 	var blue = sim.fighters[0]
 	blue.shadow = 50.0
 	_play(sim, Ninja.RASEN_FORM, {0: ["block", "ki"]})
-	r.check("block + Ki forms it, for shadow", [blue.rasengan > 0, blue.shadow, blue.pouch], [true, 50.0 - Ninja.RASEN_COST, 2])
+	r.check("block + Ki forms it, for shadow", [blue.rasengan > 0, blue.shadow, blue.pouch], [true, 50.0 - Ninja.RASEN_COST, 1])
 	H.idle(sim, Ninja.RASEN_HOLD)
 	r.check("it does not last", blue.rasengan, 0)
 	sim = _match(300.0, 370.0)
@@ -160,7 +160,7 @@ func test_the_rasengan_combos_out_of_a_teleport(r) -> void:
 	var blue = sim.fighters[0]
 	blue.rasengan = Ninja.RASEN_HOLD
 	_land_kunai(sim, ["block"])
-	r.check("kunai are thrown with it in hand", [sim.fighters[1].hp, blue.rasengan > 0], [99, true])
+	r.check("kunai are thrown with it in hand", [sim.fighters[1].hp, blue.rasengan > 0], [97, true])
 	var seen := _play(sim, 40, {0: ["ki"], 8: ["punch"]})
 	var hits := _of(seen, "hit")
 	r.check("guard dropped: teleport, then punch, and it lands", hits.map(func(ev): return [ev.move, ev.blocked]), [["rasengan", false]])
@@ -182,7 +182,7 @@ func test_an_unguarded_kunai_with_a_rasengan_in_hand_sets_off_the_ambush(r) -> v
 		r.check("foe at %d: the Ninja appears above and behind" % x, [(blue.x - red.x) * red.face, blue.y - red.y, blue.face], [-Ninja.MARK_STEP, Ninja.MARK_HEIGHT, red.face])
 		var seen := _play(sim, Ninja.MARK_CUT - Ninja.MARK_WARP)
 		var hits := _of(seen, "hit")
-		r.check("foe at %d: and the Rasengan lands as the second hit" % x, [hits.map(func(ev): return [ev.move, ev.blocked, ev.combo]), red.hp, blue.rasengan, sim.cine], [[["air_rasengan", false, 2]], 100 - 7 - 16, 0, {}])
+		r.check("foe at %d: and the Rasengan lands as the second hit" % x, [hits.map(func(ev): return [ev.move, ev.blocked, ev.combo]), red.hp, blue.rasengan, sim.cine], [[["air_rasengan", false, 2]], 100 - 16 - 16, 0, {}])
 
 func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
 	for red in [[], ["block"]]:
@@ -201,7 +201,7 @@ func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
 				# Blue threw from the left, so behind is the right. A guard turns to follow.
 				gap = blue.x - foe.x
 				facing = blue.face
-		r.check("%s: Ki teleports there instead of throwing" % title, [_of(seen, "warp").size(), _of(seen, "weapon_throw").size(), blue.pouch], [1, 0, 1])
+		r.check("%s: Ki teleports there instead of throwing" % title, [_of(seen, "warp").size(), _of(seen, "weapon_throw").size(), blue.pouch], [1, 0, 0])
 		r.check("%s: the Ninja is behind the foe, facing its back" % title, [absf(gap - Ninja.WARP_STEP) < 8.0, facing], [true, -1])
 
 func test_the_teleport_has_a_window_and_a_cooldown(r) -> void:
@@ -209,6 +209,7 @@ func test_the_teleport_has_a_window_and_a_cooldown(r) -> void:
 	var blue = sim.fighters[0]
 	_land_kunai(sim)
 	H.idle(sim, sim.freeze + Ninja.WARP_WINDOW)
+	blue.pouch = 1
 	var seen := _play(sim, 2, {0: ["ki"]})
 	r.check("too late, Ki just throws again", [_of(seen, "warp").size(), blue.move, blue.x], [0, "kunai_throw", 150.0])
 	sim = _match(150.0, 600.0)
@@ -217,6 +218,7 @@ func test_the_teleport_has_a_window_and_a_cooldown(r) -> void:
 	_play(sim, 40, {10: ["ki"]})
 	r.check("using it starts the cooldown", blue.warp_cd > 0, true)
 	blue.x = 150.0
+	blue.pouch = 1
 	_land_kunai(sim)
 	r.check("so the next kunai offers nothing", [blue.warp, blue.can_warp()], [0, false])
 
@@ -226,24 +228,27 @@ func test_only_the_ninja_teleports(r) -> void:
 	_play(sim, 40, {0: ["punch"]})
 	r.check("a Brawler's kunai offers no teleport", [sim.fighters[1].hp, sim.fighters[0].warp], [90, 0])
 
-func test_each_kunai_returns_on_its_own_timer(r) -> void:
+func test_the_kunai_returns_after_ten_seconds(r) -> void:
 	var sim = _match(100.0, 800.0)
-	sim.fighters[1].grace = 400   # the blades fly through, so nothing pauses the clock
+	sim.fighters[1].grace = 900   # the blades fly through, so nothing pauses the clock
 	var refill := int(Roster.KITS.ninja.refill)
-	var second := 30
-	_play(sim, second + Weapons.RELEASE, {0: ["ki"], second: ["ki"]})
-	r.check("two throws empty the pouch", [sim.fighters[0].pouch, sim.fighters[0].refills.size()], [0, 2])
+	_play(sim, Weapons.RELEASE, {0: ["ki"]})
+	r.check("one throw empties the pouch", [refill, sim.fighters[0].pouch, sim.fighters[0].refills.size()], [600, 0, 1])
 	_play(sim, 30, {20: ["ki"]})
-	r.check("an empty pouch throws nothing", [sim.fighters[0].state, sim.fighters[0].pouch, sim.fighters[0].refills.size()], ["normal", 0, 2])
-	var at := second + Weapons.RELEASE + 30
-	_play(sim, Weapons.RELEASE + refill - 1 - at)
-	r.check("nothing is back before its time", sim.fighters[0].pouch, 0)
+	r.check("an empty pouch throws nothing", [sim.fighters[0].state, sim.fighters[0].refills.size()], ["normal", 1])
+	_play(sim, refill - 31)
+	r.check("it is not back before its time", sim.fighters[0].pouch, 0)
 	_play(sim, 1)
-	r.check("the first returns 5 s after it was thrown", sim.fighters[0].pouch, 1)
-	_play(sim, second - 1)
-	r.check("the second is still on its way", sim.fighters[0].pouch, 1)
-	_play(sim, 1)
-	r.check("and returns 5 s after its own throw", [sim.fighters[0].pouch, sim.fighters[0].refills], [2, []])
+	r.check("and returns 10 s after it was thrown", [sim.fighters[0].pouch, sim.fighters[0].refills], [1, []])
+
+func test_the_volley_is_hard_to_jump(r) -> void:
+	var clean := []
+	for at in 60:
+		var sim = _match(250.0, 600.0)
+		_play(sim, 100, {0: ["ki"]}, {at: ["jump"]})
+		if sim.fighters[1].hp == 100:
+			clean.append(at)
+	r.check("only a few jump timings clear it (%s)" % str(clean), clean.size() > 0 and clean.size() <= 8, true)
 
 func test_flash_cut_takes_the_key_from_the_teleport(r) -> void:
 	for spec in [["right", "flash_cut", Ninja.FLASH_COST], ["left", "clone_cast", Ninja.FULL]]:
@@ -274,11 +279,11 @@ func test_a_kunai_drop_refills_the_pouch(r) -> void:
 	var f = sim.fighters[0]
 	sim.items.append(_item("kunai", 200.0))
 	H.idle(sim, 1)
-	r.check("a full pouch leaves the kunai lying", [sim.items.size(), f.pouch, f.weapon], [1, 2, ""])
+	r.check("a full pouch leaves the kunai lying", [sim.items.size(), f.pouch, f.weapon], [1, 1, ""])
 	f.pouch = 0
 	f.refills = [120, 240]
 	H.idle(sim, 1)
-	r.check("an empty one is filled at once", [sim.items.size(), f.pouch, f.refills, f.weapon], [0, 2, [], ""])
+	r.check("an empty one is filled at once", [sim.items.size(), f.pouch, f.refills, f.weapon], [0, 1, [], ""])
 
 # --- the shadow gauge --------------------------------------------------------
 
@@ -767,8 +772,8 @@ func test_bot_knows_what_a_ninja_needs(r) -> void:
 		sim.items = [_item(kind, 300.0)]
 		return AI.new()._wanted_item(f, sim.fighters[1], sim) != null
 	r.check("a full pouch needs no kunai", wants.call("kunai"), false)
-	f.pouch = 1
-	r.check("a pouch with one missing does", wants.call("kunai"), true)
+	f.pouch = 0
+	r.check("an empty pouch does", wants.call("kunai"), true)
 	r.check("an empty gauge wants the orb", wants.call("orb"), true)
 	f.shadow = 60.0
 	r.check("a well-filled one does not", wants.call("orb"), false)

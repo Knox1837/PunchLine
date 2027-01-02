@@ -12,6 +12,7 @@ const Clash := Screen.Clash
 const SHADOW := Screen.SHADOW
 const Figure := preload("res://scripts/view/figure.gd")
 const Props := preload("res://scripts/view/props.gd")
+const Sakura := preload("res://scripts/fighters/ninja/sakura.gd")
 
 static func animate(game: Screen) -> void:
 	for ev in game.sim.events:
@@ -282,6 +283,7 @@ static func effects(game: Screen) -> void:
 				var v := Vector2.from_angle(randf() * TAU) * randf_range(4.0, 9.0)
 				game.sparks.append({"at": at, "v": v, "life": 14, "cool": true})
 			game.shake = maxf(game.shake, 4.0)
+	Sakura.effects(game)
 	for q in game.sparks:
 		q.at += q.v
 		q.v *= 0.88

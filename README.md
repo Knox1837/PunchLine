@@ -283,7 +283,7 @@ numbers are data in its `kit.gd` under `scripts/fighters`.
 | Health | 100 | 90 |
 | Punches | Fists | Katana cuts |
 | Jumps | One | Two |
-| Ki button | Ki powers | Throws a kunai from a pouch of two |
+| Ki button | Ki powers | Throws a volley of one kunai and four shuriken |
 | Meter | Ki | Shadow gauge |
 | Special | Spirit Bomb | Shadow Clone |
 | Combo breaker | 35 Ki | Substitution, once every 12 s |
@@ -296,16 +296,19 @@ further than the punch it replaces and does 1 to 3 more damage, but lands 2 tick
 later and takes 2 to 3 ticks longer to recover. The Ninja has no Ki, so none of
 the Ki powers.
 
-**The pouch** holds two kunai, thrown with Ki while standing. Each comes back
-5 s after it is thrown. A pouch kunai does 7 damage, or 1 through a block. A
-kunai drop is taken only when the pouch is short, and fills it at once.
+**The pouch** holds one kunai. Ki while standing throws it together with four
+shuriken: the kunai flies level and the shuriken spiral round it, shedding sakura
+petals, and cover from shin to shoulder height. The volley is
+one attack: it does 16 damage, or 3 through a block, and it is hard (not
+impossible) to jump. The kunai comes back 10 s after it is thrown. Picking up a
+kunai drop refills the pouch at once.
 
-**Teleport:** when a kunai the Ninja threw (from the pouch or picked up) hits
+**Teleport:** when a kunai the Ninja threw (the volley or a picked-up one) hits
 the opponent or is blocked, press Ki within 0.75 s to vanish and reappear behind
 them, at their height. With their back to a wall, they are moved out to make
 room. This works while still finishing the throw. A Ki press that asks for a
 Flash Cut, Shadow Clone or Rasengan does that instead and gives up the teleport.
-The Ninja needs a moment to arrive and is not protected while doing so. A kunai
+The Ninja needs a moment to arrive and is not protected while doing so. A throw
 that misses, or strikes a shadow clone, offers nothing. After a teleport none is
 offered for 6 s (half that during Overdrive).
 
@@ -340,7 +343,7 @@ a clone close behind you. Its hits count toward the 7-hit cap.
 The clone lasts 5 s and has 14 health of its own, shown in a bar over its head.
 A strike that reaches it does its usual damage to the clone, stops whatever it
 was doing and leaves it reeling for about a quarter of a second, in which it
-repeats nothing. A kunai does its 10 to it (7 from a pouch), a Ki blast or a
+repeats nothing. A kunai does its 10 to it (16 for a volley), a Ki blast or a
 snowball 5, and each is used up on it. So a three-hit string ends a clone, as do
 two kunai, and only the Ninja's own cleave or Rasengan does it in one. It still goes at once if
 it is parried, if a Kamehameha reaches it, or if the Ninja is launched or

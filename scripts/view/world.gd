@@ -17,6 +17,7 @@ const Props := preload("res://scripts/view/props.gd")
 const Figure := preload("res://scripts/view/figure.gd")
 const Cinematics := preload("res://scripts/view/cinematics.gd")
 const CinderGlow := preload("res://scripts/fighters/cinder/glow.gd")
+const Sakura := preload("res://scripts/fighters/ninja/sakura.gd")
 
 static func world_fx(game: Screen) -> void:
 	for it in game.sim.items:
@@ -57,7 +58,10 @@ static func world_fx(game: Screen) -> void:
 		var p = game.sim.fighters[i]
 		# The weapon in hand, point up until it is thrown.
 		if p.weapon != "" or (p.state == "power" and p.move == "kunai_throw" and p.t < Weapons.RELEASE):
-			Props.kunai(game, game.anims[i].joint(p, 4), Vector2(p.face * 0.5, -0.866))
+			var grip: Vector2 = game.anims[i].joint(p, 4)
+			if p.weapon == "":   # from the pouch, and the shuriken with it
+				Sakura.fan(game, grip, p.face)
+			Props.kunai(game, grip, Vector2(p.face * 0.5, -0.866))
 		# The Rasengan in the free hand: growing as it forms, flickering as it fades.
 		var forming: bool = p.state == "power" and p.move == "rasengan_form"
 		var thrusting: bool = p.state == "attack" and p.move in ["rasengan", "air_rasengan"] \
@@ -68,7 +72,11 @@ static func world_fx(game: Screen) -> void:
 			Props.rasengan(game, game.anims[i].joint(p, 6), 17.0)
 		elif p.rasengan > 60 or (p.rasengan > 0 and (p.rasengan / 4) % 2 == 0):
 			Props.rasengan(game, game.anims[i].joint(p, 6), 12.0)
+	Sakura.petals(game)
 	for b in game.sim.thrown:
+		if b.kind == "volley":
+			Sakura.volley(game, b)
+			continue
 		var at := Vector2(b.x, Sim.FLOOR - b.y)
 		var d := Vector2(signf(b.vx), 0.0)
 		game.draw_line(at - d * 46.0, at - d * 16.0, Color(1, 1, 1, 0.35), 2.0)

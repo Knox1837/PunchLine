@@ -1,8 +1,8 @@
 extends "res://scripts/fighters/rules.gd"
-## The Ninja's own rules. It has no Ki: the Ki button throws a kunai from the
-## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the
-## combo breaker is a Substitution on a cooldown. A kunai that lands can be
-## teleported in behind.
+## The Ninja's own rules. It has no Ki: the Ki button throws a volley from its
+## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the combo
+## breaker is a Substitution on a cooldown. A volley that lands can be teleported
+## in behind.
 
 const Moves := preload("res://scripts/sim/moves.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
@@ -298,7 +298,8 @@ static func _shot(sim, c: Dictionary, foe) -> int:
 		return HP
 	for flying in [sim.projectiles, sim.snowballs, sim.thrown]:
 		for b in flying:
-			if b.owner != c.owner and absf(b.x - body.x) < WIDTH and b.y <= body.body_top():
+			var spots: Array = Weapons.blades(b) if b.has("kind") else [Vector2(b.x, b.y)]
+			if b.owner != c.owner and spots.any(func(at): return absf(at.x - body.x) < WIDTH and at.y <= body.body_top()):
 				flying.erase(b)
 				return int(b.get("dmg", SHOT))
 	return 0

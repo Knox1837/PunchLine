@@ -45,6 +45,7 @@ func _new_round() -> void:
 	anims = [Anim.new(), Anim.new()]
 	shades = {}
 	puffs = []
+	petals = []
 	logs = []
 	streaks = []
 	found = [0, 0]
