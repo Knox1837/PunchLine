@@ -222,8 +222,8 @@ func update(inp: Dictionary, foe, sim) -> void:
 					vy = -RICO_DIVE if rico_air else 0.0
 				y = maxf(0.0, y + vy)
 				if y <= 0.0:
-					# Only the Heel Drop is also punished for being blocked.
-					var whiffed: bool = not connected and not (guarded and move != "heel_drop")
+					# The Heel Drop and Ricochet are also punished for being blocked.
+					var whiffed: bool = not connected and not (guarded and move == "guillotine")
 					var stuck: bool = move in ["heel_drop", "ricochet", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
 					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
 					state = "power" if stuck else "normal"

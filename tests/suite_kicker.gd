@@ -74,7 +74,19 @@ func test_blocked_ricochet(r) -> void:
 	H.run(sim, ["left", "ki"], ["block"], 1)
 	H.run(sim, [], ["block"], 120)
 	r.check("blocked, it still hurts and shoves", [foe.hp < 100, foe.x > 90.0], [true, true])
-	r.check("and nobody is left stuck or down", [sim.fighters[0].state, foe.state], ["normal", "normal"])
+	r.check("and both have recovered", [sim.fighters[0].state, foe.state], ["normal", "normal"])
+
+func test_blocked_ricochet_leaves_him_stuck(r) -> void:
+	var sim = _sim()
+	var f = sim.fighters[0]
+	sim.fighters[1].x = 550.0
+	f.ki = 100.0
+	H.run(sim, ["left", "ki"], ["block"], 1)
+	var stuck := false
+	for i in 120:
+		H.run(sim, [], ["block"], 1)
+		stuck = stuck or f.move == "leap_land"
+	r.check("a blocked Ricochet leaves him stuck", stuck, true)
 
 func test_blocking_takes_less_than_getting_hit(r) -> void:
 	for gap in [150.0, 250.0, 350.0]:
