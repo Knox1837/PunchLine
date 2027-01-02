@@ -20,6 +20,7 @@ const STALL_LIMIT := 150  # ticks (2.5 s) without any damage
 const GEYSER_LEAD := 50   # ticks before an eruption that the bot starts to mind it
 const GEYSER_MARGIN := 20.0  # how far past the column's edge counts as clear
 const GEYSER_DASH := 150.0   # a dash from closer than this could end in the column
+const RAIN_MARGIN := 10.0     # how far past a Petal Rain's mark counts as clear
 const SNOW_NEAR := 170.0   # closer than this the foe can punish a snowball's wind-up
 const SNOW_FAR := 400.0    # a snowball lands before it travels further than this
 const KUNAI_NEAR := 110.0  # closer than this a jab beats the kunai's wind-up
@@ -48,11 +49,45 @@ var guard_ball := false
 var charge_to := 0.6      # how full to charge a Kamehameha before letting go
 var seen_power := ""      # foe's power we've already rolled a defence for
 var guard_power := false
+var seen_rain = null       # Petal Rain we've already rolled for
+var mind_rain := false
 var rolled_warp := false   # already decided whether to take the teleport on offer
 var rolled_stale := false  # already decided whether to flip out of this repeat
 
 func read(me, foe, sim = null) -> Dictionary:
-	return _mind_hazard(me, sim, _decide(me, foe, sim))
+	return _mind_hazard(me, sim, _mind_rain(me, sim, _decide(me, foe, sim)))
+
+## Gets off the floor a Petal Rain has marked; no guard stops it. One roll for
+## each rain, by difficulty.
+func _mind_rain(me, sim, inp: Dictionary) -> Dictionary:
+	if sim == null:
+		return inp
+	for r in sim.rains:
+		if r.done or r.owner == sim.idx_of(me):
+			continue
+		if not is_same(r, seen_rain):
+			seen_rain = r
+			mind_rain = randf() < LEVELS[level].block
+		if not mind_rain:
+			continue
+		var off: float = me.x - r.x
+		var clear: float = Ninja.RAIN_REACH + RAIN_MARGIN
+		var out := 1.0 if off >= 0.0 else -1.0
+		if absf(off) > clear:
+			if absf(off) > clear + me.WALK:
+				return inp
+			inp = inp.duplicate()
+			inp["left" if out > 0.0 else "right"] = false
+			return inp
+		# Out the near side, or the far one when a wall is in the way.
+		var walk: float = me.WALK * me.speed() * (Ninja.RAIN_WARN + Ninja.RAIN_LAND - r.t)
+		for side in [out, -out]:
+			var edge: float = r.x + side * clear
+			if absf(edge - me.x) <= walk and edge > me.LEFT + me.MARGIN and edge < me.WIDTH - me.MARGIN:
+				return _keys(["right" if side > 0.0 else "left"])
+		# Too late to get clear: run for it all the same.
+		return _keys(["right" if out > 0.0 else "left"])
+	return inp
 
 ## Keeps the bot out of a geyser that is about to erupt: it leaves if it is
 ## inside, and does not walk or dash into it from outside.

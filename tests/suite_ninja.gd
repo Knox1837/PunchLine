@@ -365,6 +365,27 @@ func test_the_petal_rain_hurts_a_clone(r) -> void:
 	seen.append_array(_play(sim, RAIN_OUT))
 	r.check("a clone under it is cut down", [_of(seen, "clone_end").map(func(ev): return ev.struck), sim.clones.size()], [[true], 0])
 
+func test_the_bot_gets_out_of_the_petal_rain(r) -> void:
+	for x in [420.0, Sim.WIDTH - Sim.MARGIN, 0.0]:
+		var cornered: bool = x == 0.0
+		var at: float = Sim.LEFT + Sim.MARGIN if cornered else x
+		var sim = _match(at + (120.0 if cornered else -120.0), at)
+		var red = sim.fighters[1]
+		var bot = AI.new()
+		_cast_rain(sim)
+		for i in RAIN_OUT:
+			sim.step([H.inp([]), bot._mind_rain(red, sim, Sim.no_input())])
+			bot.mind_rain = true   # whatever the roll was
+		r.check("from %d the CPU walks clear" % at, red.hp, 100)
+	var late = _match(300.0, 420.0)
+	var caught = AI.new()
+	_cast_rain(late)
+	_play(late, Ninja.RAIN_CUT + Ninja.RAIN_WARN - 8)
+	caught._mind_rain(late.fighters[1], late, Sim.no_input())
+	caught.mind_rain = true
+	var keys: Dictionary = caught._mind_rain(late.fighters[1], late, Sim.no_input())
+	r.check("with no time left it runs all the same", [keys.right, keys.block], [true, false])
+
 # --- the shadow gauge --------------------------------------------------------
 
 func test_shadow_builds_from_sword_hits_only(r) -> void:
