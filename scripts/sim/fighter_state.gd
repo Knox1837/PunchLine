@@ -144,7 +144,6 @@ var rico_from := Vector2.ZERO   # where he pushed off, for the wind burst
 var rico_cling := 0
 var sub_cd := 0           # ticks until the Substitution is ready again
 var warp := 0             # ticks left to teleport to a kunai that landed
-var warp_dir := 1         # the way that kunai was flying
 var warp_cd := 0          # ticks until a teleport can be offered again
 var rasengan := 0         # ticks left on the Rasengan in hand, if one is formed
 var recover_asked := false   # jump was tapped in time during this launch

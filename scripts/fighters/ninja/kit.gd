@@ -27,7 +27,7 @@ const AIR_NAMES := ["Air slash", "Air kick", "Air lunge", "Air spin", "Air flip"
 
 const SPECIALS := [
 	["{s}", "Throw a kunai", "ki", "gap=300", "kunai_throw"],
-	["{s} after a kunai lands", "Teleport to it", "ki ki?", "gap=300", "warp"],
+	["{s} after a kunai lands", "Teleport behind them", "ki ki?", "gap=300", "warp"],
 	["toward + {s}", "Flash Cut", "toward+ki", "gap=200 meter=100", "flash_cut"],
 	["away + {s}, full gauge", "Shadow Clone", "away+ki wait@40 punch punch punch", "gap=70 meter=100", "clone"],
 	["{b} + {s}, then {p}", "Rasengan", "block+ki punch", "meter=100", "rasengan"],

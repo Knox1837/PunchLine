@@ -2,7 +2,7 @@ extends "res://scripts/fighters/rules.gd"
 ## The Ninja's own rules. It has no Ki: the Ki button throws a kunai from the
 ## pouch, sword hits fill a shadow gauge that buys a Shadow Clone, and the
 ## combo breaker is a Substitution on a cooldown. A kunai that lands can be
-## teleported to.
+## teleported in behind.
 
 const Moves := preload("res://scripts/sim/moves.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
@@ -20,7 +20,7 @@ const SUB_STOP := 10       # ticks everything holds still on the swap, so the ey
 
 const WARP_WINDOW := 45    # ticks after a kunai lands in which Ki teleports to it
 const WARP_COOLDOWN := 360 # ticks (6 s) before another teleport is offered
-const WARP_STEP := 55.0    # how far from the foe the Ninja appears, on the side the kunai struck
+const WARP_STEP := 55.0    # how far behind the foe the Ninja appears
 const WARP_TICKS := 6      # ticks spent arriving, unable to act
 
 const RASEN_COST := 35.0   # shadow a Rasengan takes, spent once it has formed
@@ -66,23 +66,29 @@ const FLASH_FOLLOW := 15  # tick of the move the follow-through pose sits on
 const FLASH_LAUNCH := Vector2(1.2, -7.0)   # a clean cut knocks the foe down
 const FLASH_BEHIND := 70.0 # where the Ninja comes out behind the foe
 
+## The shadow power a Ki press asks for with the keys held beside it, if the
+## gauge can pay. With a Rasengan in hand there is none: Ki only throws.
+static func special(f, inp: Dictionary, sim) -> String:
+	if f.rasengan > 0:
+		return ""
+	if inp.get("block", false) and f.shadow >= RASEN_COST:
+		return "rasengan_form"
+	if inp.get("left" if f.face == 1 else "right", false) and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
+		return "clone_cast"
+	if inp.get("right" if f.face == 1 else "left", false) and f.shadow >= FLASH_COST:
+		return "flash_cut"
+	return ""
+
 ## The Ki button, pressed while free to act.
 static func press(f, inp: Dictionary, sim) -> void:
 	if f.state != "normal" or f.y > 0.0:
 		return
-	var back: bool = inp.get("left" if f.face == 1 else "right", false)
-	# With a Rasengan in hand, Ki only throws: the teleport is set up with it.
-	var free: bool = f.rasengan == 0
-	if free and inp.get("block", false) and f.shadow >= RASEN_COST:
-		f.start_move("rasengan_form")
+	var move := special(f, inp, sim)
+	if move != "":
+		f.warp = 0
+		f.start_move(move)
 		f.state = "power"
-	elif free and back and f.shadow >= FULL and sim.clone_of(sim.idx_of(f)) == null:
-		f.start_move("clone_cast")
-		f.state = "power"
-	elif free and inp.get("right" if f.face == 1 else "left", false) and f.shadow >= FLASH_COST:
-		f.start_move("flash_cut")
-		f.state = "power"
-	elif f.pouch > 0 or (not free and f.weapon != ""):
+	elif f.pouch > 0 or (f.rasengan > 0 and f.weapon != ""):
 		Weapons.wind_up(f)
 
 ## The Rasengan is ready in the hand. Called by powers.gd on tick RASEN_FORM.
@@ -120,16 +126,19 @@ static func ambush(sim) -> void:
 	elif t == MARK_STRIKE:
 		sim.emit({"type": "mark_strike", "i": 1 - i})
 
-## A thrown kunai has hit the foe or its guard, flying in direction dir.
-static func mark(f, dir: int) -> void:
+## A thrown kunai has hit the foe or its guard.
+static func mark(f) -> void:
 	if f.warp_cd == 0:
 		f.warp = WARP_WINDOW
-		f.warp_dir = dir
 
-## Vanishes and reappears beside the foe the kunai landed on, at its height.
+## Vanishes and reappears behind the foe the kunai landed on, at its height.
 static func warp(f, foe, sim) -> void:
 	var ev := {"type": "warp", "i": sim.idx_of(f), "x": f.x, "y": f.y}
-	f.x = clampf(foe.x - f.warp_dir * WARP_STEP, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	var behind: float = foe.x - foe.face * WARP_STEP
+	# With its back to a wall, the foe is moved out far enough to get behind it.
+	var to: float = clampf(behind, f.LEFT + f.MARGIN, f.WIDTH - f.MARGIN)
+	foe.x += to - behind
+	f.x = to
 	f.y = foe.y
 	f.vx = 0.0
 	f.vy = 0.0
@@ -296,8 +305,14 @@ static func _shot(sim, c: Dictionary, foe) -> int:
 
 # --- The sim's hooks ---
 
-static func on_ki_first(f, _inp: Dictionary, foe, sim) -> int:
-	if not f.can_warp():
+static func on_ki_first(f, inp: Dictionary, foe, sim) -> int:
+	# A shadow power cuts the tail of a throw short.
+	if f.state == "power" and f.move == "kunai_throw" and f.t >= Weapons.RELEASE and special(f, inp, sim) != "":
+		f.state = "normal"
+		f.move = ""
+		f.t = 0
+	# And on the ground one takes the key from the teleport.
+	if not f.can_warp() or (f.y <= 0.0 and special(f, inp, sim) != ""):
 		return NOT_MINE
 	warp(f, foe, sim)
 	return TAKEN

@@ -194,12 +194,15 @@ func test_ki_teleports_to_a_kunai_that_lands(r) -> void:
 		var foe = sim.fighters[1]
 		var seen := []
 		var gap := 0.0
+		var facing := 0
 		for i in 10:
 			seen.append_array(_play(sim, 1, {0: ["ki"]} if i == 0 else {}, {-1: red}))
 			if gap == 0.0 and not _of(seen, "warp").is_empty():
-				gap = foe.x - blue.x
+				# Blue threw from the left, so behind is the right. A guard turns to follow.
+				gap = blue.x - foe.x
+				facing = blue.face
 		r.check("%s: Ki teleports there instead of throwing" % title, [_of(seen, "warp").size(), _of(seen, "weapon_throw").size(), blue.pouch], [1, 0, 1])
-		r.check("%s: the Ninja is beside the foe, facing it" % title, [absf(gap - Ninja.WARP_STEP) < 8.0, blue.face], [true, 1])
+		r.check("%s: the Ninja is behind the foe, facing its back" % title, [absf(gap - Ninja.WARP_STEP) < 8.0, facing], [true, -1])
 
 func test_the_teleport_has_a_window_and_a_cooldown(r) -> void:
 	var sim = _match(150.0, 600.0)
@@ -241,6 +244,30 @@ func test_each_kunai_returns_on_its_own_timer(r) -> void:
 	r.check("the second is still on its way", sim.fighters[0].pouch, 1)
 	_play(sim, 1)
 	r.check("and returns 5 s after its own throw", [sim.fighters[0].pouch, sim.fighters[0].refills], [2, []])
+
+func test_flash_cut_takes_the_key_from_the_teleport(r) -> void:
+	for spec in [["right", "flash_cut", Ninja.FLASH_COST], ["left", "clone_cast", Ninja.FULL]]:
+		var sim = _match(150.0, 600.0)
+		var blue = sim.fighters[0]
+		blue.shadow = spec[2]
+		_land_kunai(sim)
+		H.idle(sim, sim.freeze)
+		var seen := _play(sim, 3, {0: [spec[0], "ki"]})
+		r.check("%s + Ki after a hit starts %s, not a teleport" % spec.slice(0, 2), [blue.move, _of(seen, "warp").size(), blue.warp], [spec[1], 0, 0])
+	var poor = _match(150.0, 600.0)
+	_land_kunai(poor)
+	H.idle(poor, poor.freeze)
+	r.check("with no gauge for it, the press still teleports", _of(_play(poor, 3, {0: ["right", "ki"]}), "warp").size(), 1)
+
+func test_a_teleport_behind_a_cornered_foe_makes_room(r) -> void:
+	var sim = _match(450.0, Sim.LEFT + Sim.MARGIN)
+	H.idle(sim, 1)
+	_land_kunai(sim)
+	H.idle(sim, sim.freeze)
+	_play(sim, 2, {0: ["ki"]})
+	var blue = sim.fighters[0]
+	var red = sim.fighters[1]
+	r.check("the Ninja is still behind", (blue.x - red.x) * red.face < 0.0, true)
 
 func test_a_kunai_drop_refills_the_pouch(r) -> void:
 	var sim = _match(200.0, 870.0)

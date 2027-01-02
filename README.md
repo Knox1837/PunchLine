@@ -147,7 +147,7 @@ The host is Blue and the guest is Red. Both use Blue's keys (`A` `D` `S`, `Space
 | Snowball (Frozen Lake only) | block + punch |
 | Throw a kunai you are holding | punch, standing |
 | Double jump (Ninja) | jump again in the air |
-| Teleport to your kunai (Ninja) | Ki just after it hits or is blocked |
+| Teleport behind them after your kunai (Ninja) | Ki just after it hits or is blocked |
 | Rasengan (Ninja) | block + Ki to form it, then punch |
 | Combo breaker | Ki while being hit (Brawler: costs 35 Ki; Ninja: once every 12 s) |
 
@@ -300,12 +300,13 @@ the Ki powers.
 5 s after it is thrown. A pouch kunai does 7 damage, or 1 through a block. A
 kunai drop is taken only when the pouch is short, and fills it at once.
 
-**Teleport:** when a kunai the Ninja threw (from the pouch or picked up) hits the
-opponent or is blocked, press Ki within 0.75 s to vanish and reappear beside them,
-on the side the kunai struck, at their height. This works while still finishing
-the throw, and takes the place of anything else Ki would do in that moment. The
-Ninja needs a moment to arrive and is not protected while doing so. A kunai that
-misses, or strikes a shadow clone, offers nothing. After a teleport none is
+**Teleport:** when a kunai the Ninja threw (from the pouch or picked up) hits
+the opponent or is blocked, press Ki within 0.75 s to vanish and reappear behind
+them, at their height. With their back to a wall, they are moved out to make
+room. This works while still finishing the throw. A Ki press that asks for a
+Flash Cut, Shadow Clone or Rasengan does that instead and gives up the teleport.
+The Ninja needs a moment to arrive and is not protected while doing so. A kunai
+that misses, or strikes a shadow clone, offers nothing. After a teleport none is
 offered for 6 s (half that during Overdrive).
 
 **Rasengan** is block + Ki with at least 35 shadow (below that Ki still throws a

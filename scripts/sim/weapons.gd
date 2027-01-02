@@ -88,7 +88,7 @@ static func _hit(sim, b: Dictionary, foe) -> void:
 		foe.count_hit(dir, sim)
 	var owner = sim.fighters[b.owner]
 	if not owner.kit.ki:
-		Ninja.mark(owner, dir)
+		Ninja.mark(owner)
 		# A strike after the teleport carries this string on.
 		if not blocked:
 			owner.combo = owner.combo + 1 if reeling else 1
