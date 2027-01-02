@@ -48,14 +48,11 @@ func test_ricochet(r) -> void:
 	var sim = _sim()
 	var f = sim.fighters[0]
 	f.ki = 100.0
-	r.check("too far from the wall for a Ricochet", f.near_back_wall(), false)
-	f.x = -100.0
-	sim.fighters[1].x = 50.0
 	H.run(sim, ["left", "ki"], [], 1)
 	r.check("away + Ki starts the Ricochet", [f.move, f.ki < 61.0], ["rico_back", true])
 	for i in 120:
 		H.idle(sim, 1)
-	r.check("it flies in and hits", sim.fighters[1].hp < 100, true)
+	r.check("from mid stage it flies in and hits", sim.fighters[1].hp < 100, true)
 
 func test_ricochet_from_against_the_wall(r) -> void:
 	var sim = _sim()
@@ -102,6 +99,22 @@ func test_ricochet_knocks_down(r) -> void:
 		H.idle(sim, 1)
 		downed = downed or foe.state == "down"
 	r.check("a clean hit knocks them down", downed, true)
+
+func test_wall_ricochet_is_cheaper(r) -> void:
+	for side in [1, -1]:
+		var sim = _sim()
+		var f = sim.fighters[0]
+		var foe = sim.fighters[1]
+		f.x = f.LEFT + f.MARGIN + 50.0 if side > 0 else f.WIDTH - f.MARGIN - 50.0
+		foe.x = f.x + side * 250.0
+		H.idle(sim, 1)   # let him turn to face the foe
+		f.ki = 30.0
+		H.run(sim, ["left" if side > 0 else "right", "ki"], [], 1)
+		r.check("30 Ki is enough by the wall, side %d" % side, [f.move, f.ki, f.rico_wall], ["rico_back", 0.0, true])
+	var sim = _sim()
+	sim.fighters[0].ki = 35.0
+	H.run(sim, ["left", "ki"], [], 1)
+	r.check("35 Ki is not enough mid stage", sim.fighters[0].move, "cyclone")
 
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],

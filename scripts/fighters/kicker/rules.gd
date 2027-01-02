@@ -27,14 +27,12 @@ static func _tick_leap(f, kick: bool) -> void:
 		f.vy = 0.0
 		f.halt()
 
-## Ricochet: spring back to the wall behind, cling, then kick off it.
+## Ricochet: hop back, coil in mid air, then kick off the air behind him.
 ## He can be hit out of any of it.
 static func _tick_rico(f) -> void:
 	f.t += 1
-	var at_wall: bool = f.x <= f.LEFT + f.MARGIN + 70.0 if f.face > 0 else f.x >= f.WIDTH - f.MARGIN - 70.0
-	# Started right by the wall, he still has to hop: a kick from the floor lands at once.
-	if (not at_wall or f.y < f.RICO_HEIGHT) and f.t < f.RICO_MAX:
-		f.vx = 0.0 if at_wall else -f.face * f.RICO_SPEED
+	if f.y < f.RICO_HEIGHT:
+		f.vx = -f.face * f.RICO_HOP
 		f.y = minf(f.RICO_HEIGHT, f.y + 6.0)
 		return
 	f.vx = 0.0
@@ -44,6 +42,26 @@ static func _tick_rico(f) -> void:
 		f.rico_from = Vector2(f.x, f.y)
 		f.start_move("ricochet")
 		f.vy = 0.0
+
+## A wall close behind him, as seen facing the foe.
+static func _wall_behind(f, foe) -> bool:
+	var gap: float = f.x - (f.LEFT + f.MARGIN) if foe.x >= f.x else f.WIDTH - f.MARGIN - f.x
+	return gap <= f.RICO_WALL_RANGE
+
+## Cheaper with a wall to set up against.
+static func rico_cost(f, foe) -> float:
+	return f.RICO_WALL_COST if _wall_behind(f, foe) else f.RICO_COST
+
+static func _start_rico(f, foe) -> void:
+	f.rico_wall = _wall_behind(f, foe)
+	f.ki -= rico_cost(f, foe)
+	f.face = 1 if foe.x >= f.x else -1
+	f.rico_cling = 0
+	f.state = "power"
+	f.move = "rico_back"
+	f.t = 0
+	f.vy = 0.0
+	f.blocking = false
 
 ## Ki picks a move by state and direction. Each starts here and ends the tick.
 static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
@@ -63,13 +81,8 @@ static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 			f.face = 1 if foe.x >= f.x else -1
 			f.start_move("eclipse")
 			return true
-	elif back and f.ki >= 40.0 and f.near_back_wall():
-		f.ki -= 40.0
-		f.rico_cling = 0
-		f.state = "power"
-		f.move = "rico_back"
-		f.t = 0
-		f.blocking = false
+	elif back and f.ki >= rico_cost(f, foe):
+		_start_rico(f, foe)
 		return true
 	elif toward and f.ki >= 35.0:
 		f.ki -= 35.0

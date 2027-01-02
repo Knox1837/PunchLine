@@ -345,10 +345,6 @@ func update(inp: Dictionary, foe, sim) -> void:
 		walk += 0.25
 	held = inp.duplicate()
 
-func near_back_wall() -> bool:
-	var gap: float = x - (LEFT + MARGIN) if face > 0 else WIDTH - MARGIN - x
-	return gap <= RICO_RANGE
-
 func flying() -> bool:
 	if state != "attack" or connected or guarded or move != "ricochet":
 		return false
