@@ -2,7 +2,7 @@ extends RefCounted
 ## Stages: parameters reach the sim, and the default stage keeps the original rules.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
 
 ## Highest point a jump reaches on the given stage.

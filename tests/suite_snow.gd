@@ -2,12 +2,12 @@ extends RefCounted
 ## Snowballs: thrown with block + punch on the Frozen Lake, and nowhere else.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Snow := preload("res://scripts/sim/snow.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
-const AI := preload("res://scripts/ai.gd")
-const Anim := preload("res://scripts/anim.gd")
-const Sfx := preload("res://scripts/sfx.gd")
+const AI := preload("res://scripts/ai/ai.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 func _lake(x0: float, x1: float):
 	var sim = Sim.new("ice")

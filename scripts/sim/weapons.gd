@@ -3,7 +3,7 @@ extends RefCounted
 ## knocked loose. The first is the kunai: the holder's next standing punch throws it.
 
 const Items := preload("res://scripts/sim/items.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Air := preload("res://scripts/sim/air.gd")
 
 const RELEASE := 7       # ticks of wind-up before the blade leaves the hand

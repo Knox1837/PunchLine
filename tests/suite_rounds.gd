@@ -4,9 +4,9 @@ extends RefCounted
 const H := preload("res://tests/helpers.gd")
 const Rounds := preload("res://scripts/sim/rounds.gd")
 const Main := preload("res://scripts/main.gd")
-const Sim := preload("res://scripts/sim.gd")
-const Sfx := preload("res://scripts/sfx.gd")
-const Announcer := preload("res://scripts/announcer.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
+const Announcer := preload("res://scripts/audio/announcer.gd")
 
 ## Sound players only exist inside a running scene.
 class Quiet extends Sfx:

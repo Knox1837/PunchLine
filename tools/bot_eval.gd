@@ -3,8 +3,8 @@ extends SceneTree
 ## Then how the characters fare against each other, bot vs bot, swapping sides every match.
 ## Run: godot --headless --path . --script res://tools/bot_eval.gd
 
-const Sim := preload("res://scripts/sim.gd")
-const AI := preload("res://scripts/ai.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 

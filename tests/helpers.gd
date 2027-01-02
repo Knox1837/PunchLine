@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared helpers for driving a Sim headlessly from the test suites.
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 
 ## A fresh match with the two fighters placed at the given x positions.
 static func sim_at(x0: float, x1: float):

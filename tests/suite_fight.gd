@@ -2,7 +2,7 @@ extends RefCounted
 ## Fight flow: falling, escaping pressure and the two-player tools.
 
 const H := preload("res://tests/helpers.gd")
-const AI := preload("res://scripts/ai.gd")
+const AI := preload("res://scripts/ai/ai.gd")
 
 ## Blue mashes a button on a timer; returns how Red came out of it.
 func _mash(key: String, every: int, ticks: int) -> Dictionary:

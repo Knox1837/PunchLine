@@ -3,15 +3,15 @@ extends RefCounted
 ## a shadow gauge that buys a Shadow Clone, and a Substitution for a combo breaker.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Items := preload("res://scripts/sim/items.gd")
-const AI := preload("res://scripts/ai.gd")
-const Anim := preload("res://scripts/anim.gd")
-const Sfx := preload("res://scripts/sfx.gd")
+const AI := preload("res://scripts/ai/ai.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 const NB := ["ninja", "brawler"]
 

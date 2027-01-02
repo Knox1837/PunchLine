@@ -2,12 +2,12 @@ extends RefCounted
 ## Key bindings, the combo list, the pause menu's state and the training arena.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Main := preload("res://scripts/main.gd")
-const Controls := preload("res://scripts/controls.gd")
-const MoveList := preload("res://scripts/move_list.gd")
-const Training := preload("res://scripts/training.gd")
-const Demo := preload("res://scripts/combo_demo.gd")
+const Controls := preload("res://scripts/game/controls.gd")
+const MoveList := preload("res://scripts/ui/move_list.gd")
+const Training := preload("res://scripts/game/training.gd")
+const Demo := preload("res://scripts/game/combo_demo.gd")
 const Roster := preload("res://scripts/sim/roster.gd")
 const Quiet := preload("res://tests/suite_rounds.gd").Quiet
 
@@ -89,7 +89,7 @@ func test_listed_air_combos_work(t) -> void:
 	for id in Roster.ORDER:
 		t.check("%s: starter, long, high" % id, [_perform(id, starter), _perform(id, long), _perform(id, high)], [4, 8, 8])
 
-class Mute extends "res://scripts/voice.gd":
+class Mute extends "res://scripts/audio/voice.gd":
 	func update(_fighters) -> void:
 		pass
 

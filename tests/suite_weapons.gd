@@ -3,13 +3,13 @@ extends RefCounted
 ## and is knocked out of the hand by anything that sends its holder flying.
 
 const H := preload("res://tests/helpers.gd")
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const Items := preload("res://scripts/sim/items.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
 const Stage := preload("res://scripts/sim/stage.gd")
-const AI := preload("res://scripts/ai.gd")
-const Anim := preload("res://scripts/anim.gd")
-const Sfx := preload("res://scripts/sfx.gd")
+const AI := preload("res://scripts/ai/ai.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 ## A match with Blue already holding a kunai.
 func _armed(x0: float, x1: float, id: String = "moon"):

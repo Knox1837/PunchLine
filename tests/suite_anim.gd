@@ -2,9 +2,9 @@ extends RefCounted
 ## Animation layer: attack clips stay in step with the sim's move timings.
 
 const H := preload("res://tests/helpers.gd")
-const Anim := preload("res://scripts/anim.gd")
+const Anim := preload("res://scripts/anim/anim.gd")
 const Moves := preload("res://scripts/sim/moves.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
 
 func test_every_strike_is_extended_on_contact(r) -> void:
 	for move in Moves.MOVES:

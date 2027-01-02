@@ -41,6 +41,44 @@ The announcer plays clips from `assets/audio/announcer`, named `round_1`,
 A line with no clip is silent. The round intro and the break after a round are
 timed to these clips, and a test fails if a replacement is too long.
 
+## Project layout
+
+| Folder | What is in it |
+|---|---|
+| `scripts/main.gd` | Menus, input and the tick |
+| `scripts/sim` | The rules. Deterministic, with no drawing, since online play runs them on both computers |
+| `scripts/fighters` | One folder for each fighter, and what they build on |
+| `scripts/anim` | Poses and timing |
+| `scripts/view` | Drawing: the stage, figures, HUD, effects and scenes |
+| `scripts/ui` | Menus, the combo list and touch controls |
+| `scripts/ai` | The CPU |
+| `scripts/game` | Training, combo demos and key bindings |
+| `scripts/net`, `scripts/audio` | Online play and sound |
+
+### A fighter's folder
+
+| File | What it decides |
+|---|---|
+| `kit.gd` | Numbers, select card, combo list and ground strings |
+| `rules.gd` | Where its rules differ: its meter and powers |
+| `look.gd` | Where its drawing and posing differ, and its line on the HUD |
+| `bot.gd` | How the CPU uses its powers |
+| `entrance.gd`, `victory.gd` | Its scenes before and after a match |
+| `badge.gd` | Its picture on the select screen |
+
+### Adding a fighter
+
+1. Copy `scripts/fighters/brawler` to a new folder.
+2. Add it to `ORDER` and `KITS` in `scripts/fighters/registry.gd`, and to `KITS`
+   in `scripts/sim/roster.gd`.
+3. Write its `kit.gd`. In the other files, override only what is different: the
+   hooks are listed in `rules.gd`, `look.gd`, `entrance.gd` and `victory.gd` in
+   `scripts/fighters`.
+4. New moves go in `scripts/sim/moves.gd` and their poses in
+   `scripts/anim/anim_data.gd`.
+
+Press `F3` (or **FPS** in a phone's menu) for a frame-rate readout.
+
 ## Controls
 
 | Action | Blue | Red |
@@ -238,7 +276,7 @@ Ninja's gauge fills twice as fast and Substitution recharges twice as fast.
 ## Fighters
 
 `1` and `2` switch Blue's and Red's fighter and restart the match. Each fighter's
-numbers are data in `scripts/sim/roster.gd`.
+numbers are data in its `kit.gd` under `scripts/fighters`.
 
 | | Brawler | Ninja |
 |---|---|---|

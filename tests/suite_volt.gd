@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Sim := preload("res://scripts/sim.gd")
+const Sim := preload("res://scripts/sim/sim.gd")
 const H := preload("res://tests/helpers.gd")
 
 static func volt_at(x0: float, x1: float):
@@ -171,7 +171,7 @@ func test_barrage(r) -> void:
 	r.check("Lightning Barrage does 23", before - sim.fighters[1].hp, 23)
 
 func test_volt_sounds(r) -> void:
-	var sfx = load("res://scripts/sfx.gd").new()
+	var sfx = load("res://scripts/audio/sfx.gd").new()
 	var sim = volt_at(300.0, 700.0)
 	var heard: Array = []
 	for n in 20:

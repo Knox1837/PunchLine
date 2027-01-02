@@ -3,8 +3,8 @@ extends RefCounted
 
 const Snow := preload("res://scripts/sim/snow.gd")
 const Weapons := preload("res://scripts/sim/weapons.gd")
-const Ninja := preload("res://scripts/sim/ninja.gd")
-const Volt := preload("res://scripts/sim/volt.gd")
+const Ninja := preload("res://scripts/fighters/ninja/rules.gd")
+const Volt := preload("res://scripts/fighters/volt/rules.gd")
 
 # The laser's entry is what it takes to start it; the beam itself is paid as it runs.
 const COST := {"blast": 15.0, "laser": 10.0, "kame": 30.0, "bomb": 100.0}

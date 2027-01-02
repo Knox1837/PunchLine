@@ -25,6 +25,9 @@ const SUITES := [
 var failed := 0
 
 func _init() -> void:
+	_load_every_script("res://scripts")
+	_load_every_script("res://tests")
+	_load_every_script("res://tools")
 	for s in SUITES:
 		var suite = s.new()
 		for m in suite.get_method_list():
@@ -34,6 +37,17 @@ func _init() -> void:
 	if failed == 0:
 		print("ALL TESTS PASSED")
 	quit(1 if failed > 0 else 0)
+
+## A script that does not compile would otherwise just run no tests.
+func _load_every_script(dir: String) -> void:
+	for name in DirAccess.get_files_at(dir):
+		if name.ends_with(".gd"):
+			var script: GDScript = load(dir + "/" + name)
+			if script == null or not script.can_instantiate():
+				failed += 1
+				printerr("FAIL %s/%s does not load" % [dir, name])
+	for sub in DirAccess.get_directories_at(dir):
+		_load_every_script(dir + "/" + sub)
 
 func check(title: String, got: Variant, want: Variant) -> void:
 	if got == want:
