@@ -141,6 +141,36 @@ func test_wall_ricochet_is_cheaper(r) -> void:
 	H.run(sim, ["left", "ki"], [], 1)
 	r.check("35 Ki is not enough mid stage", sim.fighters[0].move, "cyclone")
 
+## A Ricochet from mid stage, run until it lands.
+func _landed_rico(ki: float):
+	var sim = _sim()
+	sim.fighters[1].x = 550.0
+	sim.fighters[0].ki = ki
+	H.run(sim, ["left", "ki"], [], 1)
+	for i in 60:
+		H.idle(sim, 1)
+		if sim.fighters[0].connected:
+			break
+	H.idle(sim, 14)   # past the hit-stop
+	return sim
+
+func test_ricochet_chase(r) -> void:
+	var sim = _landed_rico(100.0)
+	var f = sim.fighters[0]
+	var foe = sim.fighters[1]
+	var hp: int = foe.hp
+	H.run(sim, ["jump"], [], 1)
+	r.check("jump after a clean hit follows them up", [f.state, f.chasing, f.ki], ["air", true, 51.0])   # 100 - 40 + 6 for the hit - 15
+	H.idle(sim, 8)
+	H.run(sim, ["kick"], [], 1)
+	H.idle(sim, 20)
+	r.check("and an air kick connects", foe.hp < hp, true)
+
+func test_ricochet_chase_needs_ki(r) -> void:
+	var sim = _landed_rico(45.0)
+	H.run(sim, ["jump"], [], 1)
+	r.check("without 15 more Ki it is a plain jump or nothing", sim.fighters[0].chasing, false)
+
 const STRINGS := {
 	"P P P": [["punch", "punch", "punch"], ["snap", "high_snap", "rising_heel"]],
 	"P P K": [["punch", "punch", "kick"], ["snap", "high_snap", "spin_hook"]],

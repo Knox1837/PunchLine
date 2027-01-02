@@ -64,6 +64,39 @@ static func _start_rico(f, foe, from_air: bool) -> void:
 	f.vy = 0.0
 	f.blocking = false
 
+## A clean Ricochet opens a short window to jump after them. It outlasts the
+## move, since he is usually back on the floor before a thumb can get to jump.
+static func on_hit_landed(att, foe, mv: Dictionary) -> void:
+	if mv.get("name", "") == "RICOCHET!" and foe.hp > 0:
+		att.rico_window = att.RICO_CHASE_TICKS
+
+static func on_tick(f) -> void:
+	# Being hit closes it.
+	if f.state in ["hitstun", "blockstun", "launched", "down", "getup"]:
+		f.rico_window = 0
+	f.rico_window = maxi(0, f.rico_window - 1)
+
+## Jump in the window: pop the foe back up and follow them, for some Temper.
+## Without it they are knocked down as usual, and nothing is spent.
+static func on_chase(f, foe, sim) -> bool:
+	if f.rico_window <= 0 or foe.state != "launched" or foe.knocked_away or f.ki < f.RICO_CHASE_COST:
+		return false
+	f.ki -= f.RICO_CHASE_COST
+	f.rico_window = 0
+	f.face = 1 if foe.x >= f.x else -1
+	f.state = "air"
+	f.move = ""
+	f.t = 0
+	f.vy = minf(f.JUMP_VY, sqrt(2.0 * f.gravity * maxf(0.0, f.AIR_TOP - f.y)))
+	f.air_used = false
+	f.chasing = true
+	foe.vx = f.face * 1.5
+	foe.vy = f.RICO_POP
+	foe.y = maxf(foe.y, 1.0)
+	foe.bounced = false
+	sim.emit({"type": "jump", "i": sim.idx_of(f)})
+	return true
+
 ## Ki picks a move by state and direction. Each starts here and ends the tick.
 static func on_ki(f, inp: Dictionary, foe, _sim) -> bool:
 	var toward: bool = inp.get("right" if f.face > 0 else "left", false)

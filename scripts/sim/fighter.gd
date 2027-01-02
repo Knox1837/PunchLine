@@ -165,6 +165,10 @@ func update(inp: Dictionary, foe, sim) -> void:
 			return
 	stale_ttl = maxi(0, stale_ttl - 1)
 
+	if p_jump and rules.on_chase(self, foe, sim):
+		held = inp.duplicate()
+		return
+
 	match state:
 		"normal":
 			Movement.tick_normal(self, inp, foe, sim, p_jump, p_punch, p_kick, p_ki)
