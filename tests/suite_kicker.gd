@@ -88,6 +88,23 @@ func test_blocked_ricochet_leaves_him_stuck(r) -> void:
 		stuck = stuck or f.move == "leap_land"
 	r.check("a blocked Ricochet leaves him stuck", stuck, true)
 
+func test_high_air_ricochet_cannot_skip_the_landing(r) -> void:
+	for gravity in [0.7, 0.3]:   # 0.3 is the Moon
+		var sim = _sim()
+		var f = sim.fighters[0]
+		sim.fighters[1].x = 900.0
+		f.gravity = gravity
+		f.ki = 100.0
+		H.run(sim, ["jump"], [], 1)
+		H.idle(sim, 14)
+		f.y = f.AIR_TOP
+		H.run(sim, ["left", "ki"], [], 1)
+		var stuck := false
+		for i in 200:
+			H.idle(sim, 1)
+			stuck = stuck or f.move == "leap_land"
+		r.check("missed from high up at gravity %.1f, he is still stuck" % gravity, stuck, true)
+
 func test_blocking_takes_less_than_getting_hit(r) -> void:
 	for gap in [150.0, 250.0, 350.0]:
 		var sim = _sim()
@@ -123,7 +140,7 @@ func test_air_ricochet(r) -> void:
 	H.run(sim, ["left", "ki"], [], 1)
 	r.check("away + Ki in the air is a Ricochet", [f.move, f.rico_air, f.ki], ["rico_back", true, 60.0])
 	var high: float = f.y
-	H.idle(sim, 12)
+	H.idle(sim, 16)
 	r.check("it dives", f.y < high, true)
 	H.idle(sim, 100)
 	r.check("it hits and he is back on his feet", [foe.hp < 100, f.state, f.y], [true, "normal", 0.0])

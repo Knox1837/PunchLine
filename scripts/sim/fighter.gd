@@ -225,7 +225,7 @@ func update(inp: Dictionary, foe, sim) -> void:
 					# The Heel Drop and Ricochet are also punished for being blocked.
 					var whiffed: bool = not connected and not (guarded and move == "guillotine")
 					var stuck: bool = move in ["heel_drop", "ricochet", "guillotine"] and (whiffed or (move == "heel_drop" and foe.state == "blockstun"))
-					land_ticks = GUILLOTINE_LAND if move == "guillotine" else LEAP_LAND
+					land_ticks = {"guillotine": GUILLOTINE_LAND, "ricochet": RICO_LAND}.get(move, LEAP_LAND)
 					state = "power" if stuck else "normal"
 					move = "leap_land" if stuck else ""
 					t = 0
