@@ -52,6 +52,7 @@ var guard_power := false
 var seen_rain = null       # Petal Rain we've already rolled for
 var mind_rain := false
 var rolled_warp := false   # already decided whether to take the teleport on offer
+var rolled_chase := false
 var rolled_stale := false  # already decided whether to flip out of this repeat
 
 func read(me, foe, sim = null) -> Dictionary:
@@ -164,6 +165,15 @@ func _decide(me, foe, sim) -> Dictionary:
 	if me.state == "power":
 		plan = _hold(me, foe, sim, dist)
 		return plan
+
+	# A Ricochet landed: jump after them some of the time, one roll each.
+	if me.rico_window == 0:
+		rolled_chase = false
+	elif not rolled_chase:
+		rolled_chase = true
+		if me.ki >= me.RICO_CHASE_COST and randf() < cfg.aggression:
+			plan = _tap(["jump"])
+			return plan
 
 	# Follow up a hit that landed, or a jump after a launcher
 	var comboing: bool = (me.state == "attack" and me.connected) or (me.state == "air" and me.chasing)
